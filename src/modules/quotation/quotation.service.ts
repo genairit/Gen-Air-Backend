@@ -64,7 +64,11 @@ import {
 } from './utilities/quotation-cancellation.utility';
 
 import {
+  SYSTEM_TYPE,
+  SYSTEM_TYPES,
+  MAX_SECTIONS,
   QUOTATION_STATUS,
+  MAX_ITEMS_PER_SECTION,
   WARNING_SCOPE_VERSION,
   type TQuotationStatus,
   QUOTATION_CANCELLATION_KIND,
@@ -128,6 +132,7 @@ import { QuotationSectionService } from '@Modules/quotation-section/quotation-se
 import type { IQuotationItem } from '@Modules/quotation-item/interfaces/quotation-item.interface';
 import { validateRuleConfiguration } from '@Modules/quotation-rule/utilities/quotation-rule.utility';
 import type { IPublicationSummary } from '@Modules/quotation-publication/interfaces/publication.interface';
+import type { IEstimateLine } from '@Modules/engineering-estimate/interfaces/engineering-estimate.interface';
 import type { IQuotationPrimaryProject } from '@Modules/quotation-project/interfaces/quotation-project.interface';
 import type { IQuotationCloneTransactionRequest } from './interfaces/quotation-clone-transaction-request.interface';
 
@@ -437,11 +442,7 @@ export class QuotationService {
       transaction,
     );
     const payment = customerPaymentSnapshot(customer);
-    await this.validateProject(
-      input.customerId,
-      input.projectId ?? null,
-      transaction,
-    );
+    await this.validateProject(input.customerId, input.projectId, transaction);
     const id = randomUUID();
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
@@ -478,9 +479,117 @@ export class QuotationService {
       },
       transaction,
     );
-    await this.links.replacePrimary(id, input.projectId ?? null, transaction);
+    await this.links.replacePrimary(id, input.projectId, transaction);
     return id;
   }
+  async createEngineeringEstimateDraft(
+    input: CreateQuotationDto & { lines: IEstimateLine[] },
+    actor: IAuthorizedUser,
+    transaction: Transaction,
+  ): Promise<string> {
+    const catalogueIds = input.lines.flatMap((line): string[] =>
+      line.catalogueItemId ? [line.catalogueItemId] : [],
+    );
+    const catalogue = await this.catalogue.getByIds(catalogueIds, transaction);
+    const byId = new Map(catalogue.map((item) => [item.id, item]));
+    const priced = input.lines.map((line) => {
+      const item = line.catalogueItemId ? byId.get(line.catalogueItemId) : null;
+      const quantity = new Decimal(line.quantity);
+      if (
+        !item ||
+        item.status !== CATALOGUE_STATUS.ACTIVE ||
+        line.unitPrice === null ||
+        !quantity.gt(0)
+      ) {
+        throw new ConflictException('פריט מכתב הכמויות אינו זמין בהצעת המחיר');
+      }
+
+      const systemType =
+        SYSTEM_TYPES.find(
+          (candidate): boolean => candidate === item.systemType,
+        ) ?? SYSTEM_TYPE.GENERAL;
+      const brand = systemType === SYSTEM_TYPE.GENERAL ? null : item.brand;
+      return { line, item, brand, systemType, unitPrice: line.unitPrice };
+    });
+    const id = await this.createDraft(input, actor, transaction);
+    const groups = new Map<string, typeof priced>();
+    for (const entry of priced) {
+      const { line, brand, systemType } = entry;
+      const key = JSON.stringify([line.areaId, brand, systemType]);
+      const group = groups.get(key) ?? [];
+      group.push(entry);
+      groups.set(key, group);
+    }
+
+    const sectionTooLarge = [...groups.values()].some(
+      (group): boolean => group.length > MAX_ITEMS_PER_SECTION,
+    );
+    if (groups.size > MAX_SECTIONS || sectionTooLarge) {
+      throw new BadRequestException(
+        'כתב הכמויות גדול מדי להעברה להצעת מחיר אחת',
+      );
+    }
+
+    const sections = [...groups.values()].flatMap((entries, displayOrder) => {
+      const first = entries[0];
+      return first
+        ? [
+            {
+              id: randomUUID(),
+              title: first.line.areaName.slice(0, 200),
+              brand: first.brand,
+              systemType: first.systemType,
+              displayOrder,
+              quotationId: id,
+              entries,
+            },
+          ]
+        : [];
+    });
+    await this.sections.insert(
+      sections.map(({ entries, ...section }) => {
+        void entries;
+        return section;
+      }),
+      transaction,
+    );
+    const snapshots = sections.flatMap(({ id: sectionId, entries }) =>
+      entries.map(({ line, item, unitPrice }, displayOrder) => ({
+        ...quotationItemSnapshot({
+          item: {
+            id: randomUUID(),
+            parentItemId: null,
+            catalogueItemId: item.id,
+            description: line.description,
+            quotedPrice: unitPrice,
+            quantity: line.quantity,
+            location: '',
+            circuit: null,
+            requestedCapacityBtu: null,
+          },
+          catalogue: item,
+          previous: null,
+          sectionId,
+          displayOrder,
+        }),
+        sku: line.sku,
+        unit: line.unit,
+      })),
+    );
+    await this.items.insert(snapshots, transaction);
+    const brands = [
+      ...new Set(
+        sections.flatMap(({ brand }): string[] => (brand ? [brand] : [])),
+      ),
+    ];
+    await this.repository.update(
+      id,
+      { brand: brands[0] ?? '', brands },
+      transaction,
+    );
+    return id;
+  }
+
   async taskQuotations(
     taskId: string,
     actor: IAuthorizedUser,
@@ -507,7 +616,7 @@ export class QuotationService {
       this.taskLinks.assertContextPermissions(context, actor);
       assertPermissions(actor, PERMISSIONS.QUOTATIONS_CREATE);
       const quotationId = await this.createDraft(
-        { customerId: context.customerId!, projectId: context.projectId },
+        { customerId: context.customerId, projectId: context.projectId },
         actor,
         transaction,
       );
@@ -853,7 +962,7 @@ export class QuotationService {
       }
     }
     validateQuotationAccessories(snapshots);
-    await this.validateProject(
+    const projectId = await this.validateProject(
       source.customerId,
       source.projectId,
       transaction,
@@ -900,6 +1009,8 @@ export class QuotationService {
         quotationId: id,
         title: section.title,
         brand: section.brand === null ? null : targetBrand,
+        floorId: section.floorId,
+        floorName: section.floorName,
         systemType: section.systemType,
         displayOrder: section.displayOrder,
       })),
@@ -914,7 +1025,7 @@ export class QuotationService {
       }),
       transaction,
     );
-    await this.links.replacePrimary(id, source.projectId, transaction);
+    await this.links.replacePrimary(id, projectId, transaction);
     await this.taskLinks.copy(sourceId, id, transaction);
     const apartmentLinks = await this.links.apartmentLinks(
       [sourceId],
@@ -991,7 +1102,10 @@ export class QuotationService {
         throw new BadRequestException('אחוז ההנחה חייב להיות עד100');
       }
       const configuration = await this.rules.configuration(transaction);
-      const { brands, sections } = resolveQuotationBrandGroups(input);
+      const { brands, sections } = resolveQuotationBrandGroups(
+        input,
+        current.sections,
+      );
       const snapshots = await this.selection.snapshots({
         current,
         input: { ...input, brands, sections },
@@ -1008,6 +1122,8 @@ export class QuotationService {
           quotationId: id,
           title: section.title,
           brand: section.brand,
+          floorId: section.floorId,
+          floorName: section.floorName,
           systemType: section.systemType,
           displayOrder,
         })),
@@ -1055,7 +1171,7 @@ export class QuotationService {
     actor: IAuthorizedUser,
   ): Promise<IQuotationDetailView> {
     await this.transactions.run(async (transaction) => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
       if (current.status === QUOTATION_STATUS.CANCELLED) {
         throw new ConflictException('לא ניתן לעדכן הצעת מחיר מבוטלת');
@@ -1084,7 +1200,7 @@ export class QuotationService {
   ): Promise<IQuotationDetailView> {
     assertPermissions(actor, PERMISSIONS.QUOTATIONS_APPROVE);
     await this.transactions.run(async (transaction): Promise<void> => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
       const allowed: Record<TQuotationStatus, TQuotationStatus[]> = {
         [QUOTATION_STATUS.DRAFT]: [QUOTATION_STATUS.REVIEW],
@@ -1204,7 +1320,7 @@ export class QuotationService {
       throw new BadRequestException('יש להזין סיבת דחייה');
     }
     await this.transactions.run(async (transaction): Promise<void> => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
       if (current.status !== QUOTATION_STATUS.REVIEW) {
         throw new ConflictException('ניתן להחזיר לתיקון רק הצעה בבדיקה');
@@ -1250,7 +1366,7 @@ export class QuotationService {
     actor: IAuthorizedUser,
   ): Promise<IQuotationDetailView> {
     await this.transactions.run(async (transaction): Promise<void> => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
       const latest = current.rejectionHistory.at(-1);
       if (
@@ -1304,7 +1420,7 @@ export class QuotationService {
       );
     }
     await this.transactions.run(async (transaction): Promise<void> => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
 
       if (current.status === QUOTATION_STATUS.CANCELLED) {
@@ -1341,7 +1457,7 @@ export class QuotationService {
       throw new ForbiddenException('רק מנהל מערכת רשאי לשחזר הצעת מחיר');
     }
     await this.transactions.run(async (transaction): Promise<void> => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
       const restored = restoreQuotationCancellation({
         history: current.cancellationHistory,
@@ -1386,7 +1502,7 @@ export class QuotationService {
     userId: string,
   ): Promise<IQuotationDetailView> {
     await this.transactions.run(async (transaction) => {
-      const current = await this.document(id, transaction);
+      const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
       if (current.status === QUOTATION_STATUS.APPROVED) {
         throw new ConflictException('הצעה מאושרת נעולה');
@@ -1699,14 +1815,29 @@ export class QuotationService {
       throw new ForbiddenException('אין הרשאה לבטל או לשחזר הצעות מחיר');
     }
   }
+  private async linkedDocument(
+    id: string,
+    transaction: Transaction,
+  ): Promise<IQuotationDocument> {
+    const quotation = await this.document(id, transaction);
+    await this.validateProject(
+      quotation.customerId,
+      quotation.projectId,
+      transaction,
+    );
+
+    return quotation;
+  }
+
   private async validateProject(
     customerId: string,
     projectId: string | null,
     transaction: Transaction,
-  ): Promise<void> {
+  ): Promise<string> {
     if (!projectId) {
-      return;
+      throw new BadRequestException('יש לשייך את הצעת המחיר לפרויקט');
     }
+
     const project = await this.projects.quotationContext(
       projectId,
       transaction,
@@ -1714,6 +1845,7 @@ export class QuotationService {
     if (project.customerId !== customerId) {
       throw new BadRequestException('הפרויקט אינו משויך ללקוח שנבחר');
     }
+    return projectId;
   }
 
   private async validateSalesAgent(
