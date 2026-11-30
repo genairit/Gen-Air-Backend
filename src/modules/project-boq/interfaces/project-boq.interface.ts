@@ -1,7 +1,11 @@
 export interface IProjectBoqSummary {
   id: string;
   name: string;
+  updatedAt: Date;
+  revision: number;
+  lineCount: number;
   estimatedTotal: string;
+  createdByName: string | null;
 }
 
 export interface IProjectBoqLine {

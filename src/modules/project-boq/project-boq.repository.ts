@@ -1,5 +1,6 @@
 import { Sequelize } from 'sequelize-typescript';
 import { Op, QueryTypes, Transaction } from 'sequelize';
+import { User } from '@Modules/user/entities/user.entity';
 import { ProjectBoq } from './entities/project-boq.entity';
 import { ProviderNames } from '@Providers/database/provider-names';
 import { ProjectBoqLine } from './entities/project-boq-line.entity';
@@ -78,6 +79,18 @@ export class ProjectBoqRepository {
             transaction,
           });
     return { lines, corrections };
+  }
+  async userNames(ids: string[]): Promise<Map<string, string>> {
+    const users = await User.findAll({
+      where: { id: { [Op.in]: [...new Set(ids)] } },
+      attributes: ['id', 'firstName', 'lastName'],
+    });
+    return new Map(
+      users.map((user) => [
+        user.id,
+        [user.firstName, user.lastName].filter(Boolean).join(' '),
+      ]),
+    );
   }
   list(projectId: string): Promise<ProjectBoq[]> {
     return ProjectBoq.findAll({

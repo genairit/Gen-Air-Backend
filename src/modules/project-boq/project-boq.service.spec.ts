@@ -115,7 +115,10 @@ describe('ProjectBoqService', () => {
       name: 'קומה ב',
       projectId,
     });
+    first.createdById = actorId;
+    second.createdById = randomUUID();
     repository.list.mockResolvedValue([first, second]);
+    repository.userNames.mockResolvedValue(new Map([[actorId, 'דנה כהן']]));
     repository.lines.mockImplementation((documentId) =>
       Promise.resolve([
         mock<ProjectBoqLine>({
@@ -126,8 +129,20 @@ describe('ProjectBoqService', () => {
       ]),
     );
     expect(await service.list(projectId)).toEqual([
-      { id: first.id, name: first.name, estimatedTotal: '25.0000' },
-      { id: second.id, name: second.name, estimatedTotal: '37.5000' },
+      expect.objectContaining({
+        id: first.id,
+        name: first.name,
+        lineCount: 1,
+        estimatedTotal: '25.0000',
+        createdByName: 'דנה כהן',
+      }),
+      expect.objectContaining({
+        id: second.id,
+        name: second.name,
+        lineCount: 1,
+        estimatedTotal: '37.5000',
+        createdByName: null,
+      }),
     ]);
     expect(jest.spyOn(projects, 'getById')).toHaveBeenCalledWith(projectId);
   });
