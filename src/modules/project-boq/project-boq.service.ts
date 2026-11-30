@@ -1,4 +1,10 @@
 import {
+  PROJECT_BOQ_BASIS,
+  PROJECT_BOQ_REVIEW,
+  PROJECT_BOQ_SOURCE_KEY_PREFIX,
+} from './constants';
+
+import {
   Injectable,
   ConflictException,
   NotFoundException,
@@ -8,7 +14,9 @@ import {
 import type {
   AddProjectBoqLineDto,
   GenerateProjectBoqDto,
+  ProjectBoqDraftLineDto,
   UpdateProjectBoqLineDto,
+  ReplaceProjectBoqLinesDto,
 } from './dto/project-boq.dto';
 
 import type {
@@ -28,7 +36,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { ProjectBoqRepository } from './project-boq.repository';
 import type { ProjectBoq } from './entities/project-boq.entity';
 import { ProjectService } from '@Modules/project/project.service';
-import { PROJECT_BOQ_BASIS, PROJECT_BOQ_REVIEW } from './constants';
 import { MaterialService } from '@Modules/material/material.service';
 import { QuotationService } from '@Modules/quotation/quotation.service';
 import type { ProjectBoqLine } from './entities/project-boq-line.entity';
@@ -352,6 +359,58 @@ export class ProjectBoqService {
     return this.get(projectId);
   }
 
+  async replaceLines(
+    projectId: string,
+    input: ReplaceProjectBoqLinesDto,
+    actorId: string,
+  ): Promise<IProjectBoqView> {
+    await this.projects.getById(projectId);
+    const materials = await this.draftMaterials(input.lines);
+    await this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(`project-boq:${projectId}`, transaction);
+      const current = await this.repository.find(projectId, transaction);
+      if ((current?.revision ?? 0) !== input.expectedRevision) {
+        throw new ConflictException('כתב הרכש השתנה; יש לטעון מחדש');
+      }
+
+      const existing = current
+        ? await this.repository.lines(current.id, transaction)
+        : [];
+      const existingById = new Map(existing.map((line) => [line.id, line]));
+      const next = input.lines.map((draft, displayOrder) =>
+        this.draftLineData({
+          draft,
+          actorId,
+          displayOrder,
+          material: materials.get(draft.materialId) ?? null,
+          previous: draft.id ? (existingById.get(draft.id) ?? null) : null,
+        }),
+      );
+      await this.validatePurchaseAllocations(
+        projectId,
+        next,
+        existing,
+        transaction,
+      );
+      const boq =
+        current ??
+        (await this.repository.create(projectId, actorId, transaction));
+      await this.repository.replaceLines(boq.id, next, transaction);
+      await this.repository.update(
+        boq,
+        { revision: boq.revision + 1, updatedById: actorId },
+        transaction,
+      );
+      await this.repository.recordRevision(
+        boq,
+        await this.repository.lines(boq.id, transaction),
+        actorId,
+        transaction,
+      );
+    });
+    return this.get(projectId);
+  }
+
   async revision(projectId: string, revision: number): Promise<object> {
     await this.projects.getById(projectId);
     const boq = await this.repository.find(projectId);
@@ -490,6 +549,74 @@ export class ProjectBoqService {
       unmappedCatalogueItems,
       includedCount: included.length,
       fingerprint,
+    };
+  }
+
+  private async draftMaterials(
+    lines: ProjectBoqDraftLineDto[],
+  ): Promise<Map<string, Awaited<ReturnType<MaterialService['get']>>>> {
+    const ids = [...new Set(lines.map((line) => line.materialId))];
+    const materials = await Promise.all(
+      ids.map((id) => this.materials.get(id)),
+    );
+    return new Map(materials.map((material) => [material.id, material]));
+  }
+
+  private draftLineData({
+    draft,
+    actorId,
+    material,
+    previous,
+    displayOrder,
+  }: {
+    actorId: string;
+    displayOrder: number;
+    draft: ProjectBoqDraftLineDto;
+    previous: ProjectBoqLine | null;
+    material: Awaited<ReturnType<MaterialService['get']>> | null;
+  }): IProposedLine {
+    if (!material) {
+      throw new NotFoundException('חומר לא נמצא');
+    }
+
+    const keepsSource = previous?.materialId === draft.materialId;
+    if (!keepsSource && material.status !== MATERIAL_STATUS.ACTIVE) {
+      throw new BadRequestException('אפשר להוסיף רק חומר מאושר ופעיל');
+    }
+
+    if (!draft.systemTitle.trim() || !draft.componentTitle.trim()) {
+      throw new BadRequestException('יש לציין מערכת ורכיב לכל שורה');
+    }
+
+    const base = keepsSource && previous ? this.lineData(previous) : null;
+    return {
+      id: base?.id ?? randomUUID(),
+      materialId: material.id,
+      sourceKey:
+        base?.sourceKey ??
+        `${PROJECT_BOQ_SOURCE_KEY_PREFIX.MANUAL}:${randomUUID()}`,
+      systemTitle: draft.systemTitle.trim(),
+      componentTitle: draft.componentTitle.trim(),
+      materialCode: base?.materialCode ?? material.code,
+      materialName: base?.materialName ?? material.name,
+      materialCategory: base?.materialCategory ?? material.category,
+      materialSpecification:
+        base?.materialSpecification ?? material.specification,
+      materialUnit: base?.materialUnit ?? material.unit,
+      sourceBasis: base?.sourceBasis ?? PROJECT_BOQ_BASIS.MANUAL,
+      proposedQuantity: base?.proposedQuantity ?? null,
+      requiredQuantity: draft.requiredQuantity,
+      quantityOverridden:
+        !base ||
+        base.quantityOverridden ||
+        !new Decimal(draft.requiredQuantity).equals(
+          base.requiredQuantity ?? -1,
+        ),
+      estimatedUnitCost: draft.estimatedUnitCost,
+      reviewState: PROJECT_BOQ_REVIEW.CONFIRMED,
+      notes: draft.notes.trim(),
+      sourceSnapshot: base?.sourceSnapshot ?? { actorId },
+      displayOrder,
     };
   }
 

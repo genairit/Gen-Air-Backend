@@ -39,6 +39,25 @@ interface IEstimateCommercial {
   totals: IQuotationDetailView['totals'];
 }
 
+interface IPurchaseDocumentLine {
+  sku: string;
+  unit: string;
+  areaName: string;
+  quantity: string;
+  description: string;
+  total: string | null;
+  unitPrice: string | null;
+}
+
+export interface IPurchaseDocumentRender {
+  name: string;
+  revision: number;
+  subtotal: string;
+  projectName: string | null;
+  customerName: string | null;
+  lines: IPurchaseDocumentLine[];
+}
+
 interface IEstimateRender {
   version: number;
   markedPlans: IMarkedPlan[];
@@ -164,12 +183,6 @@ export class EstimateDocumentService {
     markedPlans,
     commercial,
   }: IEstimateRender): Promise<Buffer> {
-    const url = this.config.get<string>('WORKER_URL');
-    const token = this.config.get<string>('WORKER_API_TOKEN');
-    if (!url || !token) {
-      throw new ServiceUnavailableException('שירות הפקת המסמכים אינו זמין');
-    }
-
     const subtotal = new Decimal(snapshot.subtotal);
     const vat = subtotal.times(DEFAULT_VAT_RATE).div(100).toDecimalPlaces(2);
     const lines = snapshot.lines.map(
@@ -189,6 +202,58 @@ export class EstimateDocumentService {
         };
       },
     );
+    return this.requestPdf({
+      kind,
+      name: snapshot.name,
+      projectName: snapshot.projectName,
+      customerName: snapshot.customerName,
+      scopeLabel: SCOPE_LABEL[snapshot.contents.scope],
+      revision: version,
+      subtotal: subtotal.toFixed(2),
+      vat: commercial?.totals.vat ?? vat.toFixed(2),
+      total: commercial?.totals.total ?? subtotal.plus(vat).toFixed(2),
+      ...(commercial
+        ? {
+            adjustment: commercial.totals.discount,
+            documentDate: commercial.date,
+            contactName: commercial.contactName,
+            contactPhone: commercial.contactPhone,
+            paymentTerms: commercial.paymentTerms.flatMap((text): string[] =>
+              splitLabel(text),
+            ),
+          }
+        : {}),
+      lines,
+      markedPlans,
+    });
+  }
+
+  renderPurchase(document: IPurchaseDocumentRender): Promise<Buffer> {
+    return this.requestPdf({
+      kind: ESTIMATE_DOCUMENT_KIND.PURCHASE,
+      name: document.name.slice(0, MAX_LABEL_LENGTH),
+      projectName: document.projectName?.slice(0, MAX_LABEL_LENGTH) ?? null,
+      customerName: document.customerName?.slice(0, MAX_LABEL_LENGTH) ?? null,
+      revision: document.revision,
+      subtotal: new Decimal(document.subtotal).toFixed(2),
+      vat: '0',
+      total: new Decimal(document.subtotal).toFixed(2),
+      lines: document.lines.map((line) => ({
+        ...line,
+        areaName: line.areaName.slice(0, MAX_LABEL_LENGTH),
+        description: line.description.slice(0, MAX_LABEL_LENGTH),
+      })),
+      markedPlans: [],
+    });
+  }
+
+  private async requestPdf(payload: object): Promise<Buffer> {
+    const url = this.config.get<string>('WORKER_URL');
+    const token = this.config.get<string>('WORKER_API_TOKEN');
+    if (!url || !token) {
+      throw new ServiceUnavailableException('שירות הפקת המסמכים אינו זמין');
+    }
+
     const response = await fetch(
       new URL('/render/engineering-estimate-pdf', url),
       {
@@ -197,30 +262,7 @@ export class EstimateDocumentService {
           authorization: `Bearer ${token}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({
-          kind,
-          name: snapshot.name,
-          projectName: snapshot.projectName,
-          customerName: snapshot.customerName,
-          scopeLabel: SCOPE_LABEL[snapshot.contents.scope],
-          revision: version,
-          subtotal: subtotal.toFixed(2),
-          vat: commercial?.totals.vat ?? vat.toFixed(2),
-          total: commercial?.totals.total ?? subtotal.plus(vat).toFixed(2),
-          ...(commercial
-            ? {
-                adjustment: commercial.totals.discount,
-                documentDate: commercial.date,
-                contactName: commercial.contactName,
-                contactPhone: commercial.contactPhone,
-                paymentTerms: commercial.paymentTerms.flatMap(
-                  (text): string[] => splitLabel(text),
-                ),
-              }
-            : {}),
-          lines,
-          markedPlans,
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(RENDER_TIMEOUT),
       },
     ).catch((error: unknown): never => {
