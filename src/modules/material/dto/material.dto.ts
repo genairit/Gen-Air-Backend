@@ -19,6 +19,7 @@ import {
   MATERIAL_BASES,
   MATERIAL_UNITS,
   MATERIAL_STATUSES,
+  MATERIAL_COST_PATTERN,
   type MaterialUnitType,
   type MaterialBasisType,
   type MaterialStatusType,
@@ -67,6 +68,9 @@ export class CreateMaterialDto {
   @IsString()
   @MaxLength(1000)
   declare notes?: string;
+  @IsOptional()
+  @Matches(MATERIAL_COST_PATTERN)
+  declare unitCost?: string | null;
 }
 
 export class UpdateMaterialDto {
@@ -89,6 +93,9 @@ export class UpdateMaterialDto {
   @IsString()
   @MaxLength(1000)
   declare notes?: string;
+  @IsOptional()
+  @Matches(MATERIAL_COST_PATTERN)
+  declare unitCost?: string | null;
 }
 
 export class MaterialLinkDto {

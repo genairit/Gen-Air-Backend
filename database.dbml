@@ -433,6 +433,7 @@ Table materials {
   unit varchar(12) [not null, note: 'unit, set, m, or sqm']
   status varchar(20) [not null, default: 'needs_spec', note: 'active, needs_spec, or inactive']
   notes varchar(1000) [not null, default: '']
+  unit_cost numeric(16,4) [note: 'Estimated purchase cost per material unit in ILS before VAT; null when unknown; nonnegative (chk_materials_unit_cost). Seeds estimated_unit_cost on purchase bill lines']
   created_at timestamptz(3) [not null, default: `now()`]
   updated_at timestamptz(3) [not null, default: `now()`]
 
