@@ -6,10 +6,11 @@ import {
   DataType,
   CreatedAt,
   UpdatedAt,
+  DeletedAt,
   PrimaryKey,
 } from 'sequelize-typescript';
 
-@Table({ tableName: 'project_boqs' })
+@Table({ tableName: 'project_boqs', paranoid: true })
 export class ProjectBoq extends Model {
   @PrimaryKey
   @Default(DataType.UUIDV4)
@@ -37,4 +38,6 @@ export class ProjectBoq extends Model {
   declare createdAt: Date;
   @UpdatedAt
   declare updatedAt: Date;
+  @DeletedAt
+  declare deletedAt: Date | null;
 }

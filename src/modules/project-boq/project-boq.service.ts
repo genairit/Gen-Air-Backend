@@ -359,6 +359,43 @@ export class ProjectBoqService {
     return this.get(projectId);
   }
 
+  async create(projectId: string, actorId: string): Promise<IProjectBoqView> {
+    await this.projects.getById(projectId);
+    await this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(`project-boq:${projectId}`, transaction);
+      const current = await this.repository.find(projectId, transaction);
+      if (current) {
+        return;
+      }
+
+      await this.repository.create(projectId, actorId, transaction);
+    });
+    return this.get(projectId);
+  }
+
+  async remove(projectId: string, actorId: string): Promise<void> {
+    await this.projects.getById(projectId);
+    await this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(`project-boq:${projectId}`, transaction);
+      const boq = await this.repository.find(projectId, transaction);
+      if (!boq) {
+        throw new NotFoundException('כתב רכש לא נמצא');
+      }
+
+      const ledger = await this.repository.activePurchaseLedger(
+        projectId,
+        transaction,
+      );
+      if (ledger.lines.length > 0) {
+        throw new ConflictException(
+          'אי אפשר למחוק כתב רכש שיש לו בקשות או הזמנות רכש פעילות',
+        );
+      }
+
+      await this.repository.softDelete(boq, actorId, transaction);
+    });
+  }
+
   async replaceLines(
     projectId: string,
     input: ReplaceProjectBoqLinesDto,
@@ -805,6 +842,7 @@ export class ProjectBoqService {
       )
       .toFixed(4);
     return {
+      id: boq?.id ?? null,
       projectId,
       revision: boq?.revision ?? 0,
       sourceQuotationId: boq?.sourceQuotationId ?? null,
