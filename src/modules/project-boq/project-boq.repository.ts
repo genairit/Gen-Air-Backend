@@ -142,6 +142,14 @@ export class ProjectBoqRepository {
       { transaction },
     );
   }
+  async softDelete(
+    boq: ProjectBoq,
+    actorId: string,
+    transaction: Transaction,
+  ): Promise<void> {
+    await boq.update({ updatedById: actorId }, { transaction });
+    await boq.destroy({ transaction });
+  }
   update(
     boq: ProjectBoq,
     values: Partial<ProjectBoq>,

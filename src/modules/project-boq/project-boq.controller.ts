@@ -6,6 +6,9 @@ import {
   Param,
   Patch,
   Query,
+  Delete,
+  HttpCode,
+  HttpStatus,
   Controller,
   ParseIntPipe,
   ParseUUIDPipe,
@@ -143,5 +146,24 @@ export class ProjectBoqController {
     @Body() input: ExportProjectBoqDto,
   ): ReturnType<ProjectBoqExportService['exportToDrive']> {
     return this.exports.exportToDrive(projectId, input.revision);
+  }
+
+  @Post(':projectId')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_MANAGE)
+  create(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): ReturnType<ProjectBoqService['create']> {
+    return this.service.create(projectId, user.id);
+  }
+
+  @Delete(':projectId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_MANAGE)
+  remove(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): ReturnType<ProjectBoqService['remove']> {
+    return this.service.remove(projectId, user.id);
   }
 }

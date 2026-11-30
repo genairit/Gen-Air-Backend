@@ -441,4 +441,50 @@ describe('ProjectBoqService', () => {
       ).rejects.toThrow('אפשר להוסיף רק חומר מאושר ופעיל');
     });
   });
+
+  describe('create and remove', () => {
+    it('creates an empty purchase bill once', async () => {
+      repository.create.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 0 }),
+      );
+      await service.create(projectId, actorId);
+      expect(repository.create.mock.calls).toHaveLength(1);
+    });
+
+    it('returns the existing purchase bill instead of creating another', async () => {
+      repository.find.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 2 }),
+      );
+      repository.lines.mockResolvedValue([]);
+      await service.create(projectId, actorId);
+      expect(repository.create.mock.calls).toHaveLength(0);
+    });
+
+    it('soft deletes a purchase bill without active purchase records', async () => {
+      const boq = mock<ProjectBoq>({ id: randomUUID(), revision: 2 });
+      repository.find.mockResolvedValue(boq);
+      await service.remove(projectId, actorId);
+      expect(repository.softDelete.mock.calls[0][0]).toBe(boq);
+    });
+
+    it('refuses to delete while purchase requests or orders are active', async () => {
+      repository.find.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 2 }),
+      );
+      repository.activePurchaseLedger.mockResolvedValue({
+        lines: [mock<PurchaseRecordLine>()],
+        corrections: [],
+      });
+      await expect(service.remove(projectId, actorId)).rejects.toThrow(
+        'אי אפשר למחוק כתב רכש',
+      );
+      expect(repository.softDelete.mock.calls).toHaveLength(0);
+    });
+
+    it('reports a missing purchase bill', async () => {
+      await expect(service.remove(projectId, actorId)).rejects.toThrow(
+        'כתב רכש לא נמצא',
+      );
+    });
+  });
 });

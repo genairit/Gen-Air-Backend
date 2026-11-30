@@ -32,6 +32,7 @@ export interface IProjectBoqLine {
 
 export interface IProjectBoqView {
   revision: number;
+  id: string | null;
   projectId: string;
   updatedAt: Date | null;
   estimatedTotal: string;
