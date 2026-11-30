@@ -18,11 +18,13 @@ import type { ProjectBoqRepository } from './project-boq.repository';
 import type { ProjectService } from '@Modules/project/project.service';
 import type { ProjectBoqLine } from './entities/project-boq-line.entity';
 import type { MaterialService } from '@Modules/material/material.service';
+import type { Material } from '@Modules/material/entities/material.entity';
 import type { QuotationService } from '@Modules/quotation/quotation.service';
 import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constant';
 import type { CatalogueMaterialService } from '@Modules/material/catalogue-material.service';
 import type { IQuotationItem } from '@Modules/quotation-item/interfaces/quotation-item.interface';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import type { IMaterialBreakdownLine } from '@Modules/material/interfaces/material-breakdown.interface';
 import type { PurchaseRecordLine } from '@Modules/purchase-record/entities/purchase-record-line.entity';
 
 const projectId = randomUUID();
@@ -56,7 +58,7 @@ const quotation = mock<IQuotationDocument>({
 const material = (
   basis: (typeof MATERIAL_BASIS)[keyof typeof MATERIAL_BASIS],
   quantityPerItem: string | null,
-) => ({
+): IMaterialBreakdownLine => ({
   materialId,
   code: 'MAT-1',
   name: 'Bracket',
@@ -68,6 +70,7 @@ const material = (
   quantityPerItem,
   notes: '',
   displayOrder: 0,
+  unitCost: '12.5000',
 });
 
 describe('ProjectBoqService', () => {
@@ -114,7 +117,10 @@ describe('ProjectBoqService', () => {
       name: 'קומה ב',
       projectId,
     });
+    first.createdById = actorId;
+    second.createdById = randomUUID();
     repository.list.mockResolvedValue([first, second]);
+    repository.userNames.mockResolvedValue(new Map([[actorId, 'דנה כהן']]));
     repository.lines.mockImplementation((documentId) =>
       Promise.resolve([
         mock<ProjectBoqLine>({
@@ -125,8 +131,20 @@ describe('ProjectBoqService', () => {
       ]),
     );
     expect(await service.list(projectId)).toEqual([
-      { id: first.id, name: first.name, estimatedTotal: '25.0000' },
-      { id: second.id, name: second.name, estimatedTotal: '37.5000' },
+      expect.objectContaining({
+        id: first.id,
+        name: first.name,
+        lineCount: 1,
+        estimatedTotal: '25.0000',
+        createdByName: 'דנה כהן',
+      }),
+      expect.objectContaining({
+        id: second.id,
+        name: second.name,
+        lineCount: 1,
+        estimatedTotal: '37.5000',
+        createdByName: null,
+      }),
     ]);
     expect(jest.spyOn(projects, 'getById')).toHaveBeenCalledWith(projectId);
   });
@@ -331,5 +349,159 @@ describe('ProjectBoqService', () => {
       ),
     ).rejects.toThrow('הכמות החדשה קטנה');
     expect(repository.updateLine.mock.calls).toHaveLength(0);
+  });
+  describe('replaceLines', () => {
+    const activeMaterial = mock<Material>({
+      id: materialId,
+      code: 'MAT-1',
+      name: 'Bracket',
+      category: 'Mounting',
+      specification: null,
+      unit: 'unit',
+      status: MATERIAL_STATUS.ACTIVE,
+    });
+    const draft = {
+      id: null,
+      materialId,
+      systemTitle: ' Cooling ',
+      componentTitle: 'Unit',
+      requiredQuantity: '4',
+      estimatedUnitCost: '12.5',
+      notes: '',
+    };
+
+    beforeEach(() => {
+      materials.get.mockResolvedValue(activeMaterial);
+      repository.lines.mockResolvedValue([]);
+    });
+
+    it('creates the document and saves new lines as confirmed manual lines', async () => {
+      const boq = mock<ProjectBoq>({ id: randomUUID(), revision: 0 });
+      repository.create.mockResolvedValue(boq);
+      await service.replaceLines(
+        projectId,
+        { expectedRevision: 0, lines: [draft] },
+        actorId,
+      );
+      const [, saved] = repository.replaceLines.mock.calls[0];
+      expect(saved).toEqual([
+        expect.objectContaining({
+          materialId,
+          systemTitle: 'Cooling',
+          requiredQuantity: '4',
+          estimatedUnitCost: '12.5',
+          sourceBasis: 'manual',
+          reviewState: PROJECT_BOQ_REVIEW.CONFIRMED,
+        }),
+      ]);
+      expect(saved).toEqual([
+        expect.objectContaining({ sourceKey: expect.any(String) as string }),
+      ]);
+      expect(JSON.stringify(saved)).toContain('"sourceKey":"manual:');
+      expect(repository.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ revision: 1, updatedById: actorId }),
+      );
+    });
+
+    it('keeps the source key of an existing line so purchase records stay linked', async () => {
+      const boq = mock<ProjectBoq>({ id: randomUUID(), revision: 2 });
+      const existing = mock<ProjectBoqLine>({
+        id: randomUUID(),
+        materialId,
+        sourceKey: 'quote:line:material',
+        materialUnit: 'unit',
+        requiredQuantity: '4',
+        estimatedUnitCost: null,
+        quantityOverridden: false,
+        sourceSnapshot: {},
+      });
+      repository.find.mockResolvedValue(boq);
+      repository.lines.mockResolvedValue([existing]);
+      await service.replaceLines(
+        projectId,
+        { expectedRevision: 2, lines: [{ ...draft, id: existing.id }] },
+        actorId,
+      );
+      const [, saved] = repository.replaceLines.mock.calls[0];
+      expect(saved).toEqual([
+        expect.objectContaining({
+          id: existing.id,
+          sourceKey: 'quote:line:material',
+          quantityOverridden: false,
+        }),
+      ]);
+    });
+
+    it('rejects a stale revision', async () => {
+      repository.find.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 3 }),
+      );
+      await expect(
+        service.replaceLines(
+          projectId,
+          { expectedRevision: 2, lines: [draft] },
+          actorId,
+        ),
+      ).rejects.toThrow('כתב הרכש השתנה');
+    });
+
+    it('rejects inactive materials on new lines', async () => {
+      materials.get.mockResolvedValue(
+        mock<Material>({ ...activeMaterial, status: MATERIAL_STATUS.INACTIVE }),
+      );
+      await expect(
+        service.replaceLines(
+          projectId,
+          { expectedRevision: 0, lines: [draft] },
+          actorId,
+        ),
+      ).rejects.toThrow('אפשר להוסיף רק חומר מאושר ופעיל');
+    });
+  });
+
+  describe('create and remove', () => {
+    it('creates an empty purchase bill once', async () => {
+      repository.create.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 0 }),
+      );
+      await service.create(projectId, actorId);
+      expect(repository.create.mock.calls).toHaveLength(1);
+    });
+
+    it('returns the existing purchase bill instead of creating another', async () => {
+      repository.find.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 2 }),
+      );
+      repository.lines.mockResolvedValue([]);
+      await service.create(projectId, actorId);
+      expect(repository.create.mock.calls).toHaveLength(0);
+    });
+
+    it('soft deletes a purchase bill without active purchase records', async () => {
+      const boq = mock<ProjectBoq>({ id: randomUUID(), revision: 2 });
+      repository.find.mockResolvedValue(boq);
+      await service.remove(projectId, actorId);
+      expect(repository.softDelete.mock.calls[0][0]).toBe(boq);
+    });
+
+    it('refuses to delete while purchase requests or orders are active', async () => {
+      repository.find.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 2 }),
+      );
+      repository.activePurchaseLedger.mockResolvedValue({
+        lines: [mock<PurchaseRecordLine>()],
+        corrections: [],
+      });
+      await expect(service.remove(projectId, actorId)).rejects.toThrow(
+        'אי אפשר למחוק כתב רכש',
+      );
+      expect(repository.softDelete.mock.calls).toHaveLength(0);
+    });
+
+    it('reports a missing purchase bill', async () => {
+      await expect(service.remove(projectId, actorId)).rejects.toThrow(
+        'כתב רכש לא נמצא',
+      );
+    });
   });
 });

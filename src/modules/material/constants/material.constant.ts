@@ -16,6 +16,7 @@ export const MATERIAL_BASIS = {
   INCLUDED: 'included',
   PROJECT_MEASUREMENT: 'project_measurement',
 } as const;
+export const MATERIAL_COST_PATTERN = /^\d{1,12}(?:\.\d{1,4})?$/;
 export const MATERIAL_STATUSES = Object.values(MATERIAL_STATUS);
 export const MATERIAL_BASES = Object.values(MATERIAL_BASIS);
 

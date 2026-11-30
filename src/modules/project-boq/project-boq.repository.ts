@@ -1,10 +1,14 @@
-import { Op, Transaction } from 'sequelize';
+import { Sequelize } from 'sequelize-typescript';
+import { Op, QueryTypes, Transaction } from 'sequelize';
+import { User } from '@Modules/user/entities/user.entity';
 import { ProjectBoq } from './entities/project-boq.entity';
-import { Injectable, ConflictException } from '@nestjs/common';
+import { ProviderNames } from '@Providers/database/provider-names';
 import { ProjectBoqLine } from './entities/project-boq-line.entity';
+import { Injectable, Inject, ConflictException } from '@nestjs/common';
 import { Quotation } from '@Modules/quotation/entities/quotation.entity';
 import { ProjectBoqRevision } from './entities/project-boq-revision.entity';
 import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constant';
+import type { IProjectEstimateAreas } from './interfaces/project-boq-jenny.interface';
 import { PurchaseRecord } from '@Modules/purchase-record/entities/purchase-record.entity';
 import { QuotationProject } from '@Modules/quotation-project/entities/quotation-project.entity';
 import { PurchaseRecordLine } from '@Modules/purchase-record/entities/purchase-record-line.entity';
@@ -13,6 +17,30 @@ import { PurchaseRecordCorrection } from '@Modules/purchase-record/entities/purc
 
 @Injectable()
 export class ProjectBoqRepository {
+  constructor(
+    @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
+  ) {}
+
+  async projectQuotations(projectId: string): Promise<Quotation[]> {
+    const links = await QuotationProject.findAll({ where: { projectId } });
+    return Quotation.findAll({
+      where: {
+        id: { [Op.in]: links.map((link) => link.quotationId) },
+        status: { [Op.ne]: QUOTATION_STATUS.CANCELLED },
+      },
+      order: [['number', 'DESC']],
+    });
+  }
+
+  projectEstimateAreas(projectId: string): Promise<IProjectEstimateAreas[]> {
+    return this.sequelize.query<IProjectEstimateAreas>(
+      `SELECT name, COALESCE(contents->'areas', '[]'::jsonb) AS areas
+        FROM engineering_estimates WHERE project_id = $projectId
+        ORDER BY updated_at DESC`,
+      { bind: { projectId }, type: QueryTypes.SELECT },
+    );
+  }
+
   async activePurchaseLedger(
     projectId: string,
     transaction: Transaction,
@@ -51,6 +79,18 @@ export class ProjectBoqRepository {
             transaction,
           });
     return { lines, corrections };
+  }
+  async userNames(ids: string[]): Promise<Map<string, string>> {
+    const users = await User.findAll({
+      where: { id: { [Op.in]: [...new Set(ids)] } },
+      attributes: ['id', 'firstName', 'lastName'],
+    });
+    return new Map(
+      users.map((user) => [
+        user.id,
+        [user.firstName, user.lastName].filter(Boolean).join(' '),
+      ]),
+    );
   }
   list(projectId: string): Promise<ProjectBoq[]> {
     return ProjectBoq.findAll({
@@ -114,6 +154,14 @@ export class ProjectBoqRepository {
       },
       { transaction },
     );
+  }
+  async softDelete(
+    boq: ProjectBoq,
+    actorId: string,
+    transaction: Transaction,
+  ): Promise<void> {
+    await boq.update({ updatedById: actorId }, { transaction });
+    await boq.destroy({ transaction });
   }
   update(
     boq: ProjectBoq,

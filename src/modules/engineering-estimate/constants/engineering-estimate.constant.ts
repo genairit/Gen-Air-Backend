@@ -25,6 +25,7 @@ export const ESTIMATE_DOCUMENT_KIND = {
   SKETCH: 'sketch',
   PROPOSAL: 'proposal',
   BOQ: 'boq',
+  PURCHASE: 'purchase',
 } as const;
 
 export const ESTIMATE_LIMITS = {

@@ -1,4 +1,5 @@
 import {
+  PROJECT_BOQ_LIMITS,
   PROJECT_BOQ_REVIEW,
   PROJECT_BOQ_COST_PATTERN,
   PROJECT_BOQ_QUANTITY_PATTERN,
@@ -9,11 +10,16 @@ import {
   IsIn,
   IsInt,
   IsUUID,
+  IsArray,
   Matches,
   IsString,
   MaxLength,
   ValidateIf,
+  ArrayMaxSize,
+  ValidateNested,
 } from 'class-validator';
+
+import { Type } from 'class-transformer';
 
 export class GenerateProjectBoqDto {
   @IsUUID()
@@ -59,4 +65,43 @@ export class AddProjectBoqLineDto extends UpdateProjectBoqLineDto {
   @IsString()
   @MaxLength(300)
   declare componentTitle: string;
+}
+
+export class ProjectBoqDraftLineDto {
+  @ValidateIf((_object, value) => value !== null)
+  @IsUUID()
+  declare id: string | null;
+  @IsUUID()
+  declare materialId: string;
+  @IsString()
+  @MaxLength(PROJECT_BOQ_LIMITS.MAX_SYSTEM_LENGTH)
+  declare systemTitle: string;
+  @IsString()
+  @MaxLength(PROJECT_BOQ_LIMITS.MAX_COMPONENT_LENGTH)
+  declare componentTitle: string;
+  @Matches(PROJECT_BOQ_QUANTITY_PATTERN)
+  declare requiredQuantity: string;
+  @ValidateIf((_object, value) => value !== null)
+  @Matches(PROJECT_BOQ_COST_PATTERN)
+  declare estimatedUnitCost: string | null;
+  @IsString()
+  @MaxLength(PROJECT_BOQ_LIMITS.MAX_NOTES_LENGTH)
+  declare notes: string;
+}
+
+export class ReplaceProjectBoqLinesDto {
+  @IsInt()
+  @Min(0)
+  declare expectedRevision: number;
+  @IsArray()
+  @ArrayMaxSize(PROJECT_BOQ_LIMITS.MAX_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => ProjectBoqDraftLineDto)
+  declare lines: ProjectBoqDraftLineDto[];
+}
+
+export class ExportProjectBoqDto {
+  @IsInt()
+  @Min(1)
+  declare revision: number;
 }
