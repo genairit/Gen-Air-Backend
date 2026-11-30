@@ -92,6 +92,9 @@ export class ProjectBoqService {
   async list(projectId: string): Promise<IProjectBoqSummary[]> {
     await this.projects.getById(projectId);
     const documents = await this.repository.list(projectId);
+    const creatorNames = await this.repository.userNames(
+      documents.map((document) => document.createdById),
+    );
     return Promise.all(
       documents.map(async (document) => {
         const lines = await this.repository.lines(document.id);
@@ -99,7 +102,11 @@ export class ProjectBoqService {
         return {
           id: document.id,
           name: document.name,
+          revision: document.revision,
+          updatedAt: document.updatedAt,
+          lineCount: lines.length,
           estimatedTotal: view.estimatedTotal,
+          createdByName: creatorNames.get(document.createdById) ?? null,
         };
       }),
     );
