@@ -1,4 +1,5 @@
 import { mock } from 'jest-mock-extended';
+import type { Sequelize } from 'sequelize-typescript';
 import { ProjectBoq } from './entities/project-boq.entity';
 import { ProjectBoqRepository } from './project-boq.repository';
 
@@ -7,7 +8,7 @@ jest.mock('./entities/project-boq.entity', () => ({
 }));
 
 describe('ProjectBoqRepository document selection', () => {
-  const repository = new ProjectBoqRepository();
+  const repository = new ProjectBoqRepository(mock<Sequelize>());
   const findAll = jest.spyOn(ProjectBoq, 'findAll');
 
   afterEach(() => jest.resetAllMocks());

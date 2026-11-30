@@ -1,5 +1,6 @@
 import {
   Get,
+  Put,
   Body,
   Post,
   Param,
@@ -11,22 +12,30 @@ import {
 } from '@nestjs/common';
 
 import {
+  ExportProjectBoqDto,
   AddProjectBoqLineDto,
   PreviewProjectBoqDto,
   GenerateProjectBoqDto,
   UpdateProjectBoqLineDto,
+  ReplaceProjectBoqLinesDto,
 } from './dto/project-boq.dto';
 
 import { ProjectBoqService } from './project-boq.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
+import { ProjectBoqJennyService } from './project-boq-jenny.service';
 import { MaterialQueryDto } from '@Modules/material/dto/material.dto';
+import { ProjectBoqExportService } from './project-boq-export.service';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 
 @Controller('project-boq')
 export class ProjectBoqController {
-  constructor(private readonly service: ProjectBoqService) {}
+  constructor(
+    private readonly service: ProjectBoqService,
+    private readonly jenny: ProjectBoqJennyService,
+    private readonly exports: ProjectBoqExportService,
+  ) {}
 
   @Get('materials')
   @RequirePermissions(PERMISSIONS.PROJECT_BOQ_READ)
@@ -107,5 +116,32 @@ export class ProjectBoqController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): ReturnType<ProjectBoqService['addLine']> {
     return this.service.addLine(projectId, input, user.id);
+  }
+
+  @Put(':projectId/lines')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_MANAGE)
+  replaceLines(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: ReplaceProjectBoqLinesDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): ReturnType<ProjectBoqService['replaceLines']> {
+    return this.service.replaceLines(projectId, input, user.id);
+  }
+
+  @Post(':projectId/jenny-draft')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_MANAGE)
+  jennyDraft(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ): ReturnType<ProjectBoqJennyService['draft']> {
+    return this.jenny.draft(projectId);
+  }
+
+  @Post(':projectId/export')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_MANAGE, PERMISSIONS.DRIVE_UPLOAD)
+  exportToDrive(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: ExportProjectBoqDto,
+  ): ReturnType<ProjectBoqExportService['exportToDrive']> {
+    return this.exports.exportToDrive(projectId, input.revision);
   }
 }

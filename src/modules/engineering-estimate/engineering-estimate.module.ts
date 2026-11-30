@@ -33,5 +33,6 @@ import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.modu
     EstimateDocumentService,
     EstimateExportService,
   ],
+  exports: [EstimateDocumentService],
 })
 export class EngineeringEstimateModule {}

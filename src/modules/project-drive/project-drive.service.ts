@@ -110,6 +110,14 @@ export class ProjectDriveService {
     return this.uploadRolePdf(projectId, PUBLICATION_ROLE.BOQ, name, pdf);
   }
 
+  uploadPurchasePdf(
+    projectId: string,
+    name: string,
+    pdf: Buffer,
+  ): Promise<IDriveItem> {
+    return this.uploadRolePdf(projectId, PUBLICATION_ROLE.PURCHASE, name, pdf);
+  }
+
   private async uploadRolePdf(
     projectId: string,
     role: PublicationRoleType,

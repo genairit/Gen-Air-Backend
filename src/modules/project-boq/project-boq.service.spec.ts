@@ -18,6 +18,7 @@ import type { ProjectBoqRepository } from './project-boq.repository';
 import type { ProjectService } from '@Modules/project/project.service';
 import type { ProjectBoqLine } from './entities/project-boq-line.entity';
 import type { MaterialService } from '@Modules/material/material.service';
+import type { Material } from '@Modules/material/entities/material.entity';
 import type { QuotationService } from '@Modules/quotation/quotation.service';
 import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constant';
 import type { CatalogueMaterialService } from '@Modules/material/catalogue-material.service';
@@ -331,5 +332,113 @@ describe('ProjectBoqService', () => {
       ),
     ).rejects.toThrow('הכמות החדשה קטנה');
     expect(repository.updateLine.mock.calls).toHaveLength(0);
+  });
+  describe('replaceLines', () => {
+    const activeMaterial = mock<Material>({
+      id: materialId,
+      code: 'MAT-1',
+      name: 'Bracket',
+      category: 'Mounting',
+      specification: null,
+      unit: 'unit',
+      status: MATERIAL_STATUS.ACTIVE,
+    });
+    const draft = {
+      id: null,
+      materialId,
+      systemTitle: ' Cooling ',
+      componentTitle: 'Unit',
+      requiredQuantity: '4',
+      estimatedUnitCost: '12.5',
+      notes: '',
+    };
+
+    beforeEach(() => {
+      materials.get.mockResolvedValue(activeMaterial);
+      repository.lines.mockResolvedValue([]);
+    });
+
+    it('creates the document and saves new lines as confirmed manual lines', async () => {
+      const boq = mock<ProjectBoq>({ id: randomUUID(), revision: 0 });
+      repository.create.mockResolvedValue(boq);
+      await service.replaceLines(
+        projectId,
+        { expectedRevision: 0, lines: [draft] },
+        actorId,
+      );
+      const [, saved] = repository.replaceLines.mock.calls[0];
+      expect(saved).toEqual([
+        expect.objectContaining({
+          materialId,
+          systemTitle: 'Cooling',
+          requiredQuantity: '4',
+          estimatedUnitCost: '12.5',
+          sourceBasis: 'manual',
+          reviewState: PROJECT_BOQ_REVIEW.CONFIRMED,
+        }),
+      ]);
+      expect(saved).toEqual([
+        expect.objectContaining({ sourceKey: expect.any(String) as string }),
+      ]);
+      expect(JSON.stringify(saved)).toContain('"sourceKey":"manual:');
+      expect(repository.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ revision: 1, updatedById: actorId }),
+      );
+    });
+
+    it('keeps the source key of an existing line so purchase records stay linked', async () => {
+      const boq = mock<ProjectBoq>({ id: randomUUID(), revision: 2 });
+      const existing = mock<ProjectBoqLine>({
+        id: randomUUID(),
+        materialId,
+        sourceKey: 'quote:line:material',
+        materialUnit: 'unit',
+        requiredQuantity: '4',
+        estimatedUnitCost: null,
+        quantityOverridden: false,
+        sourceSnapshot: {},
+      });
+      repository.find.mockResolvedValue(boq);
+      repository.lines.mockResolvedValue([existing]);
+      await service.replaceLines(
+        projectId,
+        { expectedRevision: 2, lines: [{ ...draft, id: existing.id }] },
+        actorId,
+      );
+      const [, saved] = repository.replaceLines.mock.calls[0];
+      expect(saved).toEqual([
+        expect.objectContaining({
+          id: existing.id,
+          sourceKey: 'quote:line:material',
+          quantityOverridden: false,
+        }),
+      ]);
+    });
+
+    it('rejects a stale revision', async () => {
+      repository.find.mockResolvedValue(
+        mock<ProjectBoq>({ id: randomUUID(), revision: 3 }),
+      );
+      await expect(
+        service.replaceLines(
+          projectId,
+          { expectedRevision: 2, lines: [draft] },
+          actorId,
+        ),
+      ).rejects.toThrow('כתב הרכש השתנה');
+    });
+
+    it('rejects inactive materials on new lines', async () => {
+      materials.get.mockResolvedValue(
+        mock<Material>({ ...activeMaterial, status: MATERIAL_STATUS.INACTIVE }),
+      );
+      await expect(
+        service.replaceLines(
+          projectId,
+          { expectedRevision: 0, lines: [draft] },
+          actorId,
+        ),
+      ).rejects.toThrow('אפשר להוסיף רק חומר מאושר ופעיל');
+    });
   });
 });
