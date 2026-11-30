@@ -52,9 +52,13 @@ export class CatalogueMaterialService {
       return {
         catalogueItemId,
         revision: latest?.revision ?? 0,
-        lines: links.map((link) =>
-          this.snapshotLine(link, materials.get(link.materialId)!),
-        ),
+        lines: links.map((link) => {
+          const material = materials.get(link.materialId)!;
+          return {
+            ...this.snapshotLine(link, material),
+            unitCost: material.unitCost,
+          };
+        }),
       };
     });
   }

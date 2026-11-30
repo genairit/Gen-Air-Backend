@@ -11,14 +11,14 @@ import {
   type MaterialStatusType,
 } from '@Modules/material/constants/material.constant';
 
-import type { IMaterialSnapshotLine } from '@Modules/material/interfaces/material-breakdown.interface';
+import type { IMaterialBreakdownLine } from '@Modules/material/interfaces/material-breakdown.interface';
 
 const breakdownLine = (
   materialId: string,
   basis: MaterialBasisType,
   quantityPerItem: string | null,
   status: MaterialStatusType = MATERIAL_STATUS.ACTIVE,
-): IMaterialSnapshotLine => ({
+): IMaterialBreakdownLine => ({
   materialId,
   code: `${materialId}-CODE`,
   name: `${materialId} name`,
@@ -30,6 +30,7 @@ const breakdownLine = (
   quantityPerItem,
   notes: '',
   displayOrder: 0,
+  unitCost: materialId === 'pipe' ? '42.5000' : null,
 });
 
 describe('parseCatalogueSelections', () => {
@@ -108,8 +109,11 @@ describe('expandSelection', () => {
       expect.objectContaining({
         systemTitle: 'קומה 1',
         componentTitle: 'מזגן עילי',
-        estimatedUnitCost: null,
+        estimatedUnitCost: '42.5000',
       }),
+    );
+    expect(lines[1]).toEqual(
+      expect.objectContaining({ estimatedUnitCost: null }),
     );
   });
 });

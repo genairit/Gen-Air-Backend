@@ -123,7 +123,7 @@ export const expandSelection = ({
         line.basis,
         line.quantityPerItem,
       ),
-      estimatedUnitCost: null,
+      estimatedUnitCost: line.unitCost,
       notes: line.notes.slice(0, PROJECT_BOQ_LIMITS.MAX_NOTES_LENGTH),
     }));
 

@@ -24,6 +24,7 @@ import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constan
 import type { CatalogueMaterialService } from '@Modules/material/catalogue-material.service';
 import type { IQuotationItem } from '@Modules/quotation-item/interfaces/quotation-item.interface';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import type { IMaterialBreakdownLine } from '@Modules/material/interfaces/material-breakdown.interface';
 import type { PurchaseRecordLine } from '@Modules/purchase-record/entities/purchase-record-line.entity';
 
 const projectId = randomUUID();
@@ -57,7 +58,7 @@ const quotation = mock<IQuotationDocument>({
 const material = (
   basis: (typeof MATERIAL_BASIS)[keyof typeof MATERIAL_BASIS],
   quantityPerItem: string | null,
-) => ({
+): IMaterialBreakdownLine => ({
   materialId,
   code: 'MAT-1',
   name: 'Bracket',
@@ -69,6 +70,7 @@ const material = (
   quantityPerItem,
   notes: '',
   displayOrder: 0,
+  unitCost: '12.5000',
 });
 
 describe('ProjectBoqService', () => {

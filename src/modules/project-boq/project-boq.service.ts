@@ -552,7 +552,7 @@ export class ProjectBoqService {
             proposedQuantity,
             requiredQuantity,
             quantityOverridden: prior?.quantityOverridden ?? false,
-            estimatedUnitCost: prior?.estimatedUnitCost ?? null,
+            estimatedUnitCost: prior?.estimatedUnitCost ?? material.unitCost,
             reviewState: mustReview
               ? PROJECT_BOQ_REVIEW.PENDING
               : (prior?.reviewState ?? PROJECT_BOQ_REVIEW.CONFIRMED),

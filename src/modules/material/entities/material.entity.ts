@@ -34,6 +34,8 @@ export class Material extends Model {
   declare status: MaterialStatusType;
   @Column({ type: DataType.STRING(1000), allowNull: false })
   declare notes: string;
+  @Column({ type: DataType.DECIMAL(16, 4), allowNull: true })
+  declare unitCost: string | null;
   @CreatedAt
   declare createdAt: Date;
   @UpdatedAt
