@@ -19,6 +19,7 @@ import { buildDriveFileUrl } from '@Utilities/google-drive.utility';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { EstimateDocumentService } from './estimate-document.service';
 import { ENGINEERING_QUANTITY_RULES_VERSION } from './quantity-rules';
+import { buildVersionedPdfName } from '@Utilities/drive-file-name.utility';
 import { EngineeringEstimateService } from './engineering-estimate.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { ESTIMATE_DOCUMENT_KIND } from './constants/engineering-estimate.constant';
@@ -29,17 +30,6 @@ interface IEstimateActor {
   id: string;
   actor: IAuthorizedUser;
 }
-
-// eslint-disable-next-line no-control-regex
-const FORBIDDEN_FILE_NAME_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f]/g;
-
-const exportFileName = (name: string, version: number): string => {
-  const safeName = name
-    .replace(FORBIDDEN_FILE_NAME_CHARACTERS, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return `${safeName || 'כתב כמויות'} - כתב כמויות - גרסה ${version}.pdf`;
-};
 
 @Injectable()
 export class EstimateExportService {
@@ -122,7 +112,11 @@ export class EstimateExportService {
       markedPlans: [],
       kind: ESTIMATE_DOCUMENT_KIND.BOQ,
     });
-    const fileName = exportFileName(snapshot.name, version);
+    const fileName = buildVersionedPdfName({
+      version,
+      name: snapshot.name,
+      documentTitle: 'כתב כמויות',
+    });
     const file = await this.projectDrive.uploadBoqPdf(projectId, fileName, pdf);
     return {
       fileName,

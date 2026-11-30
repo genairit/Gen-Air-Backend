@@ -25,6 +25,7 @@ export const PUBLICATION_ROLE = {
   ORDER: 'order',
   ARCHIVE: 'archive',
   BOQ: 'boq',
+  PURCHASE: 'purchase',
 } as const;
 export type PublicationRoleType =
   (typeof PUBLICATION_ROLE)[keyof typeof PUBLICATION_ROLE];

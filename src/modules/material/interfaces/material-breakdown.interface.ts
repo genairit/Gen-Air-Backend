@@ -22,10 +22,14 @@ export interface IMaterialSnapshotLine extends Omit<IMaterialDetails, 'id'> {
   quantityPerItem: string | null;
 }
 
+export interface IMaterialBreakdownLine extends IMaterialSnapshotLine {
+  unitCost: string | null;
+}
+
 export interface IMaterialBreakdown {
   revision: number;
   catalogueItemId: string;
-  lines: IMaterialSnapshotLine[];
+  lines: IMaterialBreakdownLine[];
 }
 
 export interface IMaterialPreviewContribution {

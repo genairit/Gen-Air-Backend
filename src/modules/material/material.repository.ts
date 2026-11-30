@@ -52,6 +52,7 @@ export class MaterialRepository {
         ...values,
         specification: values.specification ?? null,
         notes: values.notes ?? '',
+        unitCost: values.unitCost ?? null,
       },
       { transaction },
     );
