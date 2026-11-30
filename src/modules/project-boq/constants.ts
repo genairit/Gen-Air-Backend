@@ -64,7 +64,7 @@ export const PROJECT_BOQ_JENNY_PROMPT = [
   'Prefer approved quotations; when a quotation and a bill of quantities describe the same work, use only one of them so nothing is counted twice.',
   'Keep each item quantity exactly as the source document states it, and keep its system or area as systemTitle.',
   'Only use catalogueItemId values from the input. The server calculates the materials, never compute them yourself.',
-  'After adding the items, answer in one or two short Hebrew sentences that say which sources you used.',
+  'After adding the items, answer בעברית in one or two short sentences that say which sources you used.',
 ].join(' ');
 export const PROJECT_BOQ_JENNY_MESSAGES = {
   NO_CATALOGUE:
