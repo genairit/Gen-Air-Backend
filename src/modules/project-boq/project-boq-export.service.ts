@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
+import Decimal from 'decimal.js';
 import { PROJECT_BOQ_EXPORT } from './constants';
 import { ProjectBoqService } from './project-boq.service';
 import { ProjectService } from '@Modules/project/project.service';
@@ -15,6 +16,9 @@ import type { IProjectBoqExport } from './interfaces/project-boq-jenny.interface
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { EstimateDocumentService } from '@Modules/engineering-estimate/estimate-document.service';
 
+const toMoney = (value: string | null): string | null =>
+  value === null ? null : new Decimal(value).toFixed(2);
+
 const toDocumentLine = (
   line: IProjectBoqLine & { requiredQuantity: string },
 ) => ({
@@ -23,8 +27,8 @@ const toDocumentLine = (
   description: line.materialName,
   unit: line.materialUnit,
   quantity: line.requiredQuantity,
-  unitPrice: line.estimatedUnitCost,
-  total: line.estimatedLineCost,
+  unitPrice: toMoney(line.estimatedUnitCost),
+  total: toMoney(line.estimatedLineCost),
 });
 
 const hasQuantity = (
@@ -65,7 +69,7 @@ export class ProjectBoqExportService {
     const pdf = await this.documents.renderPurchase({
       name: project.name,
       revision,
-      projectName: project.name,
+      projectName: null,
       customerName: customer?.name ?? null,
       subtotal: view.estimatedTotal,
       lines: lines.map(toDocumentLine),
