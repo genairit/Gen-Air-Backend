@@ -1,3 +1,8 @@
+import {
+  architectQuotationLock,
+  isAutomaticQuotationProject,
+} from './constants/architect-quotation.constant';
+
 import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { QuotationService } from './quotation.service';
@@ -9,10 +14,6 @@ import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
-import {
-  architectQuotationLock,
-  isAutomaticQuotationProject,
-} from './constants/architect-quotation.constant';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
