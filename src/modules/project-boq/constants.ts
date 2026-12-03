@@ -67,8 +67,7 @@ export const PROJECT_BOQ_JENNY_PROMPT = [
   'After adding the items, answer בעברית in one or two short sentences that say which sources you used.',
 ].join(' ');
 export const PROJECT_BOQ_JENNY_MESSAGES = {
-  NO_CATALOGUE:
-    'לא מצאתי פריטי קטלוג בהצעות המחיר או בכתבי הכמויות של הפרויקט.',
+  NO_CATALOGUE: 'לא מצאתי פריטי קטלוג בהצעות המחיר או בכתבי הכמויות של התיק.',
   NO_LINES: 'לא מצאתי חומרים לפריטי הקטלוג שבחרתי. אפשר להוסיף שורות ידנית.',
   NOT_CONFIGURED: 'ג׳ני אינה זמינה כרגע',
   FAILED: 'ג׳ני לא הצליחה למלא את הטבלה. אפשר לנסות שוב.',

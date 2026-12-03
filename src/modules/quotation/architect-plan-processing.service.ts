@@ -106,7 +106,7 @@ export class ArchitectPlanProcessingService
     for (const id of [...job.fileIds].sort()) {
       const file = byId.get(id);
       if (!file) {
-        questions.push('אחד מקובצי המקור אינו זמין בתיקיית הפרויקט');
+        questions.push('אחד מקובצי המקור אינו זמין בתיקיית התיק');
         continue;
       }
       if (files.length >= MAX_SOURCE_FILES || totalBytes >= MAX_TOTAL_BYTES) {

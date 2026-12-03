@@ -112,9 +112,7 @@ export class ProjectBoqRepository {
       lock: transaction?.LOCK.UPDATE,
     });
     if (documents.length > 1) {
-      throw new ConflictException(
-        'בפרויקט יש כמה כתבי רכש; יש לבחור מסמך מסוים',
-      );
+      throw new ConflictException('בתיק יש כמה כתבי רכש; יש לבחור מסמך מסוים');
     }
 
     return documents[0] ?? null;
