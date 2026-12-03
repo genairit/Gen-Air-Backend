@@ -30,7 +30,8 @@ import { QuotationCustomerDeliveryService } from '@Modules/quotation/quotation-c
 import type { IQuotationDetailView } from '../../modules/quotation/interfaces/quotation-document.interface';
 
 const id = randomUUID(),
-  customerId = randomUUID();
+  customerId = randomUUID(),
+  projectId = randomUUID();
 const state: { app: INestApplication<Server> | null; actor: IAuthorizedUser } =
   { app: null, actor: authorizedUser() };
 const quotation = {
@@ -88,7 +89,7 @@ const server = (): Server => {
 const savePayload = () => ({
   version: 1,
   customerId,
-  projectId: null,
+  projectId,
   date: '2026-10-31',
   brand: 'אלקטרה',
   paymentTerms: 'prepaid',
@@ -355,7 +356,7 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
 
     expect(quotation.salesAgents).toHaveBeenCalledTimes(1);
   });
-  test('valid customer-first POST delegates acting user, no project required', async () => {
+  test('valid project-scoped POST delegates the acting user', async () => {
     state.actor = {
       ...authorizedUser(),
       permissions: [PERMISSIONS.QUOTATIONS_CREATE],
@@ -363,9 +364,12 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
     await request(server())
       .post('/quotation')
       .set('Authorization', 'Bearer valid')
-      .send({ customerId })
+      .send({ customerId, projectId })
       .expect(201);
-    expect(quotation.create).toHaveBeenCalledWith({ customerId }, state.actor);
+    expect(quotation.create).toHaveBeenCalledWith(
+      { customerId, projectId },
+      state.actor,
+    );
   });
   test.each([
     {},
