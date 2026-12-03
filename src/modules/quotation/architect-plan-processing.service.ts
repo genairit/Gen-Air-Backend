@@ -185,8 +185,9 @@ export class ArchitectPlanProcessingService
           ...questions,
           ...analysis.questions,
           ...priced.questions,
-          ...((mode === 'building' && !analysis.building) ||
-          (mode === 'commercial' && !takeoff)
+          ...(files.length &&
+          ((mode === 'building' && !analysis.building) ||
+            (mode === 'commercial' && !takeoff))
             ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
             : []),
         ]),
