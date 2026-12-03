@@ -26,10 +26,12 @@ import { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.ser
 import { QUOTATION_STATUS } from '../../modules/quotation/constants/quotation.constant';
 import { CatalogueItemController } from '@Modules/catalogue-item/catalogue-item.controller';
 import { QuotationRuleController } from '@Modules/quotation-rule/quotation-rule.controller';
+import { QuotationCustomerDeliveryService } from '@Modules/quotation/quotation-customer-delivery.service';
 import type { IQuotationDetailView } from '../../modules/quotation/interfaces/quotation-document.interface';
 
 const id = randomUUID(),
-  customerId = randomUUID();
+  customerId = randomUUID(),
+  projectId = randomUUID();
 const state: { app: INestApplication<Server> | null; actor: IAuthorizedUser } =
   { app: null, actor: authorizedUser() };
 const quotation = {
@@ -87,7 +89,7 @@ const server = (): Server => {
 const savePayload = () => ({
   version: 1,
   customerId,
-  projectId: null,
+  projectId,
   date: '2026-10-31',
   brand: 'אלקטרה',
   paymentTerms: 'prepaid',
@@ -111,6 +113,38 @@ const ROUTES: [string, string, PermissionType][] = [
   ['put', `/quotation/${id}`, PERMISSIONS.QUOTATIONS_UPDATE],
   ['patch', `/quotation/${id}/sales-agent`, PERMISSIONS.QUOTATIONS_UPDATE],
   ['delete', `/quotation/${id}`, PERMISSIONS.QUOTATIONS_DELETE],
+  ['post', `/quotation/${id}/submit`, PERMISSIONS.QUOTATIONS_UPDATE],
+  [
+    'post',
+    `/quotation/${id}/customer-deliveries`,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  ],
+  [
+    'post',
+    `/quotation/${id}/customer-deliveries/send`,
+    PERMISSIONS.QUOTATIONS_EXPORT,
+  ],
+  [
+    'post',
+    `/quotation/${id}/customer-acceptance`,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  ],
+  [
+    'post',
+    `/quotation/${id}/verify-nondelivery`,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  ],
+  [
+    'patch',
+    `/quotation/${id}/customer-follow-up`,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  ],
+  ['get', `/quotation/${id}/customer-deliveries`, PERMISSIONS.QUOTATIONS_READ],
+  [
+    'get',
+    `/quotation/${id}/customer-delivery-attempts`,
+    PERMISSIONS.QUOTATIONS_READ,
+  ],
   ['post', `/quotation/${id}/review`, PERMISSIONS.QUOTATIONS_APPROVE],
   ['post', `/quotation/${id}/cancel`, PERMISSIONS.QUOTATIONS_UPDATE],
   ['post', `/quotation/${id}/restore`, PERMISSIONS.QUOTATIONS_UPDATE],
@@ -144,6 +178,10 @@ beforeAll(async () => {
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: QuotationService, useValue: quotation },
       { provide: QuotationPdfService, useValue: pdf },
+      {
+        provide: QuotationCustomerDeliveryService,
+        useValue: { history: async () => [], outstanding: async () => [] },
+      },
       { provide: CatalogueItemService, useValue: catalogue },
       { provide: QuotationRuleService, useValue: rules },
     ],
@@ -318,7 +356,7 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
 
     expect(quotation.salesAgents).toHaveBeenCalledTimes(1);
   });
-  test('valid customer-first POST delegates acting user, no project required', async () => {
+  test('valid project-scoped POST delegates the acting user', async () => {
     state.actor = {
       ...authorizedUser(),
       permissions: [PERMISSIONS.QUOTATIONS_CREATE],
@@ -326,9 +364,12 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
     await request(server())
       .post('/quotation')
       .set('Authorization', 'Bearer valid')
-      .send({ customerId })
+      .send({ customerId, projectId })
       .expect(201);
-    expect(quotation.create).toHaveBeenCalledWith({ customerId }, state.actor);
+    expect(quotation.create).toHaveBeenCalledWith(
+      { customerId, projectId },
+      state.actor,
+    );
   });
   test.each([
     {},

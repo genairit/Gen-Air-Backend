@@ -114,7 +114,7 @@ it('requires a project and customer on quotation tasks before creating a draft',
       (await database().query('SELECT * FROM quotation_projects'))[0],
     ).toHaveLength(0);
   } finally {
-    await database().query('TRUNCATE task_quotation_links,quotations');
+    await fixture.reset();
     await database().query(
       'UPDATE tasks SET project_id=$projectId,customer_id=NULL WHERE id=$taskId',
       { bind: { projectId, taskId } },
@@ -206,7 +206,7 @@ it('keeps customer-only tasks unavailable until they are assigned a project', as
       service().createForTask(taskId, creator),
     ).rejects.toMatchObject({ status: 400 });
   } finally {
-    await database().query('TRUNCATE task_quotation_links,quotations');
+    await fixture.reset();
     await database().query(
       'UPDATE tasks SET project_id=$projectId,customer_id=NULL WHERE id=$taskId',
       { bind: { projectId, taskId } },
@@ -292,7 +292,13 @@ it('keeps reader Open available after project or customer deletion and forbids f
 });
 it('clones a secondary through the real clone path, protects save context and returns actor-filtered mutation metadata', async () => {
   const current = service();
-  const controller = new QuotationController(current, mock());
+  const controller = new QuotationController(
+    current,
+    mock(),
+    mock(),
+    mock(),
+    mock(),
+  );
   const first = await current.createForTask(taskId, actor);
   const draft = await current.getById(first.quotationId);
   const branded = await controller.save(

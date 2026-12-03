@@ -72,6 +72,9 @@ const MAX_LABEL_LENGTH = 500;
 const MAX_TERM_LENGTH = 1200;
 const SCOPE_LABEL = {
   [ESTIMATE_SCOPE.HVAC]: 'מיזוג בלבד',
+  [ESTIMATE_SCOPE.HVAC_SMOKE]: 'מיזוג ושחרור עשן',
+  [ESTIMATE_SCOPE.PUBLIC_SMOKE]: 'שחרור עשן ואוורור ציבורי בלבד',
+  [ESTIMATE_SCOPE.PREPARATION]: 'הכנה בלבד (צנרת גז)',
   [ESTIMATE_SCOPE.VENTILATION]: 'מיזוג ואוורור',
   [ESTIMATE_SCOPE.INSTALLATION]: 'התקנה בלבד',
   [ESTIMATE_SCOPE.FLOOR_HEATING]: 'מיזוג וחימום תת־רצפתי',

@@ -1,9 +1,4 @@
 import {
-  QUOTATION_STATUS,
-  QUOTATION_DECIMAL as Decimal,
-} from './constants/quotation.constant';
-
-import {
   PAYMENT_TERM_LABELS,
   QUOTATION_PDF_COMPANY,
   QUOTATION_PDF_SYSTEM_LABELS,
@@ -27,6 +22,7 @@ import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { quotationView } from './utilities/quotation-calculation.utility';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
+import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
 import type { IQuotationDocument } from './interfaces/quotation-document.interface';
 import { PROJECT_DETAIL_FIELD_SETS } from '@Constants/project-detail-field-set.constant';
 import { PUBLICATION_POLICY } from '@Modules/quotation-publication/constants/publication.constant';
@@ -67,10 +63,7 @@ export class QuotationPdfSnapshotService {
 
     const payload = {
       number: quotation.number,
-      title:
-        quotation.status === QUOTATION_STATUS.APPROVED
-          ? QUOTATION_FILENAME.TITLE.ORDER
-          : QUOTATION_FILENAME.TITLE.QUOTATION,
+      title: QUOTATION_FILENAME.TITLE.QUOTATION,
       quotationDate: new Intl.DateTimeFormat('he-IL', {
         timeZone: 'UTC',
       }).format(new Date(`${quotation.date}T00:00:00Z`)),

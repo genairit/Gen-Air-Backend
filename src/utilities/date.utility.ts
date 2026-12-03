@@ -48,6 +48,9 @@ export const formatDate = (
   return moment(date).tz(TIME_ZONE).format(format);
 };
 
+export const getDateInDays = (days: number): Date =>
+  moment().tz(TIME_ZONE).add(days, 'days').toDate();
+
 export const getStartOfTodayInTimeZone = (): Date =>
   moment().tz(TIME_ZONE).startOf('day').toDate();
 

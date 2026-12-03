@@ -10,6 +10,7 @@ import {
   IProject,
   IProjectFilter,
   IProjectStageCount,
+  IProjectQuotationContext,
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
 } from './interfaces/project.interface';
@@ -96,13 +97,19 @@ export class ProjectRepository {
   async findQuotationContext(
     id: string,
     transaction: Transaction,
-  ): Promise<Pick<IProject, 'id' | 'customerId'> | null> {
+  ): Promise<IProjectQuotationContext | null> {
     const project = await Project.findByPk(id, {
-      attributes: ['id', 'customerId'],
-      lock: transaction.LOCK.SHARE,
+      attributes: ['id', 'customerId', 'parentProjectId'],
+      include: [
+        {
+          model: ProjectType,
+          attributes: ['canHaveApartments', 'detailFieldSet'],
+        },
+      ],
+      lock: { level: transaction.LOCK.SHARE, of: Project },
       transaction,
     });
-    return project ? { id: project.id, customerId: project.customerId } : null;
+    return project?.get({ plain: true }) ?? null;
   }
 
   async findById(
@@ -204,7 +211,12 @@ export class ProjectRepository {
         ],
       },
       include: [...this.buildCardIncludes(), customerInclude],
-      attributes: { include: [this.buildApartmentCountAttribute()] },
+      attributes: {
+        include: [
+          this.buildApartmentCountAttribute(),
+          [Sequelize.col('customer.name'), 'linkedCustomerName'],
+        ],
+      },
       order: CURSOR_ORDER_BY_DIRECTION[direction],
       limit: batch.batchSize + 1,
     });
@@ -360,6 +372,10 @@ export class ProjectRepository {
         { name: { [Op.iLike]: pattern } },
         { code: { [Op.iLike]: pattern } },
         { customerName: { [Op.iLike]: pattern } },
+        { address: { [Op.iLike]: pattern } },
+        { addressCity: { [Op.iLike]: pattern } },
+        { customerAddress: { [Op.iLike]: pattern } },
+        { customerCity: { [Op.iLike]: pattern } },
         { '$customer.name$': { [Op.iLike]: pattern } },
         { customerApartment: { [Op.iLike]: pattern } },
       ],

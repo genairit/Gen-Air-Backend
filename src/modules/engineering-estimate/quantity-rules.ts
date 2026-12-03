@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 
-export const ENGINEERING_QUANTITY_RULES_VERSION = '2026-11-22.v1';
+export const ENGINEERING_QUANTITY_RULES_VERSION = '2026-12-03.v2';
 
 export const ESTIMATE_ACCESSORY = {
   installationControl: 'IN-TH',

@@ -213,7 +213,7 @@ beforeAll(async () => {
        changed_by_id uuid NOT NULL
      );
      CREATE TABLE customers(id uuid PRIMARY KEY,name text DEFAULT 'לקוח בדיקה');
-     CREATE TABLE project_types(id uuid PRIMARY KEY,can_have_apartments boolean NOT NULL DEFAULT false);
+     CREATE TABLE project_types(id uuid PRIMARY KEY,can_have_apartments boolean NOT NULL DEFAULT false, detail_field_set text);
      CREATE TABLE projects(id uuid PRIMARY KEY,name text DEFAULT 'פרויקט בדיקה',code text NOT NULL DEFAULT gen_random_uuid()::text,project_type_id uuid,parent_project_id uuid,customer_id uuid,customer_name text,customer_apartment text,customer_floor smallint,deleted_at timestamptz);
      CREATE TABLE permissions(key text PRIMARY KEY,feature text NOT NULL,action text NOT NULL,CONSTRAINT chk_permissions_key CHECK(key=feature||'.'||action),CONSTRAINT uq_permissions_feature_action UNIQUE(feature,action));
      CREATE TABLE role_permissions(role user_role,permission_key text,PRIMARY KEY(role,permission_key));
@@ -267,6 +267,8 @@ beforeAll(async () => {
     'migrations/2026-11-17-quotation-rejection-history.sql',
     'migrations/2026-11-23-quotation-lifecycle-events.sql',
     'migrations/2026-11-28-quotation-section-floors.sql',
+    'migrations/20261203141422_building_architect_quotation.sql',
+    'migrations/20261203184000_architect_plan_analysis.sql',
   ]) {
     await sequelize.query(
       await readFile(join(process.cwd(), migration), 'utf8'),

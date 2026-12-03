@@ -1,0 +1,153 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+
+import type {
+  DrawingEvent,
+  EngineeringDrawing,
+} from './engineering-drawing.constant';
+
+import { PERMISSIONS } from '@Constants/authorization.constant';
+import { Project } from '@Modules/project/entities/project.entity';
+import { EngineeringDrawingService } from './engineering-drawing.service';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import type { EngineeringDrawingRepository } from './engineering-drawing.repository';
+import type { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+
+const engineer = {
+  id: 'engineer',
+  permissions: [PERMISSIONS.EXECUTION_PLANS_SUBMIT],
+} as IAuthorizedUser;
+const lead = {
+  id: 'lead',
+  permissions: [PERMISSIONS.EXECUTION_PLANS_APPROVE],
+} as IAuthorizedUser;
+function setup() {
+  let current: EngineeringDrawing | undefined;
+  const repo = {
+    list: jest.fn(() => Promise.resolve(current ? [current] : [])),
+    hasFile: jest.fn().mockResolvedValue(false),
+    insert: jest.fn((_project: string, drawing: EngineeringDrawing) => {
+      current = drawing;
+    }),
+    advance: jest.fn((_id: string, event: DrawingEvent) => {
+      if (current)
+        current = {
+          ...current,
+          status: event.status,
+          events: [...current.events, event],
+        };
+    }),
+  };
+  const file = { id: 'file', name: 'plan.pdf', version: '2' };
+  const drive = {
+    getProjectFileVersion: jest.fn(() => Promise.resolve(file)),
+    downloadProjectFile: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.7')),
+  };
+  const tx = {
+    lockKey: jest.fn(),
+    run: jest.fn((work: (transaction: object) => Promise<unknown>) => work({})),
+  };
+  const service = new EngineeringDrawingService(
+    repo as unknown as EngineeringDrawingRepository,
+    drive as unknown as ProjectDriveService,
+    tx as unknown as DatabaseTransactionService,
+  );
+  return { repo, drive, service, file };
+}
+describe('Engineering drawing review', () => {
+  beforeEach(() =>
+    jest
+      .spyOn(Project, 'findByPk')
+      .mockResolvedValue({ id: 'project' } as Project),
+  );
+  afterEach(() => jest.restoreAllMocks());
+  it('checks the Drive revision on both sides of the snapshot download', async () => {
+    const { service, drive, file, repo } = setup();
+    drive.getProjectFileVersion
+      .mockResolvedValueOnce(file)
+      .mockResolvedValueOnce({ ...file, version: '3' });
+    await expect(
+      service.submit(
+        'project',
+        { driveFileId: file.id, previousVersion: 0 },
+        engineer,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.insert).not.toHaveBeenCalled();
+  });
+  it('rejects approval by the submitter and decisions on old drawing revisions', async () => {
+    const { service, file } = setup();
+    const drawing = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await expect(
+      service.decide(
+        'project',
+        drawing.id,
+        { action: 'approve' },
+        { ...lead, id: engineer.id },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await service.decide(
+      'project',
+      drawing.id,
+      { action: 'return', note: 'revise' },
+      lead,
+    );
+    file.version = '3';
+    await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 1 },
+      engineer,
+    );
+    await expect(
+      service.decide('project', drawing.id, { action: 'approve' }, lead),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+  it('preserves a single manual send and binds the final checklist to the customer-approved PDF', async () => {
+    const { service, file, repo } = setup();
+    const drawing = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await expect(
+      service.decide('project', drawing.id, { action: 'accept' }, engineer),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await service.decide('project', drawing.id, { action: 'approve' }, lead);
+    for (let n = 0; n < 2; n++)
+      await service.decide(
+        'project',
+        drawing.id,
+        { action: 'send', recipient: 'architect' },
+        engineer,
+      );
+    expect(repo.advance).toHaveBeenCalledTimes(2);
+    await service.decide('project', drawing.id, { action: 'accept' }, engineer);
+    await expect(
+      service.decide(
+        'project',
+        drawing.id,
+        { action: 'complete', checks: [] },
+        engineer,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const completed = await service.decide(
+      'project',
+      drawing.id,
+      { action: 'complete', checks: drawing.checklist },
+      engineer,
+    );
+    expect(completed.status).toBe('complete');
+    expect(completed.events.at(-1)).toMatchObject({
+      actorId: engineer.id,
+      checks: drawing.checklist,
+    });
+  });
+});

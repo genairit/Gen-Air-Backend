@@ -16,6 +16,7 @@ import {
 } from '@Utilities/permission.utility';
 
 import type {
+  EstimatePreparationDto,
   ListEngineeringEstimatesDto,
   CreateEngineeringEstimateDto,
   UpdateEngineeringEstimateDto,
@@ -58,6 +59,7 @@ import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import { isAutomaticQuotationProject } from '@Modules/quotation/constants/architect-quotation.constant';
 
 interface IEstimateActor {
   id: string;
@@ -149,23 +151,43 @@ export class EngineeringEstimateService {
     const projectId = input.projectId ?? null;
     await this.requireProject(projectId, actor);
     const record: IEstimateRecord = {
-      id: randomUUID(),
+      id: input.requestId ?? randomUUID(),
       name: input.name.trim(),
       projectId,
       version: 1,
       createdById: actor.id,
       updatedAt: new Date(),
       scope: input.scope ?? ESTIMATE_SCOPE.HVAC,
+      preparationStep: 1,
       setupStep: ESTIMATE_SETUP_STEP.PROJECT,
       areas: input.areas ?? [],
       questions: [],
     };
     this.validateContents(record);
-    await this.transactions.run(async (transaction): Promise<void> => {
-      await this.pricing.calculate(record.areas, record.scope, transaction);
-      await this.repository.insert(record, transaction);
-    });
-    return this.view(record, actor);
+    const created = await this.transactions.run(
+      async (transaction): Promise<IEstimateRecord> => {
+        if (input.requestId) {
+          await this.transactions.lockKey(
+            `engineering-estimate:${record.id}`,
+            transaction,
+          );
+          const existing = await this.repository.find(record.id, transaction);
+          if (existing) {
+            if (
+              existing.createdById !== actor.id ||
+              existing.projectId !== projectId
+            ) {
+              throw new ConflictException('לא ניתן להשתמש שוב במזהה הבקשה');
+            }
+            return existing;
+          }
+        }
+        await this.pricing.calculate(record.areas, record.scope, transaction);
+        await this.repository.insert(record, transaction);
+        return record;
+      },
+    );
+    return this.view(created, actor);
   }
 
   async preview(
@@ -221,6 +243,7 @@ export class EngineeringEstimateService {
       await this.repository.update(
         {
           ...record,
+          preparationStep: reassigningProject ? 1 : record.preparationStep,
           projectId,
           scope,
           areas,
@@ -230,6 +253,55 @@ export class EngineeringEstimateService {
           })),
           setupStep: input.setupStep ?? record.setupStep,
           name: input.name?.trim() ?? record.name,
+          version: record.version + 1,
+          updatedAt: new Date(),
+        },
+        transaction,
+      );
+    });
+    return this.get(request);
+  }
+
+  async advancePreparation(
+    request: IEstimateActor,
+    input: EstimatePreparationDto,
+  ): Promise<IEstimateView> {
+    assertPermissions(
+      request.actor,
+      input.nextStep === 3
+        ? PERMISSIONS.ENGINEERING_ESTIMATES_APPROVE
+        : PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+    );
+    await this.transactions.run(async (transaction) => {
+      const record = await this.lockVersion(
+        { ...request, version: input.version },
+        transaction,
+      );
+      const current = record.preparationStep ?? 1;
+      const revision = await this.repository.revision(
+        record.id,
+        record.version,
+        transaction,
+      );
+      if (revision || input.nextStep !== current + 1) {
+        throw new ConflictException(
+          'שלב כתב הכמויות השתנה. יש לרענן ולנסות שוב',
+        );
+      }
+      if (!record.projectId)
+        throw new BadRequestException('יש לבחור פרויקט לפני המשך העבודה');
+      if (
+        input.nextStep === 5 &&
+        record.questions.some((question) => question.answer === null)
+      ) {
+        throw new BadRequestException(
+          'יש להשלים את השאלות לבירור לפני המעבר לתיקון',
+        );
+      }
+      await this.repository.update(
+        {
+          ...record,
+          preparationStep: input.nextStep,
           version: record.version + 1,
           updatedAt: new Date(),
         },
@@ -437,6 +509,15 @@ export class EngineeringEstimateService {
             transaction,
           ));
         const status = revision?.status ?? ESTIMATE_STATUS.DRAFT;
+        const quotationProject =
+          status === ESTIMATE_STATUS.APPROVED &&
+          record.projectId &&
+          !revision?.quotationId
+            ? await this.projects.quotationContext(
+                record.projectId,
+                transaction,
+              )
+            : null;
         const { createdById, ...view } = record;
         void createdById;
         return {
@@ -451,6 +532,9 @@ export class EngineeringEstimateService {
             ? null
             : (revision?.quotationId ?? null),
           quotationUnavailable: revision?.quotationUnavailable ?? false,
+          automaticQuotation: Boolean(
+            quotationProject && isAutomaticQuotationProject(quotationProject),
+          ),
           quotationCustomerId: revision?.snapshot.customerId ?? null,
         };
       },

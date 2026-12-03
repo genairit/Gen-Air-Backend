@@ -82,8 +82,17 @@ export interface IProject
   prioritySyncedAt: Date | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
+  linkedCustomerName?: string | null;
   sharedDocumentFileId: string | null;
   apartmentOwnership: ApartmentOwnershipType | null;
+}
+
+export interface IProjectQuotationContext extends Pick<
+  IProject,
+  'id' | 'customerId'
+> {
+  parentProjectId?: string | null;
+  projectType?: Pick<IProjectType, 'canHaveApartments' | 'detailFieldSet'>;
 }
 
 export interface IProjectWaitingReason {

@@ -18,6 +18,7 @@ import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module'
 import { ProjectStageModule } from '@Modules/project-stage/project-stage.module';
 import { ProjectMemberModule } from '@Modules/project-member/project-member.module';
 import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.module';
+import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineering-drawing.module';
 import { PurchaseRecordModule } from '@Modules/purchase-record/purchase-record.module';
 import { CustomerContactModule } from '@Modules/customer-contact/customer-contact.module';
 import { SupplierAgreementModule } from '@Modules/supplier-agreement/supplier-agreement.module';
@@ -34,6 +35,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     EngineeringEstimateModule,
     QuotationExecutionEmailModule,
     ExecutionPlanModule,
+    EngineeringDrawingModule,
     EventEmitterModule.forRoot(),
     AddressModule,
     AuthModule,

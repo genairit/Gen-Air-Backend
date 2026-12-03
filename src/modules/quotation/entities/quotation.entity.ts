@@ -64,6 +64,8 @@ export class Quotation
   declare discountPercent: string;
   @Column({ type: DataType.DECIMAL(16, 2), allowNull: true })
   declare targetPretaxAmount: string | null;
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare apartmentOfferType: IQuotation['apartmentOfferType'];
   @Column({ type: DataType.DECIMAL(7, 4), allowNull: false })
   declare vatRate: string;
   @Column({ type: DataType.STRING(5000), allowNull: false })

@@ -44,6 +44,11 @@ import {
 } from './utilities/quotation-selection.utility';
 
 import {
+  AUTOMATIC_QUOTATION_MESSAGE,
+  isAutomaticQuotationProject,
+} from './constants/architect-quotation.constant';
+
+import {
   quotationView,
   quotationWarnings,
 } from './utilities/quotation-calculation.utility';
@@ -235,14 +240,21 @@ export class QuotationService {
         transaction,
       );
       const apartmentLinks = await this.links.apartmentLinks(ids, transaction);
-      const items = page.items.map((view) =>
-        toProjectQuotationView({
+      const customerStates = await this.repository.customerStates(
+        page.items
+          .filter((view) => view.status === QUOTATION_STATUS.APPROVED)
+          .map((view) => view.id),
+        transaction,
+      );
+      const items = page.items.map((view) => ({
+        customerState: customerStates.get(view.id) ?? null,
+        ...toProjectQuotationView({
           view,
           projectId,
           primaryProject: primaryProjects.get(view.id) ?? null,
           apartmentLinks: apartmentLinks.get(view.id) ?? [],
         }),
-      );
+      }));
       return { items, total, nextCursor: page.nextCursor };
     });
   }
@@ -431,6 +443,7 @@ export class QuotationService {
     input: CreateQuotationDto,
     actor: IAuthorizedUser,
     transaction: Transaction,
+    source: 'manual' | 'architect-upload' = 'manual',
   ): Promise<string> {
     await this.validateSalesAgent(
       input.salesAgentId ?? null,
@@ -442,7 +455,12 @@ export class QuotationService {
       transaction,
     );
     const payment = customerPaymentSnapshot(customer);
-    await this.validateProject(input.customerId, input.projectId, transaction);
+    await this.validateProject(
+      input.customerId,
+      input.projectId,
+      transaction,
+      source === 'manual',
+    );
     const id = randomUUID();
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
@@ -483,16 +501,81 @@ export class QuotationService {
     return id;
   }
   async createEngineeringEstimateDraft(
-    input: CreateQuotationDto & { lines: IEstimateLine[] },
+    input: CreateQuotationDto & {
+      lines: IEstimateLine[];
+    },
     actor: IAuthorizedUser,
     transaction: Transaction,
   ): Promise<string> {
-    const catalogueIds = input.lines.flatMap((line): string[] =>
+    const id = await this.createDraft(input, actor, transaction);
+    await this.writeEngineeringEstimateLines(
+      id,
+      input.lines,
+      actor.id,
+      null,
+      transaction,
+    );
+    return id;
+  }
+
+  async applyArchitectAnalysis(
+    input: {
+      id: string;
+      projectId: string;
+      actorId: string;
+      expectedVersion: number;
+      lines: IEstimateLine[];
+    },
+    transaction: Transaction,
+  ): Promise<number | null> {
+    const project = await this.projects.quotationContext(
+      input.projectId,
+      transaction,
+    );
+    if (!isAutomaticQuotationProject(project)) return null;
+    const draft = await this.repository.findById(input.id, transaction);
+    if (
+      !draft ||
+      draft.status !== QUOTATION_STATUS.DRAFT ||
+      draft.version !== input.expectedVersion
+    )
+      return null;
+    const primary = await this.links.primaryProject(input.id, transaction);
+    if (primary?.id !== input.projectId) return null;
+    if (project.customerId !== draft.customerId) return null;
+    const sections = await this.sections.list([input.id], transaction);
+    if (input.expectedVersion === 1 && sections.length) return null;
+    if (!input.lines.length) return input.expectedVersion;
+    if (sections.length)
+      await this.items.remove(
+        sections.map((section) => section.id),
+        transaction,
+      );
+    await this.sections.remove([input.id], transaction);
+    const version = draft.version + 1;
+    await this.writeEngineeringEstimateLines(
+      input.id,
+      input.lines,
+      input.actorId,
+      version,
+      transaction,
+    );
+    return version;
+  }
+
+  private async writeEngineeringEstimateLines(
+    id: string,
+    lines: IEstimateLine[],
+    actorId: string,
+    version: number | null,
+    transaction: Transaction,
+  ): Promise<void> {
+    const catalogueIds = lines.flatMap((line): string[] =>
       line.catalogueItemId ? [line.catalogueItemId] : [],
     );
     const catalogue = await this.catalogue.getByIds(catalogueIds, transaction);
     const byId = new Map(catalogue.map((item) => [item.id, item]));
-    const priced = input.lines.map((line) => {
+    const priced = lines.map((line) => {
       const item = line.catalogueItemId ? byId.get(line.catalogueItemId) : null;
       const quantity = new Decimal(line.quantity);
       if (
@@ -511,7 +594,6 @@ export class QuotationService {
       const brand = systemType === SYSTEM_TYPE.GENERAL ? null : item.brand;
       return { line, item, brand, systemType, unitPrice: line.unitPrice };
     });
-    const id = await this.createDraft(input, actor, transaction);
     const groups = new Map<string, typeof priced>();
     for (const entry of priced) {
       const { line, brand, systemType } = entry;
@@ -584,10 +666,13 @@ export class QuotationService {
     ];
     await this.repository.update(
       id,
-      { brand: brands[0] ?? '', brands },
+      {
+        brand: brands[0] ?? '',
+        brands,
+        ...(version !== null && { version, updatedById: actorId }),
+      },
       transaction,
     );
-    return id;
   }
 
   async taskQuotations(
@@ -740,6 +825,7 @@ export class QuotationService {
       source.customerId,
       source.projectId,
       transaction,
+      true,
     );
     await this.taskLinks.assertQuotationContext(
       source.id,
@@ -849,6 +935,12 @@ export class QuotationService {
     request: IQuotationCloneTransactionRequest,
   ): Promise<void> {
     const { id, source, input, actor, transaction } = request;
+    const projectId = await this.validateProject(
+      source.customerId,
+      source.projectId,
+      transaction,
+      true,
+    );
     const sourceId = source.id;
     this.assertVersion(source, input.sourceVersion);
     const targetBrand = this.cloneTargetBrand(source, input);
@@ -962,11 +1054,7 @@ export class QuotationService {
       }
     }
     validateQuotationAccessories(snapshots);
-    const projectId = await this.validateProject(
-      source.customerId,
-      source.projectId,
-      transaction,
-    );
+
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
     const prefix = date.slice(2, 7).replace('-', '');
@@ -992,6 +1080,7 @@ export class QuotationService {
         discountPercent: '0',
         targetPretaxAmount: null,
         vatRate: source.vatRate,
+        apartmentOfferType: source.apartmentOfferType ?? null,
         internalNotes: source.internalNotes,
         version: 1,
         acknowledgedWarnings: [],
@@ -1092,6 +1181,7 @@ export class QuotationService {
         input.customerId,
         input.projectId,
         transaction,
+        current.projectId !== input.projectId,
       );
       if (!input.brands && current.brands.length > 1) {
         throw new ConflictException(
@@ -1132,10 +1222,32 @@ export class QuotationService {
       await this.items.insert(snapshots, transaction);
       const { sections: ignored, version, projectId, ...attributes } = input;
       void ignored;
+      const requestedOfferType =
+        'apartmentOfferType' in input
+          ? (input.apartmentOfferType ?? null)
+          : (current.apartmentOfferType ?? null);
+      const apartmentOfferType =
+        projectId === current.projectId ? requestedOfferType : null;
+      if (
+        projectId &&
+        apartmentOfferType &&
+        apartmentOfferType !== current.apartmentOfferType
+      ) {
+        const project = await this.projects.quotationSnapshot(
+          projectId,
+          transaction,
+        );
+        if (!project.parentProjectId) {
+          throw new BadRequestException(
+            'סוג ההצעה זמין רק להצעה המשויכת לדירה',
+          );
+        }
+      }
       await this.repository.update(
         id,
         {
           ...attributes,
+          apartmentOfferType,
           brands,
           warningScopeVersion: WARNING_SCOPE_VERSION.PER_SYSTEM,
           ruleConfiguration: configuration.rules,
@@ -1173,6 +1285,9 @@ export class QuotationService {
     await this.transactions.run(async (transaction) => {
       const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
+      if (current.status === QUOTATION_STATUS.APPROVED) {
+        throw new ConflictException('יש להחזיר את ההצעה לעריכה כדי לעדכן סוכן');
+      }
       if (current.status === QUOTATION_STATUS.CANCELLED) {
         throw new ConflictException('לא ניתן לעדכן הצעת מחיר מבוטלת');
       }
@@ -1193,12 +1308,40 @@ export class QuotationService {
 
     return this.getById(id);
   }
+  async submitForReview(
+    id: string,
+    input: QuotationVersionDto,
+    actor: IAuthorizedUser,
+  ) {
+    assertPermissions(actor, PERMISSIONS.QUOTATIONS_UPDATE);
+    return this.applyReviewTransition(
+      id,
+      { ...input, status: QUOTATION_STATUS.REVIEW },
+      actor,
+      PERMISSIONS.QUOTATIONS_UPDATE,
+    );
+  }
   async transition(
     id: string,
     input: QuotationTransitionDto,
     actor: IAuthorizedUser,
   ): Promise<IQuotationDetailView> {
     assertPermissions(actor, PERMISSIONS.QUOTATIONS_APPROVE);
+    return this.applyReviewTransition(
+      id,
+      input,
+      actor,
+      PERMISSIONS.QUOTATIONS_APPROVE,
+    );
+  }
+  private async applyReviewTransition(
+    id: string,
+    input: QuotationTransitionDto,
+    actor: IAuthorizedUser,
+    permission:
+      | typeof PERMISSIONS.QUOTATIONS_UPDATE
+      | typeof PERMISSIONS.QUOTATIONS_APPROVE,
+  ): Promise<IQuotationDetailView> {
     await this.transactions.run(async (transaction): Promise<void> => {
       const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
@@ -1221,6 +1364,19 @@ export class QuotationService {
       ) {
         throw new ConflictException(
           'יש לשלוח הצעה שהוחזרה לתיקון דרך פעולת שליחה לבדיקה',
+        );
+      }
+
+      if (
+        input.status === QUOTATION_STATUS.REVIEW &&
+        (await this.repository.architectAnalysisBlocksReview(
+          id,
+          current.version,
+          transaction,
+        ))
+      ) {
+        throw new ConflictException(
+          'יש להמתין לסיום קריאת התוכניות או להשלים את חומר האדריכל בתיקיית הפרויקט',
         );
       }
 
@@ -1303,6 +1459,7 @@ export class QuotationService {
         actor,
         toStatus: input.status,
         action,
+        permission,
         transaction,
       });
     });
@@ -1833,6 +1990,7 @@ export class QuotationService {
     customerId: string,
     projectId: string | null,
     transaction: Transaction,
+    manualCreation = false,
   ): Promise<string> {
     if (!projectId) {
       throw new BadRequestException('יש לשייך את הצעת המחיר לפרויקט');
@@ -1845,6 +2003,8 @@ export class QuotationService {
     if (project.customerId !== customerId) {
       throw new BadRequestException('הפרויקט אינו משויך ללקוח שנבחר');
     }
+    if (manualCreation && isAutomaticQuotationProject(project))
+      throw new ConflictException(AUTOMATIC_QUOTATION_MESSAGE);
     return projectId;
   }
 

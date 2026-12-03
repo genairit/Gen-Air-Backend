@@ -8,8 +8,10 @@ import { mock } from 'jest-mock-extended';
 import { ProjectService } from '@Modules/project/project.service';
 import { EstimateApprovalService } from './estimate-approval.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
+import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { TaskQuotationFixture } from '@Modules/quotation/testing/task-quotation.fixture';
+import type { IProjectType } from '@Modules/project-type/interfaces/project-type.interface';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
 const fixture = new TaskQuotationFixture();
@@ -45,7 +47,7 @@ const conversion = (savedProjectId: string | null) => {
     mock(),
     fixture.service(),
   );
-  return { repository, service };
+  return { repository, service, projects };
 };
 beforeAll(() => fixture.start(), 30000);
 beforeEach(() => fixture.reset());
@@ -56,7 +58,7 @@ it('rejects an approved snapshot without a project even when the caller supplies
   await expect(
     service.createQuotation({ actor, id }, { version, customerId }),
   ).rejects.toMatchObject({ status: 400 });
-  expect(repository.linkQuotation).not.toHaveBeenCalled();
+  expect(repository.linkQuotation.mock.calls).toHaveLength(0);
   expect(
     (await fixture.database().query('SELECT id FROM quotations'))[0],
   ).toEqual([]);
@@ -72,12 +74,12 @@ it('creates the linked draft for the project customer recorded on the approved s
     projectId,
     status: 'draft',
   });
-  expect(repository.linkQuotation).toHaveBeenCalledWith(
+  expect(repository.linkQuotation.mock.calls[0]).toEqual([
     id,
     version,
     quotationId,
     expect.anything(),
-  );
+  ]);
 });
 it('rolls the draft and its primary link back if linking the approved estimate revision fails', async () => {
   const { repository, service } = conversion(projectId);
@@ -95,4 +97,101 @@ it('rolls the draft and its primary link back if linking the approved estimate r
         .query('SELECT quotation_id FROM quotation_projects')
     )[0],
   ).toEqual([]);
+});
+
+it.each([
+  ['building', true, 'private_client'],
+  ['commercial', false, 'company'],
+])(
+  'approves a %s estimate without creating or overwriting a quotation',
+  async (_label, building, fieldSet) => {
+    const typeId = randomUUID();
+    const db = fixture.database();
+    await db.query(
+      'INSERT INTO project_types(id,can_have_apartments,detail_field_set) VALUES ($typeId,$building,$fieldSet)',
+      { bind: { typeId, building, fieldSet } },
+    );
+    await db.query(
+      'UPDATE projects SET project_type_id=$typeId WHERE id=$projectId',
+      { bind: { typeId, projectId } },
+    );
+    try {
+      const { repository, service } = conversion(projectId);
+      await service.approve({ id, actor }, version);
+      expect(repository.approve).toHaveBeenCalledTimes(1);
+      expect(repository.linkQuotation).not.toHaveBeenCalled();
+      await expect(
+        service.createQuotation({ id, actor }, { version }),
+      ).rejects.toMatchObject({ status: 409 });
+      const quotations = fixture.service();
+      await expect(
+        quotations.create({ projectId, customerId }, actor),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(
+        (await fixture.links().read(fixture.taskId, actor)).canCreate,
+      ).toBe(false);
+      await expect(
+        quotations.createForTask(fixture.taskId, actor),
+      ).rejects.toMatchObject({ status: 409 });
+      const automaticId = await db.transaction((tx) =>
+        quotations.createDraft(
+          { projectId, customerId },
+          actor,
+          tx,
+          'architect-upload',
+        ),
+      );
+      expect((await db.query('SELECT id FROM quotations'))[0]).toEqual([
+        { id: automaticId },
+      ]);
+      await expect(
+        quotations.clone(
+          automaticId,
+          { sourceVersion: 1, targetBrand: 'other', mappings: [] },
+          actor,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      const existing = await quotations.getById(automaticId);
+      expect(existing.primaryProject?.automaticQuotation).toBe(true);
+      const apartmentId = randomUUID();
+      await db.query(
+        'INSERT INTO projects(id,customer_id,parent_project_id,project_type_id) VALUES ($apartmentId,$customerId,$projectId,$typeId)',
+        { bind: { apartmentId, customerId, projectId, typeId } },
+      );
+      expect(
+        (await quotations.create({ projectId: apartmentId, customerId }, actor))
+          .projectId,
+      ).toBe(apartmentId);
+    } finally {
+      await db.query(
+        'UPDATE projects SET project_type_id=NULL WHERE project_type_id=$typeId',
+        { bind: { typeId } },
+      );
+    }
+  },
+);
+it('keeps the manual quotation flow for an apartment estimate', async () => {
+  const { repository, service, projects } = conversion(projectId);
+  projects.quotationSnapshot.mockResolvedValue(
+    mock<IProject>({
+      id: projectId,
+      customerId,
+      parentProjectId: randomUUID(),
+      projectType: mock<IProjectType>({ canHaveApartments: true }),
+    }),
+  );
+  repository.revision.mockResolvedValue({
+    status: 'sketch',
+    version,
+    snapshot: mock<IEstimateReviewSnapshot>({
+      projectId,
+      customerId,
+      planIds: [randomUUID()],
+    }),
+    quotationId: null,
+    quotationUnavailable: false,
+  });
+  await service.approve({ id, actor }, version);
+  expect(repository.approve.mock.calls).toHaveLength(1);
+  expect(repository.linkQuotation.mock.calls).toHaveLength(0);
 });

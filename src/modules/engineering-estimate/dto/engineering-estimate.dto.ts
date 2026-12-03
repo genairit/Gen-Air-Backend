@@ -49,6 +49,13 @@ export class EstimateVersionDto {
   version!: number;
 }
 
+export class EstimatePreparationDto extends EstimateVersionDto {
+  @IsInt()
+  @Min(2)
+  @Max(5)
+  nextStep!: number;
+}
+
 class EstimateDistributionDto {
   @IsIn(['none', 'manifold', 'duct'])
   kind!: 'none' | 'manifold' | 'duct';
@@ -164,6 +171,10 @@ export class PreviewEngineeringEstimateDto {
 export class CreateEngineeringEstimateDto extends PartialType(
   PreviewEngineeringEstimateDto,
 ) {
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
+
   @IsString()
   @Matches(/\S/u)
   @MaxLength(ESTIMATE_LIMITS.NAME)
