@@ -114,7 +114,7 @@ it('requires a project and customer on quotation tasks before creating a draft',
       (await database().query('SELECT * FROM quotation_projects'))[0],
     ).toHaveLength(0);
   } finally {
-    await database().query('TRUNCATE task_quotation_links,quotations');
+    await fixture.reset();
     await database().query(
       'UPDATE tasks SET project_id=$projectId,customer_id=NULL WHERE id=$taskId',
       { bind: { projectId, taskId } },
@@ -206,7 +206,7 @@ it('keeps customer-only tasks unavailable until they are assigned a project', as
       service().createForTask(taskId, creator),
     ).rejects.toMatchObject({ status: 400 });
   } finally {
-    await database().query('TRUNCATE task_quotation_links,quotations');
+    await fixture.reset();
     await database().query(
       'UPDATE tasks SET project_id=$projectId,customer_id=NULL WHERE id=$taskId',
       { bind: { projectId, taskId } },
