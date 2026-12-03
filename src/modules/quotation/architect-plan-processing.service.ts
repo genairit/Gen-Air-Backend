@@ -1,4 +1,14 @@
 import {
+  priceBuildingTakeoff,
+  buildingCatalogueReferences,
+} from './building-prototype/building-pricing';
+
+import {
+  priceCommercialTakeoff,
+  commercialCatalogueReferences,
+} from './commercial-pricing/commercial-pricing';
+
+import {
   architectQuotationLock,
   isAutomaticQuotationProject,
 } from './constants/architect-quotation.constant';
@@ -10,11 +20,9 @@ import { ProjectService } from '@Modules/project/project.service';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { EnvironmentManager } from '@Utilities/environment-manager.utility';
-import { priceBuildingTakeoff } from './building-prototype/building-pricing';
 import type { IArchitectAnalysisJob } from './architect-analysis.repository';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
-import { priceCommercialTakeoff } from './commercial-pricing/commercial-pricing';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -169,17 +177,32 @@ export class ArchitectPlanProcessingService
         if (intake?.expectedSheets.length)
           takeoff.expectedSheets = intake.expectedSheets;
       }
-      const commercialPricing = takeoff
-        ? priceCommercialTakeoff(takeoff)
+      const building = analysis.building;
+      const catalogue =
+        building || takeoff
+          ? await this.pricing.catalogueForReferences(
+              building
+                ? buildingCatalogueReferences(building)
+                : takeoff
+                  ? commercialCatalogueReferences(takeoff)
+                  : [],
+              transaction,
+            )
+          : new Map();
+      const buildingPricing = building
+        ? priceBuildingTakeoff(building, catalogue)
         : null;
-      const priced = analysis.building
-        ? priceBuildingTakeoff(analysis.building)
-        : commercialPricing
+      const commercialPricing = takeoff
+        ? priceCommercialTakeoff(takeoff, catalogue)
+        : null;
+      const priced =
+        buildingPricing ??
+        (commercialPricing
           ? {
               lines: commercialPricing.options[0]?.quoteLines ?? [],
               questions: commercialPricing.questions,
             }
-          : await this.pricing.price(analysis, transaction);
+          : await this.pricing.price(analysis, transaction));
       const allQuestions = [
         ...new Set([
           ...questions,
@@ -229,7 +252,10 @@ export class ArchitectPlanProcessingService
                 : 'ready',
           questions: allQuestions.slice(0, 50),
           evidence: analysis.building
-            ? [analysis.building]
+            ? [
+                analysis.building,
+                { catalogueItems: buildingPricing?.pricedItems ?? [] },
+              ]
             : analysis.commercial && commercialPricing
               ? [
                   {

@@ -69,8 +69,6 @@ import {
 } from './utilities/quotation-cancellation.utility';
 
 import {
-  SYSTEM_TYPE,
-  SYSTEM_TYPES,
   MAX_SECTIONS,
   QUOTATION_STATUS,
   MAX_ITEMS_PER_SECTION,
@@ -93,6 +91,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Quotation } from './entities/quotation.entity';
 import { UserService } from '@Modules/user/user.service';
 import { QuotationRepository } from './quotation.repository';
+import { architectQuoteSection } from './architect-catalogue';
 import { CloneQuotationDto } from './dto/clone-quotation.dto';
 import type { GetQuotationsDto } from './dto/get-quotations.dto';
 import { CATALOGUE_STATUS } from './constants/quotation.constant';
@@ -594,17 +593,12 @@ export class QuotationService {
         throw new ConflictException('פריט מכתב הכמויות אינו זמין בהצעת המחיר');
       }
 
-      const systemType =
-        SYSTEM_TYPES.find(
-          (candidate): boolean => candidate === item.systemType,
-        ) ?? SYSTEM_TYPE.GENERAL;
-      const brand = systemType === SYSTEM_TYPE.GENERAL ? null : item.brand;
-      return { line, item, brand, systemType, unitPrice: line.unitPrice };
+      const section = architectQuoteSection(line.areaId, item);
+      return { line, item, ...section, unitPrice: line.unitPrice };
     });
     const groups = new Map<string, typeof priced>();
     for (const entry of priced) {
-      const { line, brand, systemType } = entry;
-      const key = JSON.stringify([line.areaId, brand, systemType]);
+      const { key } = entry;
       const group = groups.get(key) ?? [];
       group.push(entry);
       groups.set(key, group);

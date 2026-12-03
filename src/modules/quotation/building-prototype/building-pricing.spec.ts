@@ -4,6 +4,30 @@ import type {
 } from './building-takeoff.interface';
 
 import { priceBuildingTakeoff } from './building-pricing';
+import { BUILDING_PRICE_LIST } from './prototype-defaults';
+import type { TArchitectCatalogueItem } from '../architect-catalogue';
+
+const catalogue = new Map<string, TArchitectCatalogueItem>(
+  BUILDING_PRICE_LIST.map(([sku, description, unit, price]) => [
+    sku,
+    {
+      id: sku,
+      sku,
+      description,
+      unit,
+      price: String(price),
+      capacityBtu: 54000,
+    },
+  ]),
+);
+catalogue.set('SM-FAN', {
+  id: 'smoke-fan',
+  sku: 'SM-FAN',
+  description: 'Smoke fan',
+  unit: "יח'",
+  price: '0',
+  capacityBtu: null,
+});
 
 const apartment: IBuildingApartment = {
   name: 'דירה טיפוסית',
@@ -75,10 +99,15 @@ describe('prototype building pricing', () => {
   ] satisfies [number, Partial<IBuildingApartment>][])(
     'reproduces prototype calibration total %f',
     (expected, input) => {
-      const result = priceBuildingTakeoff({
-        ...takeoff,
-        apartments: [{ ...apartment, ...input, shelterSupply: true, count: 3 }],
-      });
+      const result = priceBuildingTakeoff(
+        {
+          ...takeoff,
+          apartments: [
+            { ...apartment, ...input, shelterSupply: true, count: 3 },
+          ],
+        },
+        catalogue,
+      );
       expect(result.questions).toEqual([]);
       expect(result.lines).toHaveLength(1);
       expect(result.lines[0]).toMatchObject({
@@ -91,22 +120,46 @@ describe('prototype building pricing', () => {
     },
   );
 
-  it('applies the public ventilation installation and margin rules', () => {
-    const result = priceBuildingTakeoff({
-      ...takeoff,
-      scope: 'smokeonly',
-      apartments: [apartment],
-      publicLines: [
-        {
-          code: 'SM-FAN',
-          quantity: 2,
-          net: 1000,
-          sourceId: 'offer',
-          page: 1,
-          evidence: 'מחיר ספק',
-        },
-      ],
+  it('uses changed saved rates without changing the apartment package layout', () => {
+    const live = new Map(catalogue);
+    const installation = live.get('IN-MC')!;
+    live.set('IN-MC', { ...installation, price: '7600' });
+    const result = priceBuildingTakeoff(
+      { ...takeoff, apartments: [apartment] },
+      live,
+    );
+    expect(result.questions).toEqual([]);
+    expect(result.lines[0]).toMatchObject({
+      unit: 'דירה',
+      unitPrice: '15058.40',
     });
+    expect(result.pricedItems).toContainEqual(
+      expect.objectContaining({
+        item: expect.objectContaining({ sku: 'IN-MC', price: '7600' }),
+        rate: 7600,
+      }),
+    );
+  });
+
+  it('applies the public ventilation installation and margin rules', () => {
+    const result = priceBuildingTakeoff(
+      {
+        ...takeoff,
+        scope: 'smokeonly',
+        apartments: [apartment],
+        publicLines: [
+          {
+            code: 'SM-FAN',
+            quantity: 2,
+            net: 1000,
+            sourceId: 'offer',
+            page: 1,
+            evidence: 'מחיר ספק',
+          },
+        ],
+      },
+      catalogue,
+    );
     expect(result.questions).toEqual([]);
     expect(result.lines).toHaveLength(1);
     expect(result.lines[0]).toMatchObject({
@@ -116,20 +169,23 @@ describe('prototype building pricing', () => {
   });
 
   it('withholds an automatic priced draft if the prototype needs a supplier price', () => {
-    const result = priceBuildingTakeoff({
-      ...takeoff,
-      scope: 'smokeonly',
-      publicLines: [
-        {
-          code: 'SM-SD',
-          quantity: 1,
-          net: null,
-          sourceId: 'plan',
-          page: 1,
-          evidence: 'מדף עשן',
-        },
-      ],
-    });
+    const result = priceBuildingTakeoff(
+      {
+        ...takeoff,
+        scope: 'smokeonly',
+        publicLines: [
+          {
+            code: 'SM-SD',
+            quantity: 1,
+            net: null,
+            sourceId: 'plan',
+            page: 1,
+            evidence: 'מדף עשן',
+          },
+        ],
+      },
+      catalogue,
+    );
     expect(result.lines).toEqual([]);
     expect(result.questions[0]).toContain('SM-SD');
   });

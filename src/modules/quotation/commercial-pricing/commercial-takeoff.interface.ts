@@ -37,6 +37,7 @@ export interface ICommercialMeasuredLine {
   description: string;
   reconciled: boolean;
   kind: TCommercialItemKind;
+  catalogueReference?: string;
   priceSources: ICommercialPriceSource[];
 }
 
