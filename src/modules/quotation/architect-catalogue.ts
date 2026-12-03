@@ -1,9 +1,11 @@
+import { SYSTEM_TYPE, SYSTEM_TYPES } from './constants/quotation.constant';
 import type { ICatalogueItem } from '@Modules/catalogue-item/interfaces/catalogue-item.interface';
 
 export type TArchitectCatalogueItem = Pick<
   ICatalogueItem,
   'id' | 'sku' | 'description' | 'unit' | 'price' | 'capacityBtu'
->;
+> &
+  Partial<Pick<ICatalogueItem, 'brand' | 'systemType'>>;
 export type TArchitectCatalogue = ReadonlyMap<
   string,
   TArchitectCatalogueItem | null
@@ -25,4 +27,16 @@ export function catalogueUnitsMatch(left: string, right: string): boolean {
     return key;
   };
   return unitKey(left) === unitKey(right);
+}
+
+export function architectQuoteSection(
+  area: string,
+  item?: Pick<TArchitectCatalogueItem, 'brand' | 'systemType'>,
+) {
+  const systemType =
+    SYSTEM_TYPES.find((type) => type === item?.systemType) ??
+    SYSTEM_TYPE.GENERAL;
+  const brand =
+    systemType === SYSTEM_TYPE.GENERAL ? null : (item?.brand ?? null);
+  return { systemType, brand, key: JSON.stringify([area, brand, systemType]) };
 }

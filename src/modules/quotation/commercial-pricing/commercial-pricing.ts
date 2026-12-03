@@ -1,5 +1,6 @@
 import {
   catalogueUnitsMatch,
+  architectQuoteSection,
   type TArchitectCatalogue,
   type TArchitectCatalogueItem,
 } from '../architect-catalogue';
@@ -268,17 +269,28 @@ function priceOption(
     );
   }
   const quoteLines = packagePiping(costLines);
+  const itemsById = new Map(
+    [...catalogue.values()].flatMap((item) =>
+      item ? [[item.id, item] as const] : [],
+    ),
+  );
   const areaCounts = new Map<string, number>();
+  const sectionKey = (line: IEstimateLine): string =>
+    architectQuoteSection(
+      line.areaId,
+      itemsById.get(line.catalogueItemId ?? ''),
+    ).key;
   for (const line of quoteLines) {
-    const count = (areaCounts.get(line.areaId) ?? 0) + 1;
-    areaCounts.set(line.areaId, count);
+    const key = sectionKey(line);
+    const count = (areaCounts.get(key) ?? 0) + 1;
+    areaCounts.set(key, count);
     const section = Math.ceil(count / MAX_ITEMS_PER_SECTION);
     if (section > 1) {
       line.areaId = JSON.stringify([line.areaId, section]);
       line.areaName = `${line.areaName} · ${section}`;
     }
   }
-  const sections = new Set(quoteLines.map((line) => line.areaId));
+  const sections = new Set(quoteLines.map(sectionKey));
   if (sections.size > MAX_SECTIONS)
     blockers.add(`${option.name}: מספר הסעיפים חורג ממגבלת הצעת המחיר.`);
 
