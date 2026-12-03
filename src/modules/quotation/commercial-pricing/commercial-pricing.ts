@@ -1,3 +1,10 @@
+import {
+  catalogueUnitsMatch,
+  architectQuoteSection,
+  type TArchitectCatalogue,
+  type TArchitectCatalogueItem,
+} from '../architect-catalogue';
+
 import type {
   ICommercialOption,
   ICommercialTakeoff,
@@ -31,6 +38,12 @@ export interface ICommercialCostLine {
   adjustedNet: string;
   source: ICommercialPriceSource;
   measured: ICommercialMeasuredLine;
+  catalogueItem?: {
+    id: string;
+    sku: string;
+    unit: string;
+    catalogueSale: boolean;
+  };
 }
 
 export interface ICommercialPricedOption {
@@ -100,6 +113,7 @@ function selectSource(
 function priceLine(
   line: ICommercialMeasuredLine,
   source: ICommercialPriceSource,
+  item: TArchitectCatalogueItem | undefined,
 ): ICommercialCostLine {
   const allowance =
     line.kind === 'sheet_metal' || line.kind === 'refrigerant_piping';
@@ -111,11 +125,29 @@ function priceLine(
     line.kind === 'equipment'
       ? adjustedNet.div(EQUIPMENT_COST_SHARE)
       : new Decimal(source.sellingRate ?? 0);
-  const unitSale = saleForSupply
-    .plus(source.installationSelling)
-    .toDecimalPlaces(PRICE_SCALE);
+  const catalogueSale = Boolean(
+    item &&
+    line.kind !== 'equipment' &&
+    source.kind === 'price_list' &&
+    Number(item.price) > 0,
+  );
+  const unitSale = (
+    catalogueSale && item
+      ? new Decimal(item.price)
+      : saleForSupply.plus(source.installationSelling)
+  ).toDecimalPlaces(PRICE_SCALE);
   return {
     measured: line,
+    ...(item
+      ? {
+          catalogueItem: {
+            id: item.id,
+            sku: item.sku,
+            unit: item.unit,
+            catalogueSale,
+          },
+        }
+      : {}),
     source,
     adjustedNet: adjustedNet.toFixed(6),
     unitCost: unitCost.toFixed(4),
@@ -131,9 +163,9 @@ function caseLine(row: ICommercialCostLine): IEstimateLine {
     .filter(Boolean)
     .join(' · ');
   return {
-    sku: '000',
-    catalogueItemId: BUILDING_GENERIC_ITEM_ID,
-    unit: line.unit,
+    sku: row.catalogueItem?.sku ?? '000',
+    catalogueItemId: row.catalogueItem?.id ?? BUILDING_GENERIC_ITEM_ID,
+    unit: row.catalogueItem?.unit ?? line.unit,
     quantity: String(line.quantity),
     areaId: area,
     areaName: area,
@@ -159,6 +191,7 @@ function priceOption(
   sheets: Set<string>,
   target: number,
   blockers: Set<string>,
+  catalogue: TArchitectCatalogue,
 ): ICommercialPricedOption {
   const costLines: ICommercialCostLine[] = [];
   const seen = new Set<string>();
@@ -193,12 +226,31 @@ function priceOption(
       blockers.add(`${name}: חסר מזהה מעגל לצנרת הגז.`);
       continue;
     }
+    const reference = line.catalogueReference?.trim() || line.description;
+    const item = catalogue.get(reference);
+    if (
+      (line.catalogueReference?.trim() && !item) ||
+      item === null ||
+      (item && !catalogueUnitsMatch(item.unit, line.unit))
+    ) {
+      blockers.add(
+        `${name}: יש לאמת את המק״ט ויחידת המידה בקטלוג (${reference}).`,
+      );
+      continue;
+    }
     const price = selectSource(line.priceSources);
-    if (!price || (line.kind !== 'equipment' && price.sellingRate === null)) {
+    const hasCatalogueRate =
+      price?.kind === 'price_list' && item && Number(item.price) > 0;
+    if (
+      !price ||
+      (line.kind !== 'equipment' &&
+        price.sellingRate === null &&
+        !hasCatalogueRate)
+    ) {
       blockers.add(`${name}: חסר מחיר מאומת או שנמצאו מקורות מחיר סותרים.`);
       continue;
     }
-    costLines.push(priceLine(line, price));
+    costLines.push(priceLine(line, price, item));
   }
   const cost = costLines.reduce(
     (total, row) => total.plus(row.totalCost),
@@ -217,17 +269,28 @@ function priceOption(
     );
   }
   const quoteLines = packagePiping(costLines);
+  const itemsById = new Map(
+    [...catalogue.values()].flatMap((item) =>
+      item ? [[item.id, item] as const] : [],
+    ),
+  );
   const areaCounts = new Map<string, number>();
+  const sectionKey = (line: IEstimateLine): string =>
+    architectQuoteSection(
+      line.areaId,
+      itemsById.get(line.catalogueItemId ?? ''),
+    ).key;
   for (const line of quoteLines) {
-    const count = (areaCounts.get(line.areaId) ?? 0) + 1;
-    areaCounts.set(line.areaId, count);
+    const key = sectionKey(line);
+    const count = (areaCounts.get(key) ?? 0) + 1;
+    areaCounts.set(key, count);
     const section = Math.ceil(count / MAX_ITEMS_PER_SECTION);
     if (section > 1) {
       line.areaId = JSON.stringify([line.areaId, section]);
       line.areaName = `${line.areaName} · ${section}`;
     }
   }
-  const sections = new Set(quoteLines.map((line) => line.areaId));
+  const sections = new Set(quoteLines.map(sectionKey));
   if (sections.size > MAX_SECTIONS)
     blockers.add(`${option.name}: מספר הסעיפים חורג ממגבלת הצעת המחיר.`);
 
@@ -263,6 +326,8 @@ function packagePiping(rows: ICommercialCostLine[]): IEstimateLine[] {
     }
     const bundle = {
       ...line,
+      sku: '000',
+      catalogueItemId: BUILDING_GENERIC_ITEM_ID,
       unit: 'קומפלט',
       quantity: '1',
       unitPrice: row.totalSale,
@@ -274,7 +339,20 @@ function packagePiping(rows: ICommercialCostLine[]): IEstimateLine[] {
   return lines;
 }
 
-export function priceCommercialTakeoff(takeoff: ICommercialTakeoff) {
+export function commercialCatalogueReferences(
+  takeoff: ICommercialTakeoff,
+): string[] {
+  return takeoff.options.flatMap((option) =>
+    option.lines.map(
+      (line) => line.catalogueReference?.trim() || line.description,
+    ),
+  );
+}
+
+export function priceCommercialTakeoff(
+  takeoff: ICommercialTakeoff,
+  catalogue: TArchitectCatalogue = new Map(),
+) {
   const blockers = new Set(takeoff.questions);
   const sheets = verifySheets(takeoff, blockers);
   if (!takeoff.inclusions.length) blockers.add('חסר היקף עבודה כתוב.');
@@ -287,7 +365,7 @@ export function priceCommercialTakeoff(takeoff: ICommercialTakeoff) {
   if (uniqueOptions.size !== takeoff.options.length)
     blockers.add('יש להזין שם ייחודי לכל חלופה.');
   const options = takeoff.options.map((option) =>
-    priceOption(option, sheets, target, blockers),
+    priceOption(option, sheets, target, blockers, catalogue),
   );
   return { options, questions: [...blockers] };
 }

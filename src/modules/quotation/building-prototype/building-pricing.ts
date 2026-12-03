@@ -5,6 +5,12 @@ import {
   BUILDING_PUBLIC_PRICES,
 } from './prototype-defaults';
 
+import {
+  catalogueUnitsMatch,
+  type TArchitectCatalogue,
+  type TArchitectCatalogueItem,
+} from '../architect-catalogue';
+
 import type {
   TBuildingScope,
   IBuildingTakeoff,
@@ -12,7 +18,6 @@ import type {
   IBuildingPublicLine,
 } from './building-takeoff.interface';
 
-import { BUILDING_CATALOGUE } from './prototype-catalogue';
 import type { IEstimateLine } from '@Modules/engineering-estimate/interfaces/engineering-estimate.interface';
 
 const round = (value: number): number => Math.round(value * 100) / 100;
@@ -24,34 +29,17 @@ const defaultPrices = new Map(BUILDING_PRICE_LIST.map((row) => [row[0], row]));
 const publicPrices = new Map(
   BUILDING_PUBLIC_PRICES.map((row) => [row[0], row]),
 );
-const equipment = new Map(
-  BUILDING_CATALOGUE.map((row) => [normalize(row[0]), row]),
-);
 const modelMap = new Map(
   BUILDING_MODEL_MAP.map(([from, to]) => [normalize(from), to]),
 );
 const GENERIC_ITEM_SKU = '000';
 export const BUILDING_GENERIC_ITEM_ID = '3040587e-87e8-59ba-af32-5dd19177ede9';
 
-function priceOf(code: string): { price: number; category: string } {
-  const standard = defaultPrices.get(code);
-  if (standard) return { price: standard[3], category: standard[4] };
-  return { price: equipment.get(normalize(code))?.[4] ?? 0, category: 'ציוד' };
-}
-
-function btuOf(code: string): number {
-  const item = equipment.get(normalize(code));
-  const text =
-    defaultPrices.get(code)?.[1] ?? (item ? `${item[1]} ${item[2]}` : '');
-  return Number(text.replaceAll(',', '').match(/(\d{4,6})\s*BTU/i)?.[1] ?? 0);
-}
-
 function apartmentLines(t: IBuildingApartment, scope: TBuildingScope) {
   const lines: {
     code: string;
     quantity: number;
-    price: number;
-    category: string;
+    discount: number;
     manual: boolean;
   }[] = [];
   const add = (
@@ -60,15 +48,8 @@ function apartmentLines(t: IBuildingApartment, scope: TBuildingScope) {
     discount = 0,
     manual = false,
   ): void => {
-    if (!quantity) return;
-    const { price, category } = priceOf(code);
-    lines.push({
-      code,
-      quantity: round(quantity),
-      price: discount ? round(price * (1 - discount)) : price,
-      category,
-      manual,
-    });
+    if (quantity)
+      lines.push({ code, quantity: round(quantity), discount, manual });
   };
 
   if (t.system === 'mc') {
@@ -137,7 +118,11 @@ function apartmentLines(t: IBuildingApartment, scope: TBuildingScope) {
   for (const item of t.extras) add(item.code, item.quantity, 0, true);
 
   return lines.filter((line) => {
-    if (scope === 'install' && line.category === 'ציוד') return false;
+    if (
+      scope === 'install' &&
+      (defaultPrices.get(line.code)?.[4] ?? 'ציוד') === 'ציוד'
+    )
+      return false;
     if (scope === 'prep' || t.system === 'prep')
       return line.code === 'IN-PI' || line.manual;
     return true;
@@ -148,8 +133,8 @@ function publicSale(
   row: IBuildingPublicLine,
   defaults: NonNullable<ReturnType<typeof publicPrices.get>>,
 ): number {
-  const [, , unit, basePrice, kind, waste] = defaults;
-  const net = row.net ?? basePrice;
+  const [, , unit, , kind, waste] = defaults;
+  const net = row.net;
   if (!net) return 0;
   const margin = 0.7;
   switch (kind) {
@@ -177,26 +162,37 @@ function quoteLine(
   quantity: number,
   price: number,
   provenance: string,
+  item?: TArchitectCatalogueItem,
 ): IEstimateLine {
+  const unitPrice = round(price);
   return {
-    sku: GENERIC_ITEM_SKU,
+    sku: item?.sku ?? GENERIC_ITEM_SKU,
     unit,
     areaId: areaName,
     areaName,
     quantity: String(quantity),
-    total: round(quantity * price).toFixed(2),
-    unitPrice: price.toFixed(2),
+    total: round(quantity * unitPrice).toFixed(2),
+    unitPrice: unitPrice.toFixed(2),
     description,
     provenance,
-    catalogueItemId: BUILDING_GENERIC_ITEM_ID,
+    catalogueItemId: item?.id ?? BUILDING_GENERIC_ITEM_ID,
     source: 'rule',
   };
 }
 
-function equipmentSummary(t: IBuildingApartment): string {
+function equipmentSummary(
+  t: IBuildingApartment,
+  catalogue: TArchitectCatalogue,
+): string {
   switch (t.system) {
-    case 'mc':
-      return `מיני מרכזי ${btuOf(modelMap.get(normalize(t.equipment)) ?? t.equipment).toLocaleString('en-US')} BTU`;
+    case 'mc': {
+      const item = catalogue.get(
+        modelMap.get(normalize(t.equipment)) ?? t.equipment,
+      );
+      return item?.capacityBtu
+        ? `מיני מרכזי ${item.capacityBtu.toLocaleString('en-US')} BTU`
+        : `מיני מרכזי ${t.equipment}`;
+    }
     case 'prep':
       return 'הכנה (צנרת בלבד)';
     case 'vrf':
@@ -206,12 +202,34 @@ function equipmentSummary(t: IBuildingApartment): string {
   }
 }
 
-export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
+export function buildingCatalogueReferences(
+  takeoff: IBuildingTakeoff,
+): string[] {
+  return [
+    ...takeoff.apartments.flatMap((apartment) =>
+      apartmentLines(apartment, takeoff.scope).map((line) => line.code),
+    ),
+    ...takeoff.publicLines.map((line) => line.code),
+  ];
+}
+
+export function priceBuildingTakeoff(
+  takeoff: IBuildingTakeoff,
+  catalogue: TArchitectCatalogue,
+): {
   lines: IEstimateLine[];
   questions: string[];
+  pricedItems: Array<{
+    area: string;
+    item: TArchitectCatalogueItem;
+    quantity: number;
+    rate: number;
+  }>;
 } {
   const questions = new Set(takeoff.questions);
   const lines: IEstimateLine[] = [];
+  const pricedItems: ReturnType<typeof priceBuildingTakeoff>['pricedItems'] =
+    [];
   const { scope } = takeoff;
   const apart = scope === 'smokeonly' ? [] : takeoff.apartments;
   const seen = new Set<string>();
@@ -240,13 +258,40 @@ export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
       questions.add(`${type.name}: חסר זיהוי של מעבה VRF בתוכנית.`);
     }
     const details = apartmentLines(type, scope);
-    for (const row of details.filter((row) => !row.price)) {
-      questions.add(`${type.name}: חסר מחיר במחירון ההנדסה עבור ${row.code}.`);
-    }
     const categoryTotals = { ac: 0, ventilation: 0 };
     for (const row of details) {
+      const item = catalogue.get(row.code);
+      const expectedUnit =
+        defaultPrices.get(row.code)?.[2] ?? (row.manual ? item?.unit : "יח'");
+
+      if (
+        !item ||
+        (expectedUnit && !catalogueUnitsMatch(item.unit, expectedUnit)) ||
+        !(Number(item.price) > 0)
+      ) {
+        questions.add(
+          `${type.name}: נדרש פריט קטלוג פעיל וחד־משמעי עם מחיר ויחידה מתאימים עבור ${row.code}.`,
+        );
+        continue;
+      }
+      const rate = row.discount
+        ? round(Number(item.price) * (1 - row.discount))
+        : Number(item.price);
       const category = /^(FN-|FD-|DU-EX)/.test(row.code) ? 'ventilation' : 'ac';
-      categoryTotals[category] += row.quantity * row.price;
+      categoryTotals[category] += row.quantity * rate;
+      pricedItems.push({
+        area: type.name,
+        item: {
+          id: item.id,
+          sku: item.sku,
+          description: item.description,
+          unit: item.unit,
+          price: item.price,
+          capacityBtu: item.capacityBtu,
+        },
+        quantity: row.quantity,
+        rate,
+      });
     }
     const subtotal = round(
       round(categoryTotals.ac) + round(categoryTotals.ventilation),
@@ -261,7 +306,7 @@ export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
     const description = [
       type.floor ? `קומה ${type.floor}` : '',
       type.name,
-      equipmentSummary(type),
+      equipmentSummary(type, catalogue),
       scopeName,
     ]
       .filter(Boolean)
@@ -298,9 +343,20 @@ export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
     }
     publicSeen.add(signature);
     const defaults = publicPrices.get(row.code);
-    const price = defaults ? publicSale(row, defaults) : 0;
-    if (!defaults || !price) {
-      questions.add(`${row.code}: חסר מחיר נטו או מחירון מתאים לסעיף הציבורי.`);
+    const item = catalogue.get(row.code);
+    const price =
+      row.net !== null && defaults
+        ? publicSale(row, defaults)
+        : Number(item?.price ?? 0);
+    if (
+      !defaults ||
+      !item ||
+      !catalogueUnitsMatch(item.unit, defaults[2]) ||
+      !(price > 0)
+    ) {
+      questions.add(
+        `${row.code}: נדרש פריט קטלוג פעיל עם יחידה מתאימה ומחיר קטלוג או מחיר ספק.`,
+      );
       continue;
     }
     lines.push(
@@ -311,10 +367,15 @@ export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
         row.quantity,
         price,
         row.evidence,
+        item,
       ),
     );
   }
   if (!lines.length && !questions.size)
     questions.add('לא נמצאו בתוכניות כמויות לתמחור לפי כללי הבניין.');
-  return { lines: questions.size ? [] : lines, questions: [...questions] };
+  return {
+    lines: questions.size ? [] : lines,
+    questions: [...questions],
+    pricedItems,
+  };
 }
