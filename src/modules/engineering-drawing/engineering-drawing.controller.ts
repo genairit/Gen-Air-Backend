@@ -1,0 +1,72 @@
+import {
+  Get,
+  Body,
+  Post,
+  Param,
+  Header,
+  Controller,
+  ParseUUIDPipe,
+  StreamableFile,
+} from '@nestjs/common';
+
+import {
+  SubmitDrawingDto,
+  DrawingDecisionDto,
+} from './engineering-drawing.dto';
+
+import { PERMISSIONS as P } from '@Constants/authorization.constant';
+import { EngineeringDrawingService } from './engineering-drawing.service';
+import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+
+const READ = [P.PROJECTS_READ, P.DRIVE_READ, P.EXECUTION_PLANS_READ] as const;
+@Controller('engineering-drawings/:projectId')
+export class EngineeringDrawingController {
+  constructor(private readonly drawings: EngineeringDrawingService) {}
+  @Get()
+  @RequirePermissions(...READ)
+  list(@Param('projectId', ParseUUIDPipe) projectId: string) {
+    return this.drawings.list(projectId);
+  }
+
+  @Get('orders')
+  @RequirePermissions(...READ, P.QUOTATIONS_READ)
+  orders(@Param('projectId', ParseUUIDPipe) projectId: string) {
+    return this.drawings.orders(projectId);
+  }
+
+  @Get(':id/pdf')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(...READ)
+  async pdf(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return new StreamableFile(await this.drawings.pdf(projectId, id), {
+      type: 'application/pdf',
+      disposition: 'inline',
+    });
+  }
+
+  @Post()
+  @RequirePermissions(...READ, P.EXECUTION_PLANS_SUBMIT)
+  submit(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: SubmitDrawingDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.submit(projectId, input, actor);
+  }
+
+  @Post(':id/decision')
+  @RequirePermissions(...READ)
+  decide(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: DrawingDecisionDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.decide(projectId, id, input, actor);
+  }
+}

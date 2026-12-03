@@ -37,6 +37,7 @@ import type { IQuotationDetailView } from './interfaces/quotation-document.inter
 import { QuotationRule } from '@Modules/quotation-rule/entities/quotation-rule.entity';
 import { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
 import { QuotationItem } from '@Modules/quotation-item/entities/quotation-item.entity';
+import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import type { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
 import { QUOTATION_RULE } from '@Modules/quotation-rule/constants/quotation-rule.constant';
 import type { IQuotationItem } from '@Modules/quotation-item/interfaces/quotation-item.interface';
@@ -602,6 +603,10 @@ it('serves the new HTTP command with 201 including replay and retains guard/body
     controllers: [QuotationController],
     providers: [
       { provide: QuotationService, useValue: service() },
+      {
+        provide: QuotationCustomerDeliveryService,
+        useValue: mock<QuotationCustomerDeliveryService>(),
+      },
       { provide: QuotationPdfService, useValue: mock<QuotationPdfService>() },
     ],
   }).compile();

@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   Controller,
+  ParseIntPipe,
   ParseUUIDPipe,
   StreamableFile,
 } from '@nestjs/common';
@@ -25,6 +26,13 @@ import {
   AcknowledgeWarningsDto,
   QuotationCancellationDto,
 } from './dto/save-quotation.dto';
+
+import {
+  SendCustomerQuotationDto,
+  RecordCustomerDeliveryDto,
+  CustomerQuotationFollowUpDto,
+  VerifyQuotationNondeliveryDto,
+} from './dto/quotation-customer-delivery.dto';
 
 import { Query } from '@nestjs/common';
 import { QuotationService } from './quotation.service';
@@ -42,12 +50,14 @@ import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { RetryQuotationPublicationDto } from './dto/retry-quotation-publication.dto';
 import { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
+import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 
 @Controller('quotation')
 export class QuotationController {
   constructor(
     private readonly service: QuotationService,
     private readonly pdf: QuotationPdfService,
+    private readonly delivery: QuotationCustomerDeliveryService,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -115,6 +125,118 @@ export class QuotationController {
   ): ReturnType<QuotationPdfService['preview']> {
     return this.pdf.preview(id, actor);
   }
+  @Get(':id/customer-deliveries')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  deliveries(@Param('id', ParseUUIDPipe) id: string) {
+    return this.delivery.history(id);
+  }
+
+  @Get(':id/customer-delivery-attempts')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  outstandingDeliveries(@Param('id', ParseUUIDPipe) id: string) {
+    return this.delivery.outstanding(id);
+  }
+
+  @Post(':id/customer-deliveries')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  )
+  recordDelivery(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: RecordCustomerDeliveryDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.delivery.record(
+      id,
+      input.version,
+      input.recipient.trim(),
+      actor.id,
+    );
+  }
+
+  @Get(':id/customer-deliveries/:version/pdf')
+  @Header('Access-Control-Expose-Headers', 'Content-Disposition')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_EXPORT,
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.DRIVE_READ,
+  )
+  async publishedCustomerPdf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('version', ParseIntPipe) version: number,
+  ): Promise<StreamableFile> {
+    const { pdf, filename } = await this.delivery.download(id, version);
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    });
+  }
+
+  @Post(':id/customer-deliveries/send')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+    PERMISSIONS.QUOTATIONS_EXPORT,
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.DRIVE_READ,
+  )
+  sendToCustomer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SendCustomerQuotationDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.delivery.send(
+      id,
+      input.version,
+      input.recipient.trim().toLowerCase(),
+      actor,
+    );
+  }
+
+  @Post(':id/verify-nondelivery')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  )
+  verifyNondelivery(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: VerifyQuotationNondeliveryDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.delivery.verifyNondelivery(
+      id,
+      input.version,
+      input.requestId,
+      actor.id,
+    );
+  }
+  @Patch(':id/customer-follow-up')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  )
+  rescheduleCustomerFollowUp(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CustomerQuotationFollowUpDto,
+  ) {
+    return this.delivery.reschedule(id, input.version, input.followUpDate);
+  }
+
+  @Post(':id/customer-acceptance')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+  )
+  acceptDelivery(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: QuotationVersionDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.delivery.accept(id, input.version, actor.id);
+  }
+
   @Get(':id/publication')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   publication(
@@ -235,6 +357,16 @@ export class QuotationController {
     @AuthenticatedUser() user: IUser,
   ): Promise<void> {
     return this.service.delete(id, input, user.id);
+  }
+  @Post(':id/submit')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_UPDATE)
+  async submit(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: QuotationVersionDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    const quotation = await this.service.submitForReview(id, input, actor);
+    return this.service.projectDetailsForActor(quotation, actor);
   }
   @Post(':id/review')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_APPROVE)

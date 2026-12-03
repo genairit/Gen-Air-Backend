@@ -1,5 +1,4 @@
 import {
-  PUBLICATION_KIND,
   PUBLICATION_ROLE,
   PUBLICATION_STATE,
   PUBLICATION_REASON,
@@ -298,7 +297,7 @@ export class PublicationExecutorService {
 
     this.assertIdentity(current, cycle);
     if (current.md5 !== expectedMd5) {
-      await this.replaceOrder(context, current);
+      await this.replacePublishedRevision(context, current);
     }
     const accepted = await this.drive.inspectPublicationFile(cycle.fileId);
     if (!accepted || accepted.md5 !== expectedMd5) {
@@ -368,23 +367,22 @@ export class PublicationExecutorService {
       });
     }
   }
-  private async replaceOrder(
+  private async replacePublishedRevision(
     context: IPublicationEffectContext,
     current: IPublicationDriveFile,
   ): Promise<void> {
     const { cycle, operation, transaction } = context;
-    if (
-      operation.kind !== PUBLICATION_KIND.ORDER ||
-      !operation.pdf ||
-      !operation.snapshot
-    ) {
+    if (operation.kind === null || !operation.pdf || !operation.snapshot) {
       throw new Error(PUBLICATION_REASON.RECONCILING);
     }
 
     const stages = await this.repository.operations(cycle.id, transaction);
     const proposal = stages.find(
       (stage): boolean =>
-        stage.kind === PUBLICATION_KIND.QUOTATION && stage.hash !== null,
+        stage.generation < operation.generation &&
+        stage.hash !== null &&
+        stage.hash === cycle.actualHash &&
+        stage.md5Hash === current.md5,
     );
     const matchesProposal = proposal?.md5Hash === current.md5;
     if (!proposal || !matchesProposal) {

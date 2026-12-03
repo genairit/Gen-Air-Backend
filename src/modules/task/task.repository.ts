@@ -17,6 +17,12 @@ import {
   TASK_CUSTOMER_PRECEDENCE_COLUMNS,
 } from './constants/task-include.constant';
 
+import {
+  QUEUE_STATUS_SQL,
+  QUEUE_QUOTATION_SQL,
+} from './constants/quotation-queue.constant';
+
+import { literal } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { Task } from './entities/task.entity';
 import { TASK_SORTS } from './constants/task-sort.constant';
@@ -60,6 +66,11 @@ export class TaskRepository {
   ): Promise<ICursorPage<Task>> {
     const sort = filter.sort ?? TASK_SORTS.DEFAULT;
     const rows = await Task.findAll({
+      ...(filter.includeQueueQuotation && {
+        attributes: {
+          include: [[literal(QUEUE_QUOTATION_SQL), 'queueQuotation']],
+        },
+      }),
       where: {
         [Op.and]: [
           ...this.buildFilterWhere(filter),
@@ -80,6 +91,29 @@ export class TaskRepository {
   }
 
   async countByFilter(filter: ITaskFilter): Promise<ITaskCountRow[]> {
+    if (filter.includeQueueQuotation) {
+      const groups = await Task.findAll({
+        raw: true,
+        attributes: [
+          [literal(QUEUE_STATUS_SQL), 'queueStatus'],
+          [col('Task.is_urgent'), 'queueUrgent'],
+          [fn('COUNT', col('Task.id')), 'count'],
+        ],
+        where: { [Op.and]: this.buildFilterWhere(filter) },
+        include: TASK_COUNT_INCLUDES,
+        group: ['queueStatus', 'queueUrgent'],
+      });
+      return groups.flatMap((row) => {
+        const count = Number(Reflect.get(row, 'count'));
+        const status: unknown = Reflect.get(row, 'queueStatus');
+        const urgent: unknown = Reflect.get(row, 'queueUrgent');
+        return isTaskStatus(status) &&
+          typeof urgent === 'boolean' &&
+          Number.isFinite(count)
+          ? [{ status, isUrgent: urgent, count }]
+          : [];
+      });
+    }
     const rows = await Task.count({
       where: { [Op.and]: this.buildFilterWhere(filter) },
       include: TASK_COUNT_INCLUDES,
@@ -127,7 +161,11 @@ export class TaskRepository {
       ...whereWhenPresent(filter.customerId, (customerId) =>
         this.buildCustomerWhere(customerId),
       ),
-      ...whereWhenPresent(filter.status, (status) => ({ status })),
+      ...whereWhenPresent(filter.status, (status) =>
+        filter.includeQueueQuotation
+          ? where(literal(QUEUE_STATUS_SQL), status)
+          : { status },
+      ),
       ...whereWhenPresent(filter.isUrgent, (isUrgent) => ({ isUrgent })),
     ];
   }

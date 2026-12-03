@@ -217,11 +217,11 @@ it('uses an explicit project recipient in both the document and canonical filena
   expect(workerPayload()).toHaveProperty('recipient.name', 'דייר אחר');
 });
 
-it('uses the same order title and stored number in rendered content and filename', async (): Promise<void> => {
+it('uses the quotation title and stored number after internal approval in rendered content and filename', async (): Promise<void> => {
   document.status = QUOTATION_STATUS.APPROVED;
   const result = await exportPdf();
-  expect(result.filename).toBe('הזמנה - 2610-000001 - לקוח - אלקטרה.pdf');
-  expect(workerPayload()).toHaveProperty('title', 'הזמנה');
+  expect(result.filename).toBe('הצעת מחיר - 2610-000001 - לקוח - אלקטרה.pdf');
+  expect(workerPayload()).toHaveProperty('title', 'הצעת מחיר');
   expect(workerPayload()).toHaveProperty('number', '2610-000001');
 });
 

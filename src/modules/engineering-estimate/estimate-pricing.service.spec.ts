@@ -30,13 +30,14 @@ describe(EstimatePricingService.name, () => {
       status: 'active',
       equipmentRole: 'pipe',
     };
+    const fan = { ...equipment, id: randomUUID(), sku: 'SM-FAN' };
     const module = await Test.createTestingModule({
       providers: [
         EstimatePricingService,
         {
           provide: CatalogueItemService,
           useValue: {
-            getByIds: jest.fn().mockResolvedValue([equipment, pipe]),
+            getByIds: jest.fn().mockResolvedValue([equipment, pipe, fan]),
             getActiveBySkus: jest.fn().mockResolvedValue([pipe]),
           },
         },
@@ -67,13 +68,14 @@ describe(EstimatePricingService.name, () => {
         { id: randomUUID(), catalogueItemId: pipe.id, quantity: '5.5' },
       ],
     };
+    const transaction = new Transaction(
+      new Sequelize({ dialect: 'postgres', logging: false }),
+      {},
+    );
     const lines = await service.calculate(
       [area],
       ESTIMATE_SCOPE.HVAC,
-      new Transaction(
-        new Sequelize({ dialect: 'postgres', logging: false }),
-        {},
-      ),
+      transaction,
     );
     expect(
       lines.map(({ sku, quantity, total, source }) => ({
@@ -88,6 +90,56 @@ describe(EstimatePricingService.name, () => {
       { sku: 'IN-TH', quantity: '6.0000', total: null, source: 'rule' },
     ]);
     expect(estimateSubtotal(lines)).toBe('1508.85');
+    const installation = await service.calculate(
+      [area],
+      ESTIMATE_SCOPE.INSTALLATION,
+      transaction,
+    );
+    expect(installation.map((line) => line.sku)).toEqual(['IN-PI', 'IN-TH']);
+    const preparation = await service.calculate(
+      [area],
+      ESTIMATE_SCOPE.PREPARATION,
+      transaction,
+    );
+    expect(preparation).toEqual([lines[1]]);
+    const measured = await service.calculate(
+      [{ ...area, lines: [area.lines[0]] }],
+      ESTIMATE_SCOPE.PREPARATION,
+      transaction,
+    );
+    expect(measured).toMatchObject([
+      { sku: 'IN-PI', quantity: '18.0000', source: 'rule' },
+    ]);
+    const smoke = await service.calculate(
+      [area],
+      ESTIMATE_SCOPE.PUBLIC_SMOKE,
+      transaction,
+    );
+    expect(smoke).toEqual([]);
+    const smokeArea = {
+      ...area,
+      lines: [
+        ...area.lines,
+        { id: randomUUID(), catalogueItemId: fan.id, quantity: '2' },
+      ],
+    };
+    const smokeOnly = await service.calculate(
+      [smokeArea],
+      ESTIMATE_SCOPE.PUBLIC_SMOKE,
+      transaction,
+    );
+    expect(smokeOnly).toMatchObject([{ sku: 'SM-FAN', quantity: '6.0000' }]);
+    const combined = await service.calculate(
+      [smokeArea],
+      ESTIMATE_SCOPE.HVAC_SMOKE,
+      transaction,
+    );
+    expect(combined.map((line) => line.sku)).toEqual([
+      'EQ',
+      'IN-PI',
+      'SM-FAN',
+      'IN-TH',
+    ]);
     await module.close();
   });
 });

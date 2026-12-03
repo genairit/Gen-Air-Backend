@@ -132,6 +132,25 @@ export class QuotationRepository {
     );
     return counts;
   }
+  async customerStates(
+    ids: string[],
+    transaction: Transaction,
+  ): Promise<Map<string, 'waiting' | 'accepted'>> {
+    if (!ids.length) return new Map();
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    const rows = await database.query<{
+      id: string;
+      state: 'waiting' | 'accepted';
+    }>(
+      `SELECT q.id, CASE WHEN d.accepted_at IS NULL THEN 'waiting' ELSE 'accepted' END AS state
+       FROM quotations q JOIN quotation_customer_deliveries d ON d.quotation_id=q.id AND d.source_version=q.version
+       WHERE q.id=ANY($ids::uuid[]) AND q.status='approved' AND q.deleted_at IS NULL`,
+      { bind: { ids }, type: QueryTypes.SELECT, transaction },
+    );
+    return new Map(rows.map((row) => [row.id, row.state]));
+  }
+
   async countByProject(
     projectId: string,
     transaction: Transaction,

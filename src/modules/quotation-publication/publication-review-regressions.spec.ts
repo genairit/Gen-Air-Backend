@@ -97,7 +97,7 @@ const WITHDRAWAL_ACTION = { WITHDRAW: 'withdraw', DELETE: 'delete' } as const;
 const EXTERNAL_FAILURE = {
   CREATE: 'create',
   MEDIA: 'media',
-  MOVE: 'move',
+  READBACK: 'readback',
 } as const;
 type ExternalFailureType =
   (typeof EXTERNAL_FAILURE)[keyof typeof EXTERNAL_FAILURE];
@@ -154,7 +154,7 @@ describe('publication recovery review regressions on real PostgreSQL', (): void 
     expect((await operations(cycle))[0].hash).toBe(retained.hash);
   });
 
-  it('recovers order move response loss without replacing released media and then archives exact final bytes', async (): Promise<void> => {
+  it('recovers approved revision readback loss without replacing released media and then archives exact final bytes', async (): Promise<void> => {
     const cycle = await createReview();
     await accept(cycle, pdf);
     const { drive, executor, publication, transactions } = context();
@@ -163,17 +163,11 @@ describe('publication recovery review regressions on real PostgreSQL', (): void 
       event(cycle.quotationId, 3, QUOTATION_STATUS.APPROVED, transaction),
     );
     await accept(cycle, orderPdf);
-    drive.movePublicationFile.mockImplementationOnce(
-      (id, _parents, destination): Promise<void> => {
-        const file = files.get(id);
-        if (!file) {
-          return Promise.reject(new Error('Missing test file'));
-        }
-
-        files.set(id, { ...file, parents: [destination] });
-        return Promise.reject(new Error('Lost order move response'));
-      },
-    );
+    drive.retainPublicationRevision.mockImplementationOnce(async () => {
+      drive.inspectPublicationFile.mockRejectedValueOnce(
+        new Error('Final readback unavailable'),
+      );
+    });
     await executor.execute(cycle.quotationId);
     const retained = (await operations(cycle)).at(-1);
     expect(retained).toMatchObject({
@@ -207,7 +201,7 @@ describe('publication recovery review regressions on real PostgreSQL', (): void 
       PUBLICATION_TEST_PERMISSIONS,
     );
     expect(accepted).toMatchObject({
-      documentKind: PUBLICATION_KIND.ORDER,
+      documentKind: PUBLICATION_KIND.QUOTATION,
       sourceVersion: 3,
       state: PUBLICATION_STATE.PUBLISHED,
     });
@@ -279,7 +273,7 @@ describe('publication recovery review regressions on real PostgreSQL', (): void 
     {
       action: QUOTATION_LIFECYCLE_ACTION.CANCEL,
       status: QUOTATION_STATUS.CANCELLED,
-      failure: EXTERNAL_FAILURE.MOVE,
+      failure: EXTERNAL_FAILURE.READBACK,
     },
   ])(
     'keeps failed external publication retryable after $action and serializes resubmission',
@@ -307,10 +301,12 @@ describe('publication recovery review regressions on real PostgreSQL', (): void 
             new Error('Media unavailable'),
           );
         },
-        [EXTERNAL_FAILURE.MOVE]: (): void => {
-          drive.movePublicationFile.mockRejectedValueOnce(
-            new Error('Move unavailable'),
-          );
+        [EXTERNAL_FAILURE.READBACK]: (): void => {
+          drive.retainPublicationRevision.mockImplementationOnce(async () => {
+            drive.inspectPublicationFile.mockRejectedValueOnce(
+              new Error('Final readback unavailable'),
+            );
+          });
         },
       };
       injectFailure[failure]();
@@ -849,7 +845,7 @@ describe('physical root, lineage and desired-stage review regressions', (): void
         `UPDATE quotation_publication_operations SET state=$state WHERE cycle_id=$id AND kind=$kind`,
         {
           id: fresh.id,
-          kind: PUBLICATION_KIND.ORDER,
+          kind: PUBLICATION_KIND.QUOTATION,
           state: PUBLICATION_STATE.FAILED,
         },
         transaction,
@@ -986,9 +982,7 @@ describe('physical root, lineage and desired-stage review regressions', (): void
           expect(saved.fileId).toBe(state.reserved);
         }
 
-        expect(files.get(saved.actualFolderId ?? '')?.name).toBe(
-          'הזמנה לביצוע',
-        );
+        expect(files.get(saved.actualFolderId ?? '')?.name).toBe('הצעות מחיר');
       } finally {
         interleaving?.mockRestore();
       }
@@ -1157,7 +1151,7 @@ describe('first-owner provenance and render-attempt recovery regressions', (): v
         const published = await currentCycle(cycle);
         expect(pdfs.get(published.fileId ?? '')).toEqual(orderPdf);
         expect(files.get(published.actualFolderId ?? '')?.name).toBe(
-          'הזמנה לביצוע',
+          'הצעות מחיר',
         );
         return;
       }
@@ -1255,9 +1249,11 @@ describe('first-owner provenance and render-attempt recovery regressions', (): v
         state: PUBLICATION_STATE.PUBLISHING,
         pdf: orderPdf,
       });
-      drive.movePublicationFile.mockRejectedValueOnce(
-        new Error('Move acknowledgement unavailable after pin'),
-      );
+      drive.retainPublicationRevision.mockImplementationOnce(async () => {
+        drive.inspectPublicationFile.mockRejectedValueOnce(
+          new Error('Final readback unavailable'),
+        );
+      });
       await executor.execute(cycle.quotationId);
       const retained = await latestOperation(cycle);
       expect(retained).toMatchObject({

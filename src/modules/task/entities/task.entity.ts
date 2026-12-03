@@ -37,6 +37,12 @@ import { ITask, TTaskCreationAttributes } from '../interfaces/task.interface';
   paranoid: true,
   indexes: [
     {
+      name: 'uq_tasks_project_case_general',
+      unique: true,
+      fields: ['project_id'],
+      where: { is_case_general: true },
+    },
+    {
       name: 'uq_tasks_project_protected_type',
       unique: true,
       fields: ['project_id', 'task_type'],
@@ -81,6 +87,12 @@ export class Task
   @Default(TASK_TYPES.GENERAL)
   @Column({ allowNull: false, type: DataType.ENUM(...TASK_TYPE_VALUES) })
   declare taskType: TaskType;
+  @Default(false)
+  @Column({ allowNull: false, type: DataType.BOOLEAN })
+  declare isCaseGeneral: boolean;
+  @Default([])
+  @Column({ allowNull: false, type: DataType.JSONB })
+  declare caseChecklist: NonNullable<ITask['caseChecklist']>;
   @ForeignKey(() => Project)
   @Column(DataType.UUID)
   declare projectId: string | null;
@@ -108,6 +120,10 @@ export class Task
   declare urgencyMarkedAt: Date | null;
   @Column(DataType.DATE(3))
   declare dueDate: Date | null;
+  @Column(DataType.STRING(200))
+  declare waitingFor: string | null;
+  @Column(DataType.DATE(3))
+  declare followUpAt: Date | null;
   @CreatedAt declare createdAt: Date;
   @UpdatedAt declare updatedAt: Date;
   @DeletedAt declare deletedAt: Date | null;

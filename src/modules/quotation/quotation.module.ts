@@ -18,12 +18,14 @@ import { QuotationRuleModule } from '@Modules/quotation-rule/quotation-rule.modu
 import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.module';
 import { QuotationItemModule } from '@Modules/quotation-item/quotation-item.module';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
+import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationProjectModule } from '@Modules/quotation-project/quotation-project.module';
 import { QuotationSectionModule } from '@Modules/quotation-section/quotation-section.module';
 import { PublicationBrokerService } from '@Modules/quotation-publication/publication-broker.service';
 import { CatalogueItemUsageModule } from '@Modules/catalogue-item-usage/catalogue-item-usage.module';
 import { PublicationExecutorService } from '@Modules/quotation-publication/publication-executor.service';
 import { PublicationDestinationModule } from '@Modules/quotation-publication/publication-destination.module';
+import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
 @Module({
   imports: [
@@ -46,6 +48,8 @@ import { PublicationDestinationModule } from '@Modules/quotation-publication/pub
   controllers: [QuotationController],
   providers: [
     QuotationService,
+    QuotationCustomerDeliveryService,
+    QuotationEmailTransport,
     TaskQuotationLinksService,
     QuotationRepository,
     QuotationSelectionService,

@@ -103,6 +103,12 @@ export class EstimateApprovalService {
         return { saved, snapshot: null, images: [] };
       }
 
+      if (record.preparationStep !== undefined && record.preparationStep < 5) {
+        throw new ConflictException(
+          'יש להשלים את אישור ההוצאה והכנת כתב הכמויות לפני הפקת סקיצה',
+        );
+      }
+
       if (
         record.questions.some((question): boolean => question.answer === null)
       ) {

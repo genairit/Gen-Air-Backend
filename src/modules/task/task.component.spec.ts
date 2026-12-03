@@ -79,6 +79,8 @@ const task = (): ITask => ({
   assigneeId: EMPLOYEE_ID,
   title: 'Task',
   description: null,
+  waitingFor: null,
+  followUpAt: null,
   dueDate: null,
   status: 'not_started',
   isUrgent: false,
@@ -420,6 +422,36 @@ describe('Task HTTP permission boundaries', () => {
       .auth('manager', { type: 'bearer' })
       .send({ status: 'in_review' })
       .expect(200);
+  });
+  it('schedules waiting tasks once and rejects stale or closed follow-ups', async () => {
+    const setStatus = (status: string) =>
+      request(server())
+        .patch(`/task/${TASK_ID}/status`)
+        .auth('employee', { type: 'bearer' })
+        .send({ status });
+    const followUp = (expectedUpdatedAt: string) =>
+      request(server())
+        .patch(`/task/${TASK_ID}/follow-up`)
+        .auth('employee', { type: 'bearer' })
+        .send({
+          expectedUpdatedAt,
+          waitingFor: ' Architect ',
+          followUpAt: '2099-01-01T12:00:00Z',
+        });
+    await setStatus('waiting_for_response').expect(200);
+    const initial = state.task.followUpAt;
+    expect(initial?.getTime()).toBeGreaterThan(
+      Date.now() + 70 * 60 * 60 * 1000,
+    );
+    await setStatus('waiting_for_response').expect(200);
+    expect(state.task.followUpAt).toEqual(initial);
+    await followUp('2000-01-01T00:00:00Z').expect(409);
+    await followUp(state.task.updatedAt.toISOString()).expect(200);
+    expect(state.task.waitingFor).toBe('Architect');
+    await setStatus('in_progress').expect(200);
+    expect(state.task.followUpAt).toBeNull();
+    expect(state.task.waitingFor).toBeNull();
+    await followUp(state.task.updatedAt.toISOString()).expect(409);
   });
   it('records who changed the status, from and to, and nothing for a repeat', async () => {
     state.task = { ...state.task, status: 'not_started' };

@@ -60,6 +60,7 @@ export interface IEstimateLine {
 export interface IEstimateContents {
   scope: TEstimateScope;
   areas: IEstimateArea[];
+  preparationStep?: number;
   setupStep: TEstimateSetupStep;
   questions: IEstimateQuestion[];
 }

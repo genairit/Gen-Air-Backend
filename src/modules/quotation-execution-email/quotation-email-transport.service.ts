@@ -36,7 +36,8 @@ export interface IQuotationMail {
   subject: string;
   replyTo: string;
   requestId: string;
-  attachments: [IQuotationMailAttachment, IQuotationMailAttachment];
+  purpose?: 'customer-quotation';
+  attachments: IQuotationMailAttachment[];
 }
 
 interface ISmtpSendResult {
@@ -127,7 +128,7 @@ export class QuotationEmailTransport {
       ...(user && password ? { auth: { user, pass: password } } : {}),
     };
     const domain = from.split('@')[1];
-    const messageId = `<quotation-execution-${message.requestId}@${domain}>`;
+    const messageId = `<${message.purpose ?? 'quotation-execution'}-${message.requestId}@${domain}>`;
     const result = await this.deliver(config, {
       from,
       to: message.to,
