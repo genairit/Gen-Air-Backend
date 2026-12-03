@@ -15,6 +15,7 @@ import {
   UploadedFiles,
   ParseUUIDPipe,
   UseInterceptors,
+  ConflictException,
 } from '@nestjs/common';
 
 import {
@@ -157,12 +158,14 @@ export class ProjectDriveController {
         files: uploaded,
       };
       try {
-        await this.events.emitAsync(
+        const results: unknown[] = await this.events.emitAsync(
           DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
           event,
         );
+        if (results.includes(true)) {
+          response.setHeader('X-Genair-Architect-Draft', 'queued');
+        }
       } catch (error) {
-        // CR: Expose the retry-status header to cross-origin browser clients so this successful upload can offer quotation recovery.
         response.setHeader('X-Genair-Architect-Draft', 'pending');
         this.logger.error(
           `Post-upload processing failed for project ${projectId}`,
@@ -192,7 +195,15 @@ export class ProjectDriveController {
       actor,
       files,
     };
-    await this.events.emitAsync(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, event);
+    const results: unknown[] = await this.events.emitAsync(
+      DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
+      event,
+    );
+    if (!results.includes(true)) {
+      throw new ConflictException(
+        'הקבצים כבר אינם מתאימים ליצירת הצעה אוטומטית בתיק זה',
+      );
+    }
   }
 
   @Patch(':projectId/files/:fileId')

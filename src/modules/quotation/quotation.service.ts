@@ -525,6 +525,7 @@ export class QuotationService {
       actorId: string;
       expectedVersion: number;
       lines: IEstimateLine[];
+      buildingPrototype?: boolean;
     },
     transaction: Transaction,
   ): Promise<number | null> {
@@ -532,7 +533,13 @@ export class QuotationService {
       input.projectId,
       transaction,
     );
-    if (!isAutomaticQuotationProject(project)) return null;
+    if (
+      !isAutomaticQuotationProject(project) ||
+      (input.buildingPrototype !== undefined &&
+        input.buildingPrototype !==
+          Boolean(project.projectType?.canHaveApartments))
+    )
+      return null;
     const draft = await this.repository.findById(input.id, transaction);
     if (
       !draft ||

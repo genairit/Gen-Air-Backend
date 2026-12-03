@@ -13,7 +13,9 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   StreamableFile,
+  NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 
 import {
@@ -55,6 +57,9 @@ import { canProcessArchitectUpload } from './constants/architect-quotation.const
 import { RetryQuotationPublicationDto } from './dto/retry-quotation-publication.dto';
 import { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
+import { commercialCostingWorkbook } from './commercial-pricing/commercial-costing-workbook';
+import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
+import { ExpectedCommercialSheetsDto } from './commercial-pricing/expected-commercial-sheets.dto';
 
 @Controller('quotation')
 export class QuotationController {
@@ -64,6 +69,7 @@ export class QuotationController {
     private readonly delivery: QuotationCustomerDeliveryService,
     private readonly architectAnalysis: ArchitectAnalysisRepository,
     private readonly architectQuotation: ArchitectQuotationService,
+    private readonly commercialIntakes: CommercialIntakeRepository,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -92,10 +98,60 @@ export class QuotationController {
   }
   @Get('project/:projectId/architect-analysis')
   @RequirePermissions(PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ)
-  architectAnalysisStatus(
+  async architectAnalysisStatus(
     @Param('projectId', ParseUUIDPipe) projectId: string,
   ) {
-    return this.architectAnalysis.status(projectId);
+    const [status, intake] = await Promise.all([
+      this.architectAnalysis.status(projectId),
+      this.commercialIntakes.get(projectId),
+    ]);
+    if (!intake) return status;
+    return {
+      ...(status ?? {
+        state: 'waiting_for_files',
+        questions: [],
+        quotationId: null,
+      }),
+      expectedSheets: intake.expectedSheets,
+    };
+  }
+
+  @Put('project/:projectId/architect-analysis/expected-sheets')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.PROJECTS_UPDATE,
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+  )
+  async updateExpectedSheets(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: ExpectedCommercialSheetsDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<void> {
+    await this.architectQuotation.changeCommercialSheets(
+      projectId,
+      input.sheets,
+      actor.id,
+    );
+  }
+
+  @Get('project/:projectId/architect-analysis/commercial-costing')
+  @RequirePermissions(
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+  )
+  async downloadCommercialCosting(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ): Promise<StreamableFile> {
+    const evidence = await this.architectAnalysis.commercialCosting(projectId);
+    if (!evidence)
+      throw new NotFoundException('אין גיליון תמחור מסחרי זמין לתיק');
+    return new StreamableFile(await commercialCostingWorkbook(evidence), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="commercial-costing.xlsx"',
+    });
   }
 
   @Post('project/:projectId/architect-analysis/retry')

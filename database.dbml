@@ -1099,3 +1099,15 @@ Table quotation_customer_mail_attempts {
   nondelivery_verified_by uuid [ref: > users.id]
   Note: 'One unresolved send attempt per quotation revision.'
 }
+
+Table commercial_architect_intakes {
+  project_id         uuid        [pk, ref: > projects.id]
+  next_scan_at       timestamptz [not null, default: `now()`]
+  source_fingerprint text
+  expected_sheets    jsonb       [not null, default: "'[]'::jsonb"]
+  alternative_quotes jsonb      [not null, default: "'{}'::jsonb"]
+
+  indexes {
+    next_scan_at [name: 'commercial_architect_intakes_due']
+  }
+}
