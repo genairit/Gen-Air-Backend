@@ -254,7 +254,7 @@ export class CatalogueMaterialService {
       const measured = line.basis === MATERIAL_BASIS.PROJECT_MEASUREMENT;
       const quantity = line.quantityPerItem;
       if (measured && quantity != null) {
-        throw new BadRequestException('כמות מדידה נקבעת בפרויקט ולא בקטלוג');
+        throw new BadRequestException('כמות מדידה נקבעת בתיק ולא בקטלוג');
       }
       if (
         !measured &&

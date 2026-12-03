@@ -509,7 +509,7 @@ describe('transactional apartment importer orchestration', () => {
       error: 1,
     });
     expect(result.rows[0].reason).toBe(
-      'קיים כבר פרויקט בשם הדירה במערכת; לא נשמרו שינויים משורה זו',
+      'קיים כבר תיק בשם הדירה במערכת; לא נשמרו שינויים משורה זו',
     );
     expect(result.rows[0].status).toBe('error');
     expect(state.projects.create).toHaveBeenCalledTimes(1);

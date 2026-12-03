@@ -10,5 +10,5 @@ export const QUOTATION_SHARING_MESSAGES = {
   NOT_BUILDING: 'אפשר לשתף עם דירות רק הצעה שנוצרה בבניין',
   UNRELATED_APARTMENT: 'אפשר לשתף רק עם דירות של הבניין שבו נוצרה ההצעה',
   LINKS_CHANGED: 'השיתוף עם הדירות השתנה. יש לרענן את ההצעה ולנסות שוב',
-  LINKS_LOCK_CONTEXT: 'יש להסיר את השיתוף עם הדירות לפני החלפת פרויקט או לקוח',
+  LINKS_LOCK_CONTEXT: 'יש להסיר את השיתוף עם הדירות לפני החלפת תיק או לקוח',
 } as const;

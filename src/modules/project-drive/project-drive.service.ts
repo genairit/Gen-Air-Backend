@@ -555,7 +555,7 @@ export class ProjectDriveService {
       (file) => !file.isFolder && requested.has(file.id),
     );
     if (matching.length !== requested.size) {
-      throw new NotFoundException('הקבצים לא נמצאו בתיקיית הפרויקט');
+      throw new NotFoundException('הקבצים לא נמצאו בתיקיית התיק');
     }
     return matching;
   }

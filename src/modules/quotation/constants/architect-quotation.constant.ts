@@ -16,7 +16,7 @@ export const canProcessArchitectUpload = (actor: IAuthorizedUser): boolean =>
     hasPermission(actor, PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE));
 
 export const AUTOMATIC_QUOTATION_MESSAGE =
-  'בפרויקט זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.';
+  'בתיק זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.';
 
 export const isAutomaticQuotationProject = (project: {
   parentProjectId?: string | null;

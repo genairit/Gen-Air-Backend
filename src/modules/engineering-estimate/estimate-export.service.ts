@@ -55,7 +55,7 @@ export class EstimateExportService {
         );
         if (!record.projectId) {
           throw new ConflictException(
-            'יש לשייך את כתב הכמויות לפרויקט לפני הייצוא ל-Drive',
+            'יש לשייך את כתב הכמויות לתיק לפני הייצוא ל-Drive',
           );
         }
 
@@ -103,7 +103,7 @@ export class EstimateExportService {
     );
     const projectId = snapshot.projectId;
     if (!projectId) {
-      throw new ConflictException('כתב הכמויות אינו משויך לפרויקט');
+      throw new ConflictException('כתב הכמויות אינו משויך לתיק');
     }
 
     const pdf = await this.documents.render({

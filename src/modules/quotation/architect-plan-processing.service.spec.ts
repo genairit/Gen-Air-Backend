@@ -181,7 +181,7 @@ describe('ArchitectPlanProcessingService', () => {
       job,
       expect.objectContaining({
         state: 'needs_information',
-        questions: ['אחד מקובצי המקור אינו זמין בתיקיית הפרויקט'],
+        questions: ['אחד מקובצי המקור אינו זמין בתיקיית התיק'],
       }),
       transaction,
     );
