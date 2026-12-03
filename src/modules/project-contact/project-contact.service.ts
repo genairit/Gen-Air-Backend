@@ -44,6 +44,7 @@ export class ProjectContactService {
       });
       const contact = await CustomerContact.findByPk(input.contactId, {
         transaction,
+        lock: transaction.LOCK.KEY_SHARE,
       });
       if (!project || !contact) {
         throw new NotFoundException('Project or contact was not found');
@@ -160,7 +161,10 @@ export class ProjectContactService {
       return null;
     }
 
-    const contact = await CustomerContact.findByPk(contactId, { transaction });
+    const contact = await CustomerContact.findByPk(contactId, {
+      transaction,
+      lock: transaction.LOCK.KEY_SHARE,
+    });
     if (!contact) {
       throw new NotFoundException('Contact was not found');
     }

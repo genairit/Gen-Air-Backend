@@ -10,6 +10,11 @@ import {
 } from './dto/catalogue-query.dto';
 
 import {
+  CATALOGUE_SYSTEMS,
+  CATALOGUE_CATEGORIES,
+} from './constants/catalogue-directory.constant';
+
+import {
   EQUIPMENT_ROLE,
   CATALOGUE_STATUS,
   CATALOGUE_PREFERENCE,
@@ -61,6 +66,13 @@ export class CatalogueItemService {
     query: GetCatalogueMaintenanceDto,
   ): ReturnType<CatalogueItemRepository['listForMaintenance']> {
     return this.repository.listForMaintenance(query);
+  }
+  async directoryFilters(canManage: boolean) {
+    return {
+      categories: CATALOGUE_CATEGORIES,
+      systems: CATALOGUE_SYSTEMS,
+      brands: await this.repository.directoryBrands(!canManage),
+    };
   }
   listDirectory(
     query: GetCatalogueMaintenanceDto,

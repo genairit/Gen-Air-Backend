@@ -10,15 +10,20 @@ import {
 } from '@Utilities/cursor-pagination.utility';
 
 import {
+  DIRECTORY_SYSTEM,
+  DIRECTORY_CATEGORY,
+} from './constants/catalogue-directory.constant';
+
+import {
   SYSTEM_TYPE,
   CATALOGUE_STATUS,
   CATALOGUE_PREFERENCE,
 } from '@Modules/quotation/constants/quotation.constant';
 
 import { Injectable } from '@nestjs/common';
-import { Op, Transaction } from 'sequelize';
 import { toContainsPattern } from '@Utilities/query.utility';
 import { CatalogueItem } from './entities/catalogue-item.entity';
+import { fn, col, Op, where, literal, Transaction } from 'sequelize';
 import type { ICursorPage } from '@Interfaces/cursor-page.interface';
 import type { ICatalogueItem } from './interfaces/catalogue-item.interface';
 import type { GetCatalogueMaintenanceDto } from './dto/get-catalogue-maintenance.dto';
@@ -116,6 +121,20 @@ export class CatalogueItemRepository {
       },
     );
   }
+  async directoryBrands(activeOnly: boolean): Promise<string[]> {
+    const brands = await CatalogueItem.findAll({
+      attributes: [[fn('DISTINCT', col('brand')), 'brand']],
+      where: {
+        status: activeOnly
+          ? CATALOGUE_STATUS.ACTIVE
+          : { [Op.ne]: CATALOGUE_STATUS.ARCHIVED },
+        brand: { [Op.ne]: '' },
+      },
+    });
+    return brands
+      .map((item) => item.brand)
+      .sort((left, right) => left.localeCompare(right, 'he'));
+  }
   async listForMaintenance(
     query: GetCatalogueMaintenanceDto,
     activeOnly = false,
@@ -126,9 +145,22 @@ export class CatalogueItemRepository {
       ? Number(search.replaceAll(',', ''))
       : 0;
     const rows = await CatalogueItem.findAll({
+      attributes: {
+        include: [
+          [literal(DIRECTORY_CATEGORY), 'directoryCategory'],
+          [literal(DIRECTORY_SYSTEM), 'directorySystem'],
+        ],
+      },
       where: {
         [Op.and]: [
           ...buildCursorWhere(query.batchCursor),
+          ...(query.category
+            ? [where(literal(DIRECTORY_CATEGORY), query.category)]
+            : []),
+          ...(query.system
+            ? [where(literal(DIRECTORY_SYSTEM), query.system)]
+            : []),
+          ...(query.brand ? [{ brand: query.brand }] : []),
           ...(activeOnly ? [{ status: CATALOGUE_STATUS.ACTIVE }] : []),
           ...(query.excludeArchived === 'true'
             ? [{ status: { [Op.ne]: CATALOGUE_STATUS.ARCHIVED } }]

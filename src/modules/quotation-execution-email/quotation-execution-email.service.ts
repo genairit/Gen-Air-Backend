@@ -216,6 +216,25 @@ export class QuotationExecutionEmailService {
           'Use a new request ID to retry a failed preparation',
         );
       }
+      const recipients = await this.contacts.lockActiveRecipients(
+        [...ids],
+        transaction,
+      );
+      if (
+        recipients.length !== ids.size ||
+        selected.some(
+          (contact) =>
+            !recipients.some(
+              (recipient) =>
+                recipient.id === contact.id &&
+                recipient.email === contact.email,
+            ),
+        )
+      ) {
+        throw new ConflictException(
+          'Recipients changed while preparing the email',
+        );
+      }
       const values = {
         requestId: input.requestId,
         senderUserId: actor.id,
