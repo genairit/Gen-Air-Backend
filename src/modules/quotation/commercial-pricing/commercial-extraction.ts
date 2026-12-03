@@ -50,6 +50,7 @@ export const COMMERCIAL_TAKEOFF_FORMAT = {
             floor: string,
             circuit: string,
             description: string,
+            catalogueReference: string,
             kind: choice(kinds),
             unit: string,
             quantity: number,
@@ -132,6 +133,7 @@ export const commercialTakeoffSchema = Joi.object<ICommercialTakeoff>({
               floor: optional,
               circuit: optional,
               description: text,
+              catalogueReference: optional.optional(),
               kind: Joi.string()
                 .valid(...kinds)
                 .required(),
@@ -160,5 +162,6 @@ export const COMMERCIAL_TAKEOFF_INSTRUCTIONS = [
   'For calibration return the explicit labelled known dimension in metres and a separately reproducible dimension for that same span obtained from the drawing scale or vector dimensions. If independent evidence is unavailable use null. Do not make a visual pixel estimate or copy the same label into both fields. Prefer an explicit schedule quantity over a visual approximation; report any unsupported measurement in questions.',
   'Extract written scope, exclusions, manufacturer, options and any explicit overall gross margin target. Use null for an unspecified target. Produce separate alternatives only if the documents ask for them. General expenses must be supported by a document and null if missing. Missing scope or contradictory instructions are blockers.',
   'For each takeoff line record sheet number, revision, system, floor, circuit, measured quantity, unit, location and the Hebrew measurement basis. Refrigerant piping is measured by paired diameters and circuit. Sheet-metal quantities use centreline length times the section perimeter, by material and insulation as documented. Include documented equipment and accessories, smoke elbows by floor and ventilation controls where in scope. Reconcile takeoff with the schedules, circuit and shaft diagrams or independent BOQ. Use reconciled false for discrepancies or missing evidence. Do not count the same work twice.',
-  'For each line cite applicable versioned rate rows or project supplier offers by sourceId, page and dated price-list or offer version. Rates must be documented supply net, installation cost, and installation selling price separately; use explicit zero only when documented as included or not applicable. Non-equipment also requires a documented pre-installation selling rate. An ambiguous, unmatched or incomplete rate must be omitted and reported in Hebrew. Do not invent rates or choose between conflicting offers. Include a project-specific supplier offer when present.',
+  'Copy the exact SKU, item code or manufacturer model as catalogueReference when the source identifies it. Leave it empty for custom work or if the source gives no product reference. Do not guess a SKU.',
+  'For each line cite applicable versioned rate rows or project supplier offers by sourceId, page and dated price-list or offer version. Rates must be documented supply net, installation cost, and installation selling price separately; use explicit zero only when documented as included or not applicable. For non-equipment, return null for an undocumented selling rate so the app can check the catalogue. An ambiguous, unmatched or incomplete rate must be omitted and reported in Hebrew. Do not invent rates or choose between conflicting offers. Include a project-specific supplier offer when present.',
 ].join('\n');
