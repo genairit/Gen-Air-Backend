@@ -157,12 +157,14 @@ export class ProjectDriveController {
         files: uploaded,
       };
       try {
-        await this.events.emitAsync(
+        const results: unknown[] = await this.events.emitAsync(
           DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
           event,
         );
+        if (results.includes(true)) {
+          response.setHeader('X-Genair-Architect-Draft', 'queued');
+        }
       } catch (error) {
-        // CR: Expose the retry-status header to cross-origin browser clients so this successful upload can offer quotation recovery.
         response.setHeader('X-Genair-Architect-Draft', 'pending');
         this.logger.error(
           `Post-upload processing failed for project ${projectId}`,

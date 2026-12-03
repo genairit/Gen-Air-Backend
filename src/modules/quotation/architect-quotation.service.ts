@@ -80,23 +80,24 @@ export class ArchitectQuotationService {
   @OnEvent(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, { suppressErrors: false })
   async createForArchitectUpload(
     event: IProjectFilesUploadedEvent,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { projectId, folderId, actor, files } = event;
-    if (!canProcessArchitectUpload(actor)) return;
+    if (!canProcessArchitectUpload(actor)) return false;
 
     const fileIds = files
       .filter(
         (file) => !file.isFolder && ARCHITECT_IMAGE_TYPES.has(file.mimeType),
       )
       .map((file) => file.id);
-    if (!fileIds.length) return;
+    if (!fileIds.length) return false;
 
     const project = await this.projects.quotationSnapshot(projectId);
-    if (!isAutomaticQuotationProject(project) || !project.customerId) return;
+    if (!isAutomaticQuotationProject(project) || !project.customerId)
+      return false;
     if (!(await this.projectDrive.isArchitectUploadFolder(project, folderId)))
-      return;
+      return false;
 
-    await this.transactions.run(async (transaction) => {
+    return this.transactions.run(async (transaction) => {
       await this.transactions.lockKey(
         architectQuotationLock(projectId),
         transaction,
@@ -114,7 +115,7 @@ export class ArchitectQuotationService {
         !isAutomaticQuotationProject(current) ||
         current.driveFolderId !== project.driveFolderId
       )
-        return;
+        return false;
 
       const existing = await this.repository.architectDraft(
         projectId,
@@ -136,6 +137,7 @@ export class ArchitectQuotationService {
       );
       if (changed)
         await this.analysis.queueNewFiles(projectId, actor.id, transaction);
+      return changed;
     });
   }
 }
