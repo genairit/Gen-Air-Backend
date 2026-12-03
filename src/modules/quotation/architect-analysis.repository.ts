@@ -18,6 +18,7 @@ export interface IArchitectAnalysisStatus {
   questions: string[];
   quotationId: string;
   commercialCosting?: boolean;
+  commercialLinks?: { name: string; quotationId: string }[];
   commercialSheets?: { expected: number; received: number };
 }
 
@@ -40,6 +41,34 @@ export class ArchitectAnalysisRepository {
          analysis_generation=analysis_generation+1,analysis_run_at=now() + interval '2 seconds'
        WHERE project_id=$projectId`,
       { bind: { projectId, actorId }, transaction },
+    );
+  }
+
+  async replaceSources(
+    projectId: string,
+    fileIds: string[],
+    transaction: Transaction,
+  ): Promise<boolean> {
+    const [updated] = await this.db.query(
+      `UPDATE building_architect_quotations SET source_file_ids=$fileIds::text[]
+       WHERE project_id=$projectId AND NOT source_file_ids <@ $fileIds::text[]
+       RETURNING project_id`,
+      { bind: { projectId, fileIds }, transaction, type: QueryTypes.SELECT },
+    );
+    return Boolean(updated);
+  }
+
+  async missingCommercialSources(
+    projectId: string,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.db.query(
+      `UPDATE building_architect_quotations SET analysis_generation=analysis_generation+1,
+          analysis_state='needs_information', analysis_run_at=NULL, source_file_ids='{}',
+          analysis_questions='["לא נשארו תוכניות בתיקיית האדריכל. העלו את קובצי המקור מחדש."]'::jsonb,
+          analysis_evidence='[]'::jsonb
+        WHERE project_id=$projectId`,
+      { bind: { projectId }, transaction },
     );
   }
 
@@ -67,7 +96,9 @@ export class ArchitectAnalysisRepository {
               CASE WHEN analysis_evidence->0->>'kind'='commercial' THEN jsonb_build_object(
                 'expected', jsonb_array_length(analysis_evidence->0->'takeoff'->'expectedSheets'),
                 'received', jsonb_array_length(analysis_evidence->0->'takeoff'->'receivedSheets')
-              ) END AS "commercialSheets"
+              ) END AS "commercialSheets",
+              CASE WHEN analysis_state='ready' AND analysis_evidence->0->>'kind'='commercial'
+                THEN analysis_evidence->0->'links' END AS "commercialLinks"
        FROM building_architect_quotations WHERE project_id=$projectId`,
       { bind: { projectId }, transaction, type: QueryTypes.SELECT },
     );

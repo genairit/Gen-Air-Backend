@@ -236,6 +236,9 @@ export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
     ) {
       questions.add(`${type.name}: חסר זיהוי של דגמי המיזוג בתוכנית.`);
     }
+    if (full && type.system === 'vrf' && !type.condensers.length) {
+      questions.add(`${type.name}: חסר זיהוי של מעבה VRF בתוכנית.`);
+    }
     const details = apartmentLines(type, scope);
     for (const row of details.filter((row) => !row.price)) {
       questions.add(`${type.name}: חסר מחיר במחירון ההנדסה עבור ${row.code}.`);
@@ -275,6 +278,12 @@ export function priceBuildingTakeoff(takeoff: IBuildingTakeoff): {
     );
   }
 
+  if (
+    (scope === 'smoke' || scope === 'smokeonly') &&
+    !takeoff.publicLines.some((row) => row.code.startsWith('SM-'))
+  ) {
+    questions.add('ההיקף כולל שחרור עשן. חסרות הכמויות לשחרור עשן בתוכניות.');
+  }
   const publicSeen = new Set<string>();
   for (const row of takeoff.publicLines) {
     const signature = JSON.stringify([

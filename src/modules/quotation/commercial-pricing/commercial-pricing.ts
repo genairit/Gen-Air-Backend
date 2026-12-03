@@ -5,6 +5,11 @@ import type {
   ICommercialMeasuredLine,
 } from './commercial-takeoff.interface';
 
+import {
+  MAX_SECTIONS,
+  MAX_ITEMS_PER_SECTION,
+} from '../constants/quotation.constant';
+
 import Decimal from 'decimal.js';
 import { BUILDING_GENERIC_ITEM_ID } from '../building-prototype/building-pricing';
 import type { IEstimateLine } from '@Modules/engineering-estimate/interfaces/engineering-estimate.interface';
@@ -107,7 +112,7 @@ function priceLine(
   return {
     measured: line,
     source,
-    adjustedNet: adjustedNet.toFixed(4),
+    adjustedNet: adjustedNet.toFixed(6),
     unitCost: unitCost.toFixed(4),
     unitSale: unitSale.toFixed(PRICE_SCALE),
     totalCost: unitCost.times(line.quantity).toFixed(PRICE_SCALE),
@@ -129,7 +134,8 @@ function caseLine(row: ICommercialCostLine): IEstimateLine {
     areaName: area,
     description: [line.description, line.circuit && `מעגל ${line.circuit}`]
       .filter(Boolean)
-      .join(' · '),
+      .join(' · ')
+      .slice(0, 1000),
     unitPrice: row.unitSale,
     total: row.totalSale,
     source: 'rule',
@@ -201,15 +207,25 @@ function priceOption(
   if (!margin && costLines.length)
     blockers.add(`${option.name}: מחיר המכירה הכולל חייב להיות חיובי.`);
   if (margin && margin.lt(target)) {
-    const percentage = margin.times(100).toFixed(2);
     blockers.add(
-      `${option.name}: הרווח הגולמי ${percentage}% נמוך מהיעד ${new Decimal(target).times(100).toFixed(0)}%. נדרש עדכון של ${cost
-        .div(1 - target)
-        .minus(sale)
-        .toFixed(2)} ₪ במחיר המכירה.`,
+      `${option.name}: הרווח הגולמי נמוך מהיעד. פרטי הבדיקה מופיעים בגיליון התמחור הפנימי.`,
     );
   }
   const quoteLines = packagePiping(costLines);
+  const areaCounts = new Map<string, number>();
+  for (const line of quoteLines) {
+    const count = (areaCounts.get(line.areaId) ?? 0) + 1;
+    areaCounts.set(line.areaId, count);
+    const section = Math.ceil(count / MAX_ITEMS_PER_SECTION);
+    if (section > 1) {
+      line.areaId = JSON.stringify([line.areaId, section]);
+      line.areaName = `${line.areaName} · ${section}`;
+    }
+  }
+  const sections = new Set(quoteLines.map((line) => line.areaId));
+  if (sections.size > MAX_SECTIONS)
+    blockers.add(`${option.name}: מספר הסעיפים חורג ממגבלת הצעת המחיר.`);
+
   return {
     name: option.name,
     costLines,
@@ -260,6 +276,11 @@ export function priceCommercialTakeoff(takeoff: ICommercialTakeoff) {
   if (!takeoff.options.length)
     blockers.add('לא נמצאו חלופות או סעיפים לתמחור.');
   const target = takeoff.targetMargin ?? DEFAULT_MINIMUM_MARGIN;
+  const uniqueOptions = new Set(
+    takeoff.options.map((option) => normalize(option.name)),
+  );
+  if (uniqueOptions.size !== takeoff.options.length)
+    blockers.add('יש להזין שם ייחודי לכל חלופה.');
   const options = takeoff.options.map((option) =>
     priceOption(option, sheets, target, blockers),
   );

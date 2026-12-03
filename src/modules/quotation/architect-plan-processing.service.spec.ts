@@ -65,6 +65,8 @@ function setup() {
     mock(pricing),
     mock(quotations),
     mock(projects),
+    mock({}),
+    mock({}),
   );
   return {
     service,

@@ -16,7 +16,9 @@ import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { priceCommercialTakeoff } from './commercial-pricing/commercial-pricing';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
@@ -40,6 +42,8 @@ export class ArchitectPlanProcessingService
     private readonly pricing: ArchitectPlanPricingService,
     private readonly quotations: QuotationService,
     private readonly projects: ProjectService,
+    private readonly commercialDrafts: CommercialDraftsService,
+    private readonly commercialIntakes: CommercialIntakeRepository,
   ) {}
 
   onModuleInit(): void {
@@ -156,8 +160,17 @@ export class ArchitectPlanProcessingService
         transaction,
       );
       if (!(await this.repository.owns(job, transaction))) return;
-      const commercialPricing = analysis.commercial
-        ? priceCommercialTakeoff(analysis.commercial)
+      const takeoff = analysis.commercial;
+      if (takeoff) {
+        const intake = await this.commercialIntakes.get(
+          job.projectId,
+          transaction,
+        );
+        if (intake?.expectedSheets.length)
+          takeoff.expectedSheets = intake.expectedSheets;
+      }
+      const commercialPricing = takeoff
+        ? priceCommercialTakeoff(takeoff)
         : null;
       const priced = analysis.building
         ? priceBuildingTakeoff(analysis.building)
@@ -170,25 +183,30 @@ export class ArchitectPlanProcessingService
       const allQuestions = [
         ...new Set([...questions, ...analysis.questions, ...priced.questions]),
       ];
-      if (commercialPricing && commercialPricing.options.length > 1) {
-        allQuestions.push(
-          'זוהו חלופות נפרדות. ניתן לעיין בתמחור הפנימי לכל חלופה.',
-        );
-      }
-      const version = await this.quotations.applyArchitectAnalysis(
-        {
-          id: job.quotationId,
-          projectId: job.projectId,
-          actorId: job.actorId,
-          expectedVersion: job.quoteVersion ?? 1,
-          lines:
-            allQuestions.length && (analysis.building || commercialPricing)
-              ? []
-              : priced.lines,
-          buildingPrototype,
-        },
-        transaction,
-      );
+      const commercialResult =
+        commercialPricing && !allQuestions.length
+          ? await this.commercialDrafts.apply(
+              job,
+              commercialPricing.options,
+              transaction,
+            )
+          : null;
+      const version = commercialResult
+        ? commercialResult.version
+        : await this.quotations.applyArchitectAnalysis(
+            {
+              id: job.quotationId,
+              projectId: job.projectId,
+              actorId: job.actorId,
+              expectedVersion: job.quoteVersion ?? 1,
+              lines:
+                allQuestions.length && (analysis.building || commercialPricing)
+                  ? []
+                  : priced.lines,
+              buildingPrototype,
+            },
+            transaction,
+          );
       if (!priced.lines.length && allQuestions.length === 0) {
         allQuestions.push(
           'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
@@ -212,6 +230,7 @@ export class ArchitectPlanProcessingService
                     kind: 'commercial',
                     takeoff: analysis.commercial,
                     options: commercialPricing.options,
+                    links: commercialResult?.links ?? [],
                   },
                 ]
               : analysis.areas,

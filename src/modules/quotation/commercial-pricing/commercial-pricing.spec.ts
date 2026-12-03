@@ -73,7 +73,7 @@ describe('commercial HVAC pricing', () => {
       totalSale: '1800.00',
       costLines: [
         {
-          adjustedNet: '520.0000',
+          adjustedNet: '520.000000',
           unitSale: '900.00',
           source: { version: 'supplier-02' },
         },
@@ -100,10 +100,10 @@ describe('commercial HVAC pricing', () => {
     const price = priceCommercialTakeoff(data);
     expect(price.questions).toEqual([]);
     expect(price.options[0].costLines.map((row) => row.adjustedNet)).toEqual([
-      '650.0000',
-      '115.0000',
-      '115.0000',
-      '115.0000',
+      '650.000000',
+      '115.000000',
+      '115.000000',
+      '115.000000',
     ]);
     expect(
       price.options[0].quoteLines.find((row) => row.unit === 'קומפלט'),
