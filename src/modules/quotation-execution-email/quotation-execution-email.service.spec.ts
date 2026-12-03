@@ -74,6 +74,14 @@ const setup = async () => {
         email: 'architect@example.test',
       },
     ]),
+    lockActiveRecipients: jest.fn().mockResolvedValue([
+      {
+        id: input.architectContactId,
+        name: 'Architect',
+        role: 'Architect',
+        email: 'architect@example.test',
+      },
+    ]),
   };
   const drive = {
     readProjectAttachment: jest
