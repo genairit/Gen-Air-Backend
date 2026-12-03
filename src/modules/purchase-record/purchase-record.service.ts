@@ -167,7 +167,7 @@ export class PurchaseRecordService {
         transaction,
       );
       if (!record) {
-        throw new NotFoundException('בקשת רכש לא נמצאה בפרויקט');
+        throw new NotFoundException('בקשת רכש לא נמצאה בתיק');
       }
       const previousCommand = await this.repository.eventByCommand(
         recordId,
@@ -390,7 +390,7 @@ export class PurchaseRecordService {
       const boq = await this.boq.get(projectId);
       const target = boq.lines.find((line) => line.id === boqLineId);
       if (!target) {
-        throw new NotFoundException('שורת חומר לא נמצאה בפרויקט');
+        throw new NotFoundException('שורת חומר לא נמצאה בתיק');
       }
       const ledger = await this.ledger(projectId, transaction);
       const previous = ledger.corrections.find(

@@ -16,7 +16,7 @@ describe('ProjectBoqRepository document selection', () => {
   it('rejects ambiguous project-only operations', async () => {
     findAll.mockResolvedValue([mock<ProjectBoq>(), mock<ProjectBoq>()]);
     await expect(repository.find('project')).rejects.toThrow(
-      'בפרויקט יש כמה כתבי רכש; יש לבחור מסמך מסוים',
+      'בתיק יש כמה כתבי רכש; יש לבחור מסמך מסוים',
     );
   });
 

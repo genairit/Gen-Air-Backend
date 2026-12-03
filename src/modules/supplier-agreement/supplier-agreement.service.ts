@@ -122,7 +122,7 @@ export class SupplierAgreementService {
       const boq = await this.boq.get(projectId);
       const line = boq.lines.find((item) => item.id === input.boqLineId);
       if (!line) {
-        throw new NotFoundException('שורת חומר לא נמצאה בפרויקט');
+        throw new NotFoundException('שורת חומר לא נמצאה בתיק');
       }
       const supplier = await this.repository.supplier(
         input.supplierId,
@@ -141,7 +141,7 @@ export class SupplierAgreementService {
             item.materialUnit === line.materialUnit,
         )
       ) {
-        throw new ConflictException('כבר קיים הסכם לספק ולחומר בפרויקט');
+        throw new ConflictException('כבר קיים הסכם לספק ולחומר בתיק');
       }
       const values = this.agreementValues(input);
       const created = await this.repository.createAgreement(
@@ -179,7 +179,7 @@ export class SupplierAgreementService {
         transaction,
       );
       if (!current) {
-        throw new NotFoundException('הסכם ספק לא נמצא בפרויקט');
+        throw new NotFoundException('הסכם ספק לא נמצא בתיק');
       }
       if (current.version !== input.expectedVersion) {
         throw new ConflictException('ההסכם השתנה; יש לטעון מחדש');
@@ -221,7 +221,7 @@ export class SupplierAgreementService {
     await this.boq.get(projectId);
     const agreement = await this.repository.agreement(projectId, agreementId);
     if (!agreement) {
-      throw new NotFoundException('הסכם ספק לא נמצא בפרויקט');
+      throw new NotFoundException('הסכם ספק לא נמצא בתיק');
     }
     const revisions = await this.repository.revisions(agreementId);
     return revisions.map((revision) => ({

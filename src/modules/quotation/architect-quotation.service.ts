@@ -48,7 +48,7 @@ export class ArchitectQuotationService {
         transaction,
       );
       if (!isAutomaticQuotationProject(project) || !customerId) {
-        throw new ConflictException('הפרויקט אינו מיועד להצעת מחיר אוטומטית');
+        throw new ConflictException('התיק אינו מיועד להצעת מחיר אוטומטית');
       }
       const status = await this.analysis.status(projectId, transaction);
       if (

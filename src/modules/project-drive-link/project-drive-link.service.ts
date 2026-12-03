@@ -175,7 +175,7 @@ export class ProjectDriveLinkService {
     if (candidates.some((owner) => owner.driveFolderId === folderId)) {
       throw new ConflictException({
         code: DRIVE_FOLDER_LINK_ERROR_CODES.ALREADY_LINKED,
-        message: 'התיקייה כבר משויכת לפרויקט אחר. יש לבחור תיקייה נפרדת',
+        message: 'התיקייה כבר משויכת לתיק אחר. יש לבחור תיקייה נפרדת',
       });
     }
 
@@ -209,7 +209,7 @@ export class ProjectDriveLinkService {
         throw new ConflictException({
           code: DRIVE_FOLDER_LINK_ERROR_CODES.OVERLAP,
           message:
-            'התיקייה מכילה תיקייה של פרויקט אחר או נמצאת בתוכה. יש לבחור תיקייה נפרדת',
+            'התיקייה מכילה תיקייה של תיק אחר או נמצאת בתוכה. יש לבחור תיקייה נפרדת',
         });
       }
     }
@@ -228,7 +228,7 @@ export class ProjectDriveLinkService {
     ) {
       throw new BadRequestException({
         code: DRIVE_FOLDER_LINK_ERROR_CODES.APARTMENT_LOCATION,
-        message: 'יש לבחור פרויקט בניין תקין עבור תיקיית הדירה',
+        message: 'יש לבחור תיק בניין תקין עבור תיקיית הדירה',
       });
     }
 

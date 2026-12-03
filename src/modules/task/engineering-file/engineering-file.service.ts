@@ -42,7 +42,7 @@ export class EngineeringFileService {
         : null,
       canDraw ? this.files.drawing(projectId) : null,
     ]);
-    if (!project) throw new NotFoundException('תיק הפרויקט לא נמצא');
+    if (!project) throw new NotFoundException('התיק לא נמצא');
     return {
       owner: project.owner,
       actions: {
@@ -101,7 +101,7 @@ export class EngineeringFileService {
         transaction,
       );
       const project = await this.files.owner(projectId, transaction);
-      if (!project) throw new NotFoundException('תיק הפרויקט לא נמצא');
+      if (!project) throw new NotFoundException('התיק לא נמצא');
       const existing = (await this.files.slots(projectId, transaction)).find(
         (task) => task.taskType === type,
       );

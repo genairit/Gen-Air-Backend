@@ -207,7 +207,7 @@ describe('CatalogueMaterialService', () => {
         },
         randomUUID(),
       ),
-    ).rejects.toThrow('כמות מדידה נקבעת בפרויקט');
+    ).rejects.toThrow('כמות מדידה נקבעת בתיק');
     expect(transactions.run.mock.calls).toHaveLength(0);
   });
 

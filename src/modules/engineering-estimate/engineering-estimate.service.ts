@@ -220,7 +220,7 @@ export class EngineeringEstimateService {
         requestedProject === null || typeof requestedProject === 'string';
       const projectId = changesProject ? requestedProject : record.projectId;
       if (record.projectId && projectId === null) {
-        throw new ConflictException('יש לשייך את כתב הכמויות לפרויקט');
+        throw new ConflictException('יש לשייך את כתב הכמויות לתיק');
       }
 
       const reassigningProject = projectId !== record.projectId;
@@ -229,7 +229,7 @@ export class EngineeringEstimateService {
         (await this.repository.hasCopiedPlans(record.id, transaction))
       ) {
         throw new ConflictException(
-          'אי אפשר לשנות את הפרויקט לאחר צירוף תוכנית ממנו',
+          'אי אפשר לשנות את התיק לאחר צירוף תוכנית ממנו',
         );
       }
 
@@ -289,7 +289,7 @@ export class EngineeringEstimateService {
         );
       }
       if (!record.projectId)
-        throw new BadRequestException('יש לבחור פרויקט לפני המשך העבודה');
+        throw new BadRequestException('יש לבחור תיק לפני המשך העבודה');
       if (
         input.nextStep === 5 &&
         record.questions.some((question) => question.answer === null)
@@ -331,7 +331,7 @@ export class EngineeringEstimateService {
     await this.transactions.run(async (transaction): Promise<void> => {
       const record = await this.lockVersion(request, transaction);
       if (source && source.projectId !== record.projectId) {
-        throw new ConflictException('הפרויקט שאליו משויך כתב הכמויות השתנה');
+        throw new ConflictException('התיק שאליו משויך כתב הכמויות השתנה');
       }
 
       const plans = await this.repository.plans(record.id, transaction);
@@ -370,14 +370,14 @@ export class EngineeringEstimateService {
     );
     const record = await this.requireVisible(request);
     if (!record.projectId || record.version !== request.version) {
-      throw new ConflictException('יש לבחור פרויקט ולרענן את כתב הכמויות');
+      throw new ConflictException('יש לבחור תיק ולרענן את כתב הכמויות');
     }
 
     const projectId = record.projectId;
     const files = await this.projectDrive.listProjectFiles(projectId);
     const file = files.find((candidate) => candidate.id === fileId);
     if (!file?.name) {
-      throw new NotFoundException('התוכנית לא נמצאה בפרויקט');
+      throw new NotFoundException('התוכנית לא נמצאה בתיק');
     }
 
     const content = await this.projectDrive.downloadProjectFile({
