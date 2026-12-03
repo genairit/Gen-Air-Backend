@@ -82,6 +82,7 @@ export interface IProject
   prioritySyncedAt: Date | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
+  linkedCustomerName?: string | null;
   sharedDocumentFileId: string | null;
   apartmentOwnership: ApartmentOwnershipType | null;
 }

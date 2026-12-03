@@ -1,5 +1,6 @@
 import {
   Injectable,
+  ConflictException,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -9,8 +10,8 @@ import {
   ICustomerContactValues,
 } from './interfaces/customer-contact.interface';
 
-import { Transaction } from 'sequelize';
 import { validate } from 'class-validator';
+import { Op, Transaction } from 'sequelize';
 import { plainToInstance } from 'class-transformer';
 import { toDialablePhone } from '@Utilities/phone.utility';
 import { CustomerContact } from './entities/customer-contact.entity';
@@ -23,6 +24,7 @@ import { UpdateCustomerContactDto } from './dto/update-customer-contact.dto';
 import { normalizeCustomerContactValues } from './utilities/customer-contact-values.utility';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { ProjectContactLink } from '@Modules/project-contact/entities/project-contact-link.entity';
+import { QuotationExecutionEmail } from '@Modules/quotation-execution-email/entities/quotation-execution-email.entity';
 
 @Injectable()
 export class CustomerContactService {
@@ -103,10 +105,47 @@ export class CustomerContactService {
     contactId: string,
     transaction: Transaction,
   ): Promise<void> {
+    const contact = await CustomerContact.findByPk(contactId, {
+      transaction,
+      lock: transaction.LOCK.KEY_SHARE,
+    });
+    if (!contact) throw new NotFoundException('Contact was not found');
     await ProjectContactLink.create(
       { projectId, contactId, role: null, isPrimary: false },
       { transaction },
     );
+  }
+
+  async archiveDirectory(id: string): Promise<void> {
+    await this.transactions.run(async (transaction) => {
+      const contact = await CustomerContact.findByPk(id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!contact) throw new NotFoundException('איש הקשר לא נמצא');
+      const [customers, projects, history] = await Promise.all([
+        Customer.count({
+          where: { primaryContactId: id },
+          paranoid: false,
+          transaction,
+        }),
+        ProjectContactLink.count({ where: { contactId: id }, transaction }),
+        QuotationExecutionEmail.count({
+          where: {
+            [Op.or]: [
+              { architectContactId: id },
+              { recipientContactIds: { [Op.contains]: [id] } },
+            ],
+          },
+          transaction,
+        }),
+      ]);
+      if (contact.customerId || customers || projects || history)
+        throw new ConflictException(
+          'לא ניתן למחוק איש קשר המשויך לרשומה או לתכתובת קיימת',
+        );
+      await contact.destroy({ transaction });
+    });
   }
 
   async updateDirectory(
