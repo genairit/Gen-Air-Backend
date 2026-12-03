@@ -69,8 +69,6 @@ import {
 } from './utilities/quotation-cancellation.utility';
 
 import {
-  SYSTEM_TYPE,
-  SYSTEM_TYPES,
   MAX_SECTIONS,
   QUOTATION_STATUS,
   MAX_ITEMS_PER_SECTION,
