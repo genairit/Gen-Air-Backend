@@ -256,7 +256,7 @@ export class ProjectBoqService {
       const lines = await this.repository.lines(boq.id, transaction);
       const line = lines.find((candidate) => candidate.id === lineId);
       if (!line) {
-        throw new NotFoundException('שורת חומר לא נמצאה בפרויקט');
+        throw new NotFoundException('שורת חומר לא נמצאה בתיק');
       }
       this.validateEdit(input);
       await this.validatePurchaseAllocations(
@@ -484,9 +484,7 @@ export class ProjectBoqService {
       quotation.status !== QUOTATION_STATUS.APPROVED ||
       quotation.projectId !== projectId
     ) {
-      throw new BadRequestException(
-        'יש לבחור הצעה מאושרת המקושרת ישירות לפרויקט',
-      );
+      throw new BadRequestException('יש לבחור הצעה מאושרת המקושרת ישירות לתיק');
     }
     const oldByKey = new Map(existing.map((line) => [line.sourceKey, line]));
     const rows: IProposedLine[] = [];

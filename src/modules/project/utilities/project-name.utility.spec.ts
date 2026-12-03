@@ -28,8 +28,7 @@ describe('project name domain conflict', () => {
       expect(error.getStatus()).toBe(409);
       expect(error.getResponse()).toEqual({
         code: HTTP_ERROR_CODES.PROJECT_NAME_ALREADY_EXISTS,
-        message:
-          'קיים כבר פרויקט בשם זה. יש לבחור שם אחר (ההשוואה תלוית רישיות)',
+        message: 'קיים כבר תיק בשם זה. יש לבחור שם אחר (ההשוואה תלוית רישיות)',
       });
     }
   });

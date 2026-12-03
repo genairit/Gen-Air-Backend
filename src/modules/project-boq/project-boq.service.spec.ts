@@ -181,7 +181,7 @@ describe('ProjectBoqService', () => {
       mock<IQuotationDocument>({ ...quotation, projectId: randomUUID() }),
     );
     await expect(service.preview(projectId, quoteId)).rejects.toThrow(
-      'יש לבחור הצעה מאושרת המקושרת ישירות לפרויקט',
+      'יש לבחור הצעה מאושרת המקושרת ישירות לתיק',
     );
   });
 

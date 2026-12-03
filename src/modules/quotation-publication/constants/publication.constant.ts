@@ -45,14 +45,14 @@ export const PUBLICATION_POLICY = {
 } as const;
 export const PUBLICATION_REASON = {
   SUPERSEDED: 'ההפקה בוטלה לפני יצירת קובץ',
-  NO_PROJECT: 'אין פרויקט מקושר לפרסום הקובץ',
-  DESTINATION: 'יש להשלים או לתקן את תיקיות הפרויקט ב-Drive',
+  NO_PROJECT: 'אין תיק מקושר לפרסום הקובץ',
+  DESTINATION: 'יש להשלים או לתקן את תיקיות התיק ב-Drive',
   WORKER: 'הפקת הקובץ נכשלה. ניתן לנסות שוב',
   TIMEOUT: 'הפקת הקובץ לא הושלמה בזמן. ניתן לנסות שוב',
   DRIVE: 'שמירת הקובץ ב-Drive לא הושלמה. ניתן לנסות שוב',
   RECONCILING: 'מתבצעת בדיקה של שמירת הקובץ ב-Drive',
-  COMPLETION_REQUIRED: 'יש להשלים את תבנית התיקיות של הפרויקט המקושר',
-  AMBIGUOUS: 'נמצאו תיקיות כפולות. יש לתקן את תיקיות הפרויקט',
+  COMPLETION_REQUIRED: 'יש להשלים את תבנית התיקיות של התיק המקושר',
+  AMBIGUOUS: 'נמצאו תיקיות כפולות. יש לתקן את תיקיות התיק',
   APARTMENT: 'יש לבדוק ולתקן את מיקום תיקיית הדירה',
   MISSING: 'הקובץ או התיקייה אינם זמינים. יש לבדוק את ההרשאות ב-Drive',
 } as const;

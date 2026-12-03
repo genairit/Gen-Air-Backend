@@ -291,7 +291,7 @@ export class EstimateApprovalService {
         const projectId = revision.snapshot.projectId;
         if (!projectId) {
           throw new BadRequestException(
-            'יש לשייך את האומדן לפרויקט וליצור מהדורה לאישור מחדש',
+            'יש לשייך את האומדן לתיק וליצור מהדורה לאישור מחדש',
           );
         }
         const customerId = await this.quotationCustomer(
@@ -355,7 +355,7 @@ export class EstimateApprovalService {
       quotation.customerId !== revision.snapshot.customerId;
     if (projectChanged || customerChanged) {
       throw new ConflictException(
-        'הלקוח או הפרויקט בהצעה השתנו. יש ליצור מהדורה חדשה של כתב הכמויות',
+        'הלקוח או התיק בהצעה השתנו. יש ליצור מהדורה חדשה של כתב הכמויות',
       );
     }
 
@@ -395,7 +395,7 @@ export class EstimateApprovalService {
   ): Promise<string> {
     if (!snapshot.customerId) {
       throw new ConflictException(
-        'יש לשייך לקוח לפרויקט וליצור מהדורה לאישור מחדש',
+        'יש לשייך לקוח לתיק וליצור מהדורה לאישור מחדש',
       );
     }
 
@@ -405,7 +405,7 @@ export class EstimateApprovalService {
     );
     if (project.customerId !== snapshot.customerId) {
       throw new ConflictException(
-        'הלקוח בפרויקט השתנה. יש ליצור מהדורה לאישור מחדש',
+        'הלקוח בתיק השתנה. יש ליצור מהדורה לאישור מחדש',
       );
     }
 

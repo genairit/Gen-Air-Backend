@@ -8,7 +8,7 @@ export const HTTP_ERROR_MESSAGES = {
   QUOTATION_CLONE_SOURCE_CHANGED: 'הצעת המקור עודכנה. יש לרענן ולנסות שוב',
   QUOTATION_CLONE_COMMAND_CONFLICT: 'בקשת השכפול כבר שימשה לפעולה אחרת',
   [HTTP_ERROR_CODES.PROJECT_HAS_QUOTATIONS]:
-    'לפני מחיקת הפרויקט או שינוי הלקוח יש להעביר או למחוק את הצעות המחיר המשויכות לפרויקט.',
+    'לפני מחיקת התיק או שינוי הלקוח יש להעביר או למחוק את הצעות המחיר המשויכות לתיק.',
   [HTTP_ERROR_CODES.TASK_QUOTATION_CONTEXT_LOCKED]:
     'Linked task quotation context cannot change',
   [HTTP_ERROR_CODES.TASK_QUOTATION_CONTEXT_UNAVAILABLE]:
@@ -20,11 +20,11 @@ export const HTTP_ERROR_MESSAGES = {
   [HTTP_ERROR_CODES.DRIVE_FOLDER_REQUIRED]:
     'יש לבחור תיקייה ולא קובץ או קיצור דרך',
   [HTTP_ERROR_CODES.DRIVE_FOLDER_OUTSIDE_COMPANY]:
-    'יש לבחור תיקייה בתוך תיקיית הפרויקטים של החברה',
+    'יש לבחור תיקייה בתוך תיקיית התיקים של החברה',
   [HTTP_ERROR_CODES.DRIVE_FOLDER_ALREADY_LINKED]:
-    'התיקייה כבר משויכת לפרויקט אחר. יש לבחור תיקייה נפרדת',
+    'התיקייה כבר משויכת לתיק אחר. יש לבחור תיקייה נפרדת',
   [HTTP_ERROR_CODES.DRIVE_FOLDER_OWNERSHIP_OVERLAP]:
-    'התיקייה מכילה תיקייה של פרויקט אחר או נמצאת בתוכה. יש לבחור תיקייה נפרדת',
+    'התיקייה מכילה תיקייה של תיק אחר או נמצאת בתוכה. יש לבחור תיקייה נפרדת',
   [HTTP_ERROR_CODES.DRIVE_FOLDER_APARTMENT_LOCATION_INVALID]:
     'יש לבחור תיקיית דירה תחת תיקיית הדיירים של הבניין',
   [HTTP_ERROR_CODES.DRIVE_FOLDER_TEMPLATE_AMBIGUOUS]:
@@ -38,7 +38,7 @@ export const HTTP_ERROR_MESSAGES = {
 
   [HTTP_ERROR_CODES.INVALID_CURRENT_PASSWORD]: 'Current password is incorrect',
   [HTTP_ERROR_CODES.PROJECT_NAME_ALREADY_EXISTS]:
-    'קיים כבר פרויקט בשם זה. יש לבחור שם אחר (ההשוואה תלוית רישיות)',
+    'קיים כבר תיק בשם זה. יש לבחור שם אחר (ההשוואה תלוית רישיות)',
   [HTTP_ERROR_CODES.INVALID_TEMPLATE]: 'Invalid apartment import template',
   [HTTP_ERROR_CODES.CUSTOMER_NOT_FOUND]: 'Customer was not found',
   [HTTP_ERROR_CODES.CUSTOMER_OWN_CONTACT_MANAGED]:

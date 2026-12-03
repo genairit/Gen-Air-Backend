@@ -15,7 +15,7 @@ export const rethrowProjectWriteConflict = (error: unknown): never => {
   if (constraint === DRIVE_FOLDER_LINK.UNIQUE_INDEX) {
     throw new ConflictException({
       code: DRIVE_FOLDER_LINK_ERROR_CODES.ALREADY_LINKED,
-      message: 'התיקייה כבר משויכת לפרויקט אחר. יש לבחור תיקייה נפרדת',
+      message: 'התיקייה כבר משויכת לתיק אחר. יש לבחור תיקייה נפרדת',
     });
   }
 

@@ -1376,7 +1376,7 @@ export class QuotationService {
         ))
       ) {
         throw new ConflictException(
-          'יש להמתין לסיום קריאת התוכניות או להשלים את חומר האדריכל בתיקיית הפרויקט',
+          'יש להמתין לסיום קריאת התוכניות או להשלים את חומר האדריכל בתיקיית התיק',
         );
       }
 
@@ -1993,7 +1993,7 @@ export class QuotationService {
     manualCreation = false,
   ): Promise<string> {
     if (!projectId) {
-      throw new BadRequestException('יש לשייך את הצעת המחיר לפרויקט');
+      throw new BadRequestException('יש לשייך את הצעת המחיר לתיק');
     }
 
     const project = await this.projects.quotationContext(
@@ -2001,7 +2001,7 @@ export class QuotationService {
       transaction,
     );
     if (project.customerId !== customerId) {
-      throw new BadRequestException('הפרויקט אינו משויך ללקוח שנבחר');
+      throw new BadRequestException('התיק אינו משויך ללקוח שנבחר');
     }
     if (manualCreation && isAutomaticQuotationProject(project))
       throw new ConflictException(AUTOMATIC_QUOTATION_MESSAGE);

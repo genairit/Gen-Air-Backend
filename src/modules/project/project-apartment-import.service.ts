@@ -364,7 +364,7 @@ export class ProjectApartmentImportService {
         ? Reflect.get(response, 'code')
         : null;
     if (code === HTTP_ERROR_CODES.PROJECT_NAME_ALREADY_EXISTS) {
-      return 'קיים כבר פרויקט בשם הדירה במערכת; לא נשמרו שינויים משורה זו';
+      return 'קיים כבר תיק בשם הדירה במערכת; לא נשמרו שינויים משורה זו';
     }
 
     if (code === HTTP_ERROR_CODES.INVALID_CUSTOMER_CONTACT) {
