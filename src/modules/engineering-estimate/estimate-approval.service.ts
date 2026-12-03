@@ -10,6 +10,11 @@ import {
   EstimatePricingService,
 } from './estimate-pricing.service';
 
+import {
+  hasPermission,
+  assertPermissions,
+} from '@Utilities/permission.utility';
+
 import type {
   EstimateSketchDto,
   EstimateQuotationDto,
@@ -24,13 +29,13 @@ import {
 import type {
   IEstimateLine,
   IEstimateView,
+  IEstimateRevision,
   IEstimateReviewSnapshot,
 } from './interfaces/engineering-estimate.interface';
 
 import { Transaction } from 'sequelize';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectService } from '@Modules/project/project.service';
-import { assertPermissions } from '@Utilities/permission.utility';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { EstimateDocumentService } from './estimate-document.service';
 import { ENGINEERING_QUANTITY_RULES_VERSION } from './quantity-rules';
@@ -249,6 +254,49 @@ export class EstimateApprovalService {
         request.actor.id,
         transaction,
       );
+      const { snapshot } = revision;
+      if (
+        revision.quotationId ||
+        revision.quotationUnavailable ||
+        !snapshot.projectId ||
+        !snapshot.customerId ||
+        !snapshot.planIds?.length ||
+        !hasPermission(request.actor, PERMISSIONS.QUOTATIONS_READ)
+      ) {
+        return;
+      }
+
+      const context = await this.projects.quotationContext(
+        snapshot.projectId,
+        transaction,
+      );
+      if (context.customerId !== snapshot.customerId) return;
+      const project = await this.projects.quotationSnapshot(
+        snapshot.projectId,
+        transaction,
+      );
+      if (
+        !project.parentProjectId &&
+        project.projectType?.canHaveApartments &&
+        project.customerId === snapshot.customerId
+      ) {
+        const input = { projectId: project.id, customerId: project.customerId };
+        const draftId = await this.quotations.untouchedArchitectDraft(
+          input,
+          transaction,
+        );
+        if (
+          draftId ||
+          hasPermission(request.actor, PERMISSIONS.QUOTATIONS_CREATE)
+        ) {
+          await this.createLinkedDraft(
+            request,
+            revision,
+            { ...input, architectDraftId: draftId ?? undefined },
+            transaction,
+          );
+        }
+      }
     });
     return this.estimates.get(request);
   }
@@ -299,25 +347,38 @@ export class EstimateApprovalService {
           transaction,
         );
 
-        const quotationId =
-          await this.quotations.createEngineeringEstimateDraft(
-            {
-              customerId,
-              projectId,
-              lines: revision.snapshot.lines,
-            },
-            request.actor,
-            transaction,
-          );
-        await this.repository.linkQuotation(
-          record.id,
-          record.version,
-          quotationId,
+        return this.createLinkedDraft(
+          request,
+          revision,
+          { projectId, customerId },
           transaction,
         );
-        return { quotationId };
       },
     );
+  }
+
+  private async createLinkedDraft(
+    request: IEstimateActor,
+    revision: IEstimateRevision,
+    context: {
+      projectId: string;
+      customerId: string;
+      architectDraftId?: string;
+    },
+    transaction: Transaction,
+  ): Promise<{ quotationId: string }> {
+    const quotationId = await this.quotations.createEngineeringEstimateDraft(
+      { ...context, lines: revision.snapshot.lines },
+      request.actor,
+      transaction,
+    );
+    await this.repository.linkQuotation(
+      request.id,
+      revision.version,
+      quotationId,
+      transaction,
+    );
+    return { quotationId };
   }
 
   async proposal(request: IEstimateActor): Promise<Buffer> {

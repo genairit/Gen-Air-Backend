@@ -1,10 +1,13 @@
 import {
   Get,
+  Res,
   Body,
   Post,
   Patch,
   Param,
   Query,
+  Header,
+  Logger,
   Delete,
   HttpCode,
   HttpStatus,
@@ -19,16 +22,20 @@ import {
   UPLOAD_OPTIONS,
 } from './constants/project-drive.constant';
 
+import type { Response } from 'express';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriveFolderDto } from './dto/drive-folder.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ProjectDriveService } from './project-drive.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { DriveFileParamsDto } from './dto/drive-file-params.dto';
+import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Authenticated } from '@Decorators/authenticated.decorator';
 import type { IDriveItem } from '@Interfaces/google-drive.interface';
 import { ApiTags, ApiConsumes, ApiBearerAuth } from '@nestjs/swagger';
 import { DRIVE_UPLOAD_POLICY } from '@Constants/drive-upload.constant';
+import { ArchitectDraftRetryDto } from './dto/architect-draft-retry.dto';
 import { ISharedDocument } from './interfaces/shared-document.interface';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
@@ -37,6 +44,7 @@ import { IProjectDriveContents } from './interfaces/project-drive.interface';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { SharedDocumentSelectionDto } from './dto/shared-document-selection.dto';
+import type { IProjectFilesUploadedEvent } from '@Interfaces/domain-event.interface';
 import { IApartmentFolderRepair } from './interfaces/apartment-folder-repair.interface';
 import { UploadCleanupInterceptor } from '../../interceptors/upload-cleanup.interceptor';
 import { PreviewDriveFolderDto } from '@Modules/project-drive-link/dto/preview-drive-folder.dto';
@@ -47,7 +55,12 @@ import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/dri
 @ApiBearerAuth()
 @Controller('project-drive')
 export class ProjectDriveController {
-  constructor(private readonly projectDriveService: ProjectDriveService) {}
+  private readonly logger = new Logger(ProjectDriveController.name);
+
+  constructor(
+    private readonly projectDriveService: ProjectDriveService,
+    private readonly events: EventEmitter2,
+  ) {}
 
   @Post('existing-folder/preview')
   @HttpCode(HttpStatus.OK)
@@ -113,6 +126,7 @@ export class ProjectDriveController {
   }
 
   @Post(':projectId/files')
+  @Header('Access-Control-Expose-Headers', 'X-Genair-Architect-Draft')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FilesInterceptor(
@@ -123,12 +137,62 @@ export class ProjectDriveController {
     UploadCleanupInterceptor,
   )
   @RequirePermissions(PERMISSIONS.DRIVE_UPLOAD)
-  upload(
+  async upload(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Query() folder: DriveFolderDto,
     @UploadedFiles() files: Express.Multer.File[],
+    @AuthenticatedUser() actor: IAuthorizedUser,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<IDriveItem[]> {
-    return this.projectDriveService.upload(projectId, folder, files ?? []);
+    const uploaded = await this.projectDriveService.upload(
+      projectId,
+      folder,
+      files ?? [],
+    );
+    if (folder.folderId) {
+      const event: IProjectFilesUploadedEvent = {
+        projectId,
+        folderId: folder.folderId,
+        actor,
+        files: uploaded,
+      };
+      try {
+        await this.events.emitAsync(
+          DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
+          event,
+        );
+      } catch (error) {
+        // CR: Expose the retry-status header to cross-origin browser clients so this successful upload can offer quotation recovery.
+        response.setHeader('X-Genair-Architect-Draft', 'pending');
+        this.logger.error(
+          `Post-upload processing failed for project ${projectId}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+    return uploaded;
+  }
+
+  @Post(':projectId/architect-draft/retry')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.DRIVE_UPLOAD)
+  async retryArchitectDraft(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: ArchitectDraftRetryDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<void> {
+    const files = await this.projectDriveService.existingFilesInFolder(
+      projectId,
+      input.folderId,
+      input.fileIds,
+    );
+    const event: IProjectFilesUploadedEvent = {
+      projectId,
+      folderId: input.folderId,
+      actor,
+      files,
+    };
+    await this.events.emitAsync(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, event);
   }
 
   @Patch(':projectId/files/:fileId')

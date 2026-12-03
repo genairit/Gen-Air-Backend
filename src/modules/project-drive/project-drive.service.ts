@@ -541,6 +541,60 @@ export class ProjectDriveService {
     }
   }
 
+  async existingFilesInFolder(
+    projectId: string,
+    folderId: string,
+    fileIds: string[],
+  ): Promise<IDriveItem[]> {
+    await this.resolveProjectFolder(projectId, { folderId });
+    const files = await this.callDrive(() =>
+      this.googleDriveService.listChildren(folderId),
+    );
+    const requested = new Set(fileIds);
+    const matching = files.filter(
+      (file) => !file.isFolder && requested.has(file.id),
+    );
+    if (matching.length !== requested.size) {
+      throw new NotFoundException('הקבצים לא נמצאו בתיקיית הפרויקט');
+    }
+    return matching;
+  }
+
+  async isArchitectUploadFolder(
+    project: IProject,
+    folderId: string,
+  ): Promise<boolean> {
+    const rootId = project.driveFolderId;
+    if (!rootId || rootId === folderId) return false;
+    const architectNames = new Set(['מהאדריכל', 'חומר מהאדריכל']);
+    const folders = await this.callDrive(() =>
+      this.googleDriveService.listChildren(rootId),
+    );
+    const architectFolders = folders.filter(
+      (entry) =>
+        entry.isFolder &&
+        architectNames.has(entry.name.trim().replace(/^\d+\s+/, '')),
+    );
+    if (!architectFolders.length) return false;
+
+    const excludedRoots = await this.projectService.getOtherProjectDriveRoots(
+      project.id,
+    );
+    const matches = await this.callDrive(() =>
+      Promise.all(
+        architectFolders.map((entry) =>
+          this.isWithinFolder(
+            folderId,
+            entry.id,
+            MAX_FOLDER_DEPTH,
+            excludedRoots,
+          ),
+        ),
+      ),
+    );
+    return matches.some(Boolean);
+  }
+
   async moveFile(
     projectId: string,
     fileId: string,

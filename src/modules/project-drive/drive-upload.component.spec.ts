@@ -3,6 +3,7 @@ import { Server } from 'node:http';
 import { Test } from '@nestjs/testing';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from '@Guards/auth.guard';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthService } from '@Modules/auth/auth.service';
 import { ProjectDriveService } from './project-drive.service';
 import { GOOGLE_DRIVE } from '@Constants/google-drive.constant';
@@ -13,6 +14,7 @@ import { DRIVE_UPLOAD_POLICY } from '@Constants/drive-upload.constant';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { DriveTemplateFolderService } from '@Modules/drive-template-folder/drive-template-folder.service';
+import { PublicationDestinationService } from '@Modules/quotation-publication/publication-destination.service';
 
 const projectId = '11111111-1111-4111-8111-111111111111';
 const endpoint = `/project-drive/${projectId}/files`;
@@ -24,7 +26,9 @@ describe('Drive multipart upload enforcement', () => {
     const module = await Test.createTestingModule({
       controllers: [ProjectDriveController],
       providers: [
+        { provide: EventEmitter2, useValue: { emitAsync: jest.fn() } },
         ProjectDriveService,
+        { provide: PublicationDestinationService, useValue: {} },
         {
           provide: ProjectService,
           useValue: {
