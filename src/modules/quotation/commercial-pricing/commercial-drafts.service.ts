@@ -32,7 +32,12 @@ export class CommercialDraftsService {
     const primary = primaryKey
       ? options.find((option) => keyFor(option) === primaryKey)
       : options[0];
-    if (!primary) return { version: null, links: [] };
+    if (!primary)
+      return {
+        version: null,
+        links: [],
+        questions: ['החלופה הראשית השתנתה ויש לעדכן את שיוך ההצעות'],
+      };
 
     const version = await this.quotations.applyArchitectAnalysis(
       {
@@ -45,10 +50,11 @@ export class CommercialDraftsService {
       },
       transaction,
     );
-    if (version === null) return { version, links: [] };
+    if (version === null) return { version, links: [], questions: [] };
 
     previous.set(keyFor(primary), { quotationId: job.quotationId, version });
     const links = [{ name: primary.name, quotationId: job.quotationId }];
+    const questions: string[] = [];
     if (options.length > 1) {
       const user = await this.users.findById(job.actorId, transaction);
       const { customerId } = await this.projects.quotationContext(
@@ -82,8 +88,12 @@ export class CommercialDraftsService {
         );
         if (optionVersion !== null) {
           previous.set(key, { quotationId, version: optionVersion });
+          links.push({ name: option.name, quotationId });
+        } else {
+          questions.push(
+            `לא ניתן לעדכן אוטומטית את ההצעה עבור החלופה ${option.name}`,
+          );
         }
-        links.push({ name: option.name, quotationId });
       }
     }
     await this.intakes.storeAlternatives(
@@ -91,6 +101,6 @@ export class CommercialDraftsService {
       Object.fromEntries(previous),
       transaction,
     );
-    return { version, links };
+    return { version, links, questions };
   }
 }

@@ -39,7 +39,7 @@ export class ArchitectAnalysisRepository {
       `UPDATE building_architect_quotations
        SET analysis_state='queued',analysis_actor_id=$actorId,analysis_attempt=0,
          analysis_generation=analysis_generation+1,analysis_run_at=now() + interval '2 seconds'
-       WHERE project_id=$projectId`,
+       WHERE project_id=$projectId AND cardinality(source_file_ids)>0`,
       { bind: { projectId, actorId }, transaction },
     );
   }
@@ -81,7 +81,8 @@ export class ArchitectAnalysisRepository {
       `UPDATE building_architect_quotations
        SET analysis_state='queued',analysis_actor_id=$actorId,analysis_attempt=0,
          analysis_generation=analysis_generation+1,analysis_run_at=now()
-       WHERE project_id=$projectId AND analysis_state IN ('idle','failed','needs_information')`,
+       WHERE project_id=$projectId AND cardinality(source_file_ids)>0
+         AND analysis_state IN ('idle','failed','needs_information')`,
       { bind: { projectId, actorId }, transaction },
     );
   }

@@ -105,9 +105,12 @@ export class QuotationRepository {
     const [row] = await database.query(
       `SELECT 1 FROM building_architect_quotations a
         LEFT JOIN commercial_architect_intakes i USING(project_id)
-        WHERE a.analysis_state IN ('queued','running','failed','needs_information')
-          AND ((a.quotation_id=$quotationId AND COALESCE(a.generated_quote_version,1)=$version)
-            OR EXISTS (
+        WHERE (a.analysis_state IN ('queued','running','failed','needs_information')
+            AND a.quotation_id=$quotationId AND COALESCE(a.generated_quote_version,1)=$version)
+          OR ((a.analysis_state <> 'ready' OR NOT COALESCE(
+                (a.analysis_evidence->0->'links') @> jsonb_build_array(jsonb_build_object('quotationId', $quotationId::text)),
+                false
+              )) AND EXISTS (
               SELECT 1 FROM jsonb_each(COALESCE(i.alternative_quotes, '{}'::jsonb)) option
               WHERE option.value->>'quotationId'=$quotationId::text
                 AND (option.value->>'version')::integer=$version

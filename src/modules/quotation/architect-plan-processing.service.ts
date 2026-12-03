@@ -181,7 +181,15 @@ export class ArchitectPlanProcessingService
             }
           : await this.pricing.price(analysis, transaction);
       const allQuestions = [
-        ...new Set([...questions, ...analysis.questions, ...priced.questions]),
+        ...new Set([
+          ...questions,
+          ...analysis.questions,
+          ...priced.questions,
+          ...((mode === 'building' && !analysis.building) ||
+          (mode === 'commercial' && !takeoff)
+            ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
+            : []),
+        ]),
       ];
       const commercialResult =
         commercialPricing && !allQuestions.length
@@ -191,6 +199,7 @@ export class ArchitectPlanProcessingService
               transaction,
             )
           : null;
+      allQuestions.push(...(commercialResult?.questions ?? []));
       const version = commercialResult
         ? commercialResult.version
         : await this.quotations.applyArchitectAnalysis(
@@ -199,10 +208,7 @@ export class ArchitectPlanProcessingService
               projectId: job.projectId,
               actorId: job.actorId,
               expectedVersion: job.quoteVersion ?? 1,
-              lines:
-                allQuestions.length && (analysis.building || commercialPricing)
-                  ? []
-                  : priced.lines,
+              lines: allQuestions.length && mode ? [] : priced.lines,
               buildingPrototype,
             },
             transaction,

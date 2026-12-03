@@ -1,5 +1,9 @@
 BEGIN;
 
+-- Keep a quotation linked when its last input is removed from Drive.
+ALTER TABLE public.building_architect_quotations
+  DROP CONSTRAINT building_architect_quotations_source_file_ids_check;
+
 CREATE TABLE public.commercial_architect_intakes (
   project_id uuid PRIMARY KEY REFERENCES public.projects(id) ON DELETE CASCADE,
   next_scan_at timestamptz NOT NULL DEFAULT now(),
