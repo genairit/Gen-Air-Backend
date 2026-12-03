@@ -15,6 +15,7 @@ import {
   UploadedFiles,
   ParseUUIDPipe,
   UseInterceptors,
+  ConflictException,
 } from '@nestjs/common';
 
 import {
@@ -194,7 +195,15 @@ export class ProjectDriveController {
       actor,
       files,
     };
-    await this.events.emitAsync(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, event);
+    const results: unknown[] = await this.events.emitAsync(
+      DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
+      event,
+    );
+    if (!results.includes(true)) {
+      throw new ConflictException(
+        'הקבצים כבר אינם מתאימים ליצירת הצעה אוטומטית בתיק זה',
+      );
+    }
   }
 
   @Patch(':projectId/files/:fileId')

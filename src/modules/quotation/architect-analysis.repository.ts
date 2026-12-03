@@ -2,6 +2,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { Injectable, Inject } from '@nestjs/common';
 import { QueryTypes, Transaction } from 'sequelize';
 import { ProviderNames } from '@Providers/database/provider-names';
+import type { ICommercialCostingEvidence } from './commercial-pricing/commercial-costing-workbook';
 
 export interface IArchitectAnalysisJob {
   actorId: string;
@@ -16,6 +17,8 @@ export interface IArchitectAnalysisStatus {
   state: string;
   questions: string[];
   quotationId: string;
+  commercialCosting?: boolean;
+  commercialSheets?: { expected: number; received: number };
 }
 
 const MAX_ATTEMPTS = 3;
@@ -59,11 +62,28 @@ export class ArchitectAnalysisRepository {
     transaction?: Transaction,
   ): Promise<IArchitectAnalysisStatus | null> {
     const [row] = await this.db.query<IArchitectAnalysisStatus>(
-      `SELECT analysis_state AS state, analysis_questions AS questions, quotation_id AS "quotationId"
+      `SELECT analysis_state AS state, analysis_questions AS questions, quotation_id AS "quotationId",
+              COALESCE(analysis_evidence->0->>'kind' = 'commercial' AND analysis_state IN ('ready','needs_information'),false) AS "commercialCosting",
+              CASE WHEN analysis_evidence->0->>'kind'='commercial' THEN jsonb_build_object(
+                'expected', jsonb_array_length(analysis_evidence->0->'takeoff'->'expectedSheets'),
+                'received', jsonb_array_length(analysis_evidence->0->'takeoff'->'receivedSheets')
+              ) END AS "commercialSheets"
        FROM building_architect_quotations WHERE project_id=$projectId`,
       { bind: { projectId }, transaction, type: QueryTypes.SELECT },
     );
     return row ?? null;
+  }
+
+  async commercialCosting(
+    projectId: string,
+  ): Promise<ICommercialCostingEvidence | null> {
+    const [row] = await this.db.query<{ evidence: ICommercialCostingEvidence }>(
+      `SELECT analysis_evidence->0 AS evidence FROM building_architect_quotations
+       WHERE project_id=$projectId AND analysis_evidence->0->>'kind'='commercial'
+         AND analysis_state IN ('ready','needs_information')`,
+      { bind: { projectId }, type: QueryTypes.SELECT },
+    );
+    return row?.evidence ?? null;
   }
 
   async claim(): Promise<IArchitectAnalysisJob | null> {

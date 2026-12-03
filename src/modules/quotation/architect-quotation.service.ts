@@ -137,7 +137,7 @@ export class ArchitectQuotationService {
       );
       if (changed)
         await this.analysis.queueNewFiles(projectId, actor.id, transaction);
-      return changed;
+      return true;
     });
   }
 }

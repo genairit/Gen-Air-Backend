@@ -13,6 +13,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   StreamableFile,
+  NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
 
@@ -55,6 +56,7 @@ import { canProcessArchitectUpload } from './constants/architect-quotation.const
 import { RetryQuotationPublicationDto } from './dto/retry-quotation-publication.dto';
 import { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
+import { commercialCostingWorkbook } from './commercial-pricing/commercial-costing-workbook';
 
 @Controller('quotation')
 export class QuotationController {
@@ -96,6 +98,24 @@ export class QuotationController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
   ) {
     return this.architectAnalysis.status(projectId);
+  }
+
+  @Get('project/:projectId/architect-analysis/commercial-costing')
+  @RequirePermissions(
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+  )
+  async downloadCommercialCosting(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ): Promise<StreamableFile> {
+    const evidence = await this.architectAnalysis.commercialCosting(projectId);
+    if (!evidence)
+      throw new NotFoundException('אין גיליון תמחור מסחרי זמין לתיק');
+    return new StreamableFile(await commercialCostingWorkbook(evidence), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="commercial-costing.xlsx"',
+    });
   }
 
   @Post('project/:projectId/architect-analysis/retry')

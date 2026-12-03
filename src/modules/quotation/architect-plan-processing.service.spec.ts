@@ -97,7 +97,10 @@ describe('ArchitectPlanProcessingService', () => {
 
     await service.processNext();
 
-    expect(reader.read).toHaveBeenCalledWith([{ ...file, content }]);
+    expect(reader.read).toHaveBeenCalledWith(
+      [{ ...file, content }],
+      'building',
+    );
     expect(pricing.price).toHaveBeenCalledWith(analysis, transaction);
     expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
       {
@@ -105,6 +108,7 @@ describe('ArchitectPlanProcessingService', () => {
         projectId: job.projectId,
         actorId: job.actorId,
         expectedVersion: 3,
+        buildingPrototype: true,
         lines,
       },
       transaction,
