@@ -32,6 +32,7 @@ import { HTTP_ERROR_CODES } from '@Constants/http-error-code.constant';
 import { TASK_TYPES } from '@Modules/task/constants/task-type.constant';
 import { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { getHttpErrorPayload } from '@Utilities/http-error-payload.utility';
+import { isAutomaticQuotationProject } from './constants/architect-quotation.constant';
 
 @Injectable()
 export class TaskQuotationLinksService {
@@ -59,7 +60,7 @@ export class TaskQuotationLinksService {
       );
     }
     const [task] = await this.database.query<ITaskContext>(
-      `SELECT t.id,t.title,t.task_type AS "taskType",t.project_id AS "projectId", CASE WHEN t.project_id IS NULL THEN c.id WHEN t.customer_id IS NOT NULL AND t.customer_id IS DISTINCT FROM pc.id THEN NULL ELSE pc.id END AS "customerId" FROM tasks t LEFT JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL LEFT JOIN customers pc ON pc.id=p.customer_id AND pc.deleted_at IS NULL LEFT JOIN customers c ON c.id=t.customer_id AND c.deleted_at IS NULL WHERE t.id=$taskId AND t.deleted_at IS NULL`,
+      `SELECT p.parent_project_id AS "parentProjectId", jsonb_build_object('canHaveApartments',pt.can_have_apartments,'detailFieldSet',pt.detail_field_set) AS "projectType", t.id,t.title,t.task_type AS "taskType",t.project_id AS "projectId", CASE WHEN t.project_id IS NULL THEN c.id WHEN t.customer_id IS NOT NULL AND t.customer_id IS DISTINCT FROM pc.id THEN NULL ELSE pc.id END AS "customerId" FROM tasks t LEFT JOIN projects p ON p.id=t.project_id AND p.deleted_at IS NULL LEFT JOIN project_types pt ON pt.id=p.project_type_id LEFT JOIN customers pc ON pc.id=p.customer_id AND pc.deleted_at IS NULL LEFT JOIN customers c ON c.id=t.customer_id AND c.deleted_at IS NULL WHERE t.id=$taskId AND t.deleted_at IS NULL`,
       { bind: { taskId }, transaction, type: QueryTypes.SELECT },
     );
     if (!task) {
@@ -118,6 +119,7 @@ export class TaskQuotationLinksService {
       unavailableReason,
       canCreate:
         !unavailableReason &&
+        !isAutomaticQuotationProject(task) &&
         canReadCustomer &&
         canReadProject &&
         hasPermission(actor, PERMISSIONS.QUOTATIONS_CREATE),

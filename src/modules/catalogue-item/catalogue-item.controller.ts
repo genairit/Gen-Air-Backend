@@ -14,10 +14,12 @@ import {
   CatalogueUpdateDto,
 } from './dto/catalogue-query.dto';
 
+import { hasPermission } from '@Utilities/permission.utility';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { CatalogueCreateDto } from './dto/catalogue-create.dto';
 import { CatalogueItemService } from './catalogue-item.service';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { GetCatalogueMaintenanceDto } from './dto/get-catalogue-maintenance.dto';
@@ -50,6 +52,13 @@ export class CatalogueItemController {
     query: GetCatalogueMaintenanceDto,
   ): ReturnType<CatalogueItemService['listDirectory']> {
     return this.service.listDirectory(query);
+  }
+  @Get('directory/filters')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  filters(@AuthenticatedUser() user: IAuthorizedUser) {
+    return this.service.directoryFilters(
+      hasPermission(user, PERMISSIONS.CATALOGUE_MANAGE),
+    );
   }
   @Post()
   @RequirePermissions(PERMISSIONS.CATALOGUE_MANAGE)

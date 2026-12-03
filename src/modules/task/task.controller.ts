@@ -32,6 +32,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ICursorPage } from '@Interfaces/cursor-page.interface';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { UpdateTaskUrgencyDto } from './dto/update-task-urgency.dto';
+import { UpdateTaskFollowUpDto } from './dto/update-task-follow-up.dto';
 import { QuotationService } from '@Modules/quotation/quotation.service';
 import { CreateTaskQuotationDto } from './dto/create-task-quotation.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -92,7 +93,7 @@ export class TaskController {
     @Query() filter: GetTasksByFilterDto,
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<ITaskCounts> {
-    return this.taskService.getCounts({ ...filter, assigneeId: user.id });
+    return this.taskService.getMyCounts(filter, user);
   }
   @Patch(':id/claim')
   @RequirePermissions(PERMISSIONS.TASKS_CLAIM)
@@ -130,6 +131,16 @@ export class TaskController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<ITask> {
     return this.taskService.updateStatus(id, input.status, user);
+  }
+
+  @Patch(':id/follow-up')
+  @RequirePermissions(PERMISSIONS.TASKS_STATUS_UPDATE)
+  updateFollowUp(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateTaskFollowUpDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<ITask> {
+    return this.taskService.updateFollowUp(id, input, user);
   }
 
   @Get(':id/transitions')

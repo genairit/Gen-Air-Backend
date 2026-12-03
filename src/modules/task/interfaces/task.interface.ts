@@ -17,6 +17,12 @@ export type TTaskProject = TTaskParentProject & {
   parentProject?: TTaskParentProject | null;
 };
 
+export interface ICaseChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
 export interface ITask {
   id: string;
   title: string;
@@ -28,9 +34,12 @@ export interface ITask {
   dueDate: Date | null;
   status: TaskStatusType;
   deletedAt: Date | null;
+  isCaseGeneral?: boolean;
+  followUpAt: Date | null;
   assignee?: IUser | null;
   projectId: string | null;
   createdBy?: IUser | null;
+  waitingFor: string | null;
   customerId: string | null;
   assigneeId: string | null;
   description: string | null;
@@ -39,6 +48,7 @@ export interface ITask {
   urgencyMarkedBy?: IUser | null;
   customer?: TTaskCustomer | null;
   urgencyMarkedById: string | null;
+  caseChecklist?: ICaseChecklistItem[];
 }
 
 export interface IProtectedTaskSlot {
@@ -56,6 +66,7 @@ export interface ITaskFilter {
   customerId: string | null;
   unassigned: boolean | null;
   status: TaskStatusType | null;
+  includeQueueQuotation?: boolean;
 }
 export type TTaskEditableAttributes = Pick<
   ITask,
@@ -68,10 +79,15 @@ export type TTaskEditableAttributes = Pick<
 >;
 export type TTaskCreationAttributes = TTaskEditableAttributes &
   Pick<ITask, 'createdById'> &
-  Partial<Pick<ITask, 'taskType'>>;
+  Partial<Pick<ITask, 'taskType' | 'status' | 'isCaseGeneral'>>;
 export type TTaskStateAttributes = Pick<
   ITask,
-  'status' | 'isUrgent' | 'urgencyMarkedById' | 'urgencyMarkedAt'
+  | 'waitingFor'
+  | 'followUpAt'
+  | 'status'
+  | 'isUrgent'
+  | 'urgencyMarkedById'
+  | 'urgencyMarkedAt'
 >;
 export type TTaskUpdateAttributes = Partial<
   TTaskEditableAttributes & TTaskStateAttributes

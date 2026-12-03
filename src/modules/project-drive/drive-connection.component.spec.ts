@@ -9,6 +9,7 @@ import { Server } from 'node:http';
 import { Test } from '@nestjs/testing';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from '@Guards/auth.guard';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthService } from '@Modules/auth/auth.service';
 import { ProjectDriveService } from './project-drive.service';
 import { ProjectDriveController } from './project-drive.controller';
@@ -102,6 +103,7 @@ describe('Drive connection access', () => {
     const module = await Test.createTestingModule({
       controllers: [ProjectDriveController],
       providers: [
+        { provide: EventEmitter2, useValue: { emitAsync: jest.fn() } },
         {
           provide: ProjectDriveService,
           useValue: {

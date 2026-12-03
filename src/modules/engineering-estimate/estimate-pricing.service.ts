@@ -130,6 +130,10 @@ export class EstimatePricingService {
                 const hasThermostat =
                   catalogueCode === ESTIMATE_ACCESSORY.thermostat &&
                   catalogueItem?.includesThermostat === true;
+                if (scope === ESTIMATE_SCOPE.PUBLIC_SMOKE) return false;
+                if (scope === ESTIMATE_SCOPE.PREPARATION) {
+                  return catalogueCode === ESTIMATE_ACCESSORY.pipe;
+                }
                 return !hasRemote && !hasThermostat;
               })
               .map((result) => ({
@@ -152,6 +156,18 @@ export class EstimatePricingService {
     const manual = areas.flatMap((area): IEstimateLine[] =>
       area.lines.flatMap((line): IEstimateLine[] => {
         const item = byId.get(line.catalogueItemId) ?? null;
+        if (
+          scope === ESTIMATE_SCOPE.PREPARATION &&
+          item?.sku !== ESTIMATE_ACCESSORY.pipe
+        ) {
+          return [];
+        }
+        if (
+          scope === ESTIMATE_SCOPE.PUBLIC_SMOKE &&
+          !item?.sku.startsWith('SM-')
+        ) {
+          return [];
+        }
         if (
           scope === ESTIMATE_SCOPE.INSTALLATION &&
           item &&

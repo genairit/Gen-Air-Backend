@@ -270,6 +270,9 @@ describe('quotation project links on isolated PostgreSQL', () => {
     state.environment = environment;
     await createSchema(environment);
     state.fixture = await createFixture(environment);
+    await environment.sequelize.query(
+      'CREATE TABLE quotation_customer_deliveries(quotation_id uuid,source_version integer,accepted_at timestamptz)',
+    );
     const migration = await readFile(MIGRATION_FILE, 'utf8');
     await environment.sequelize.query(migration);
     await environment.sequelize.query(migration);

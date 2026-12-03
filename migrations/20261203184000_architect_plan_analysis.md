@@ -1,0 +1,3 @@
+# Automatic architect plan quotation
+
+Apply after the building architect quotation association migration and before starting a backend that runs analysis. The existing private association holds background job state, its version guard and extraction evidence. New supported uploads queue analysis. Existing records begin idle and can be retried from Files. The existing configured OpenAI credential is used. The model extracts source-backed quantities. The backend prices supported catalogue matches and keeps it as a draft. When rolling back the application, retain the schema to preserve outstanding jobs.

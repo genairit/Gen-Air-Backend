@@ -11,6 +11,7 @@ export interface IQuotationPrimaryProject {
   id: string;
   name: string;
   code: string;
+  automaticQuotation?: boolean;
   kind: CustomerProjectKindType;
 }
 export interface IQuotationPrimaryProjectRow extends IQuotationPrimaryProject {

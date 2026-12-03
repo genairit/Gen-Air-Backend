@@ -17,6 +17,7 @@ import {
   IProjectWaitingReason,
   IProjectFieldSetTarget,
   IProjectCustomerDetails,
+  IProjectQuotationContext,
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
   IProjectStageChangeRequest,
@@ -125,7 +126,7 @@ export class ProjectService {
   async quotationContext(
     id: string,
     transaction: Transaction,
-  ): Promise<Pick<IProject, 'id' | 'customerId'>> {
+  ): Promise<IProjectQuotationContext> {
     const project = await this.projectRepository.findQuotationContext(
       id,
       transaction,
@@ -715,14 +716,17 @@ export class ProjectService {
         const primaryCount = contacts.filter(
           (contact) => contact.isPrimary,
         ).length;
-        const existingCount = await CustomerContact.count({
+        const existingContacts = await CustomerContact.findAll({
+          attributes: ['id'],
+          order: [['id', 'ASC']],
+          lock: transaction.LOCK.KEY_SHARE,
           where: { id: [...uniqueIds] },
           transaction,
         });
         if (
           uniqueIds.size !== contacts.length ||
           primaryCount > 1 ||
-          existingCount !== contacts.length
+          existingContacts.length !== contacts.length
         ) {
           throw new BadRequestException('Invalid project contacts');
         }

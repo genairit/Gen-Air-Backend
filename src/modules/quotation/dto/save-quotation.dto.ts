@@ -29,6 +29,7 @@ import {
 
 import { Type } from 'class-transformer';
 import { PaymentStageDto } from '@Dto/payment-stage.dto';
+import type { IQuotation } from '../interfaces/quotation.interface';
 import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constant';
 import { PAYMENT_CONFIGURATION_LIMITS } from '@Constants/payment-configuration.constant';
 
@@ -133,6 +134,9 @@ export class SaveQuotationDto {
   @ValidateIf((_o, v) => v !== null)
   @Matches(/^\d{1,14}(?:\.\d{1,2})?$/)
   declare targetPretaxAmount: string | null;
+  @ValidateIf((_object, value) => value != null)
+  @IsIn(['standard', 'upgrade'])
+  declare apartmentOfferType?: IQuotation['apartmentOfferType'];
   @IsString()
   @MaxLength(5000)
   declare internalNotes: string;

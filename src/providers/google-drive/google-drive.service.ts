@@ -386,7 +386,28 @@ export class GoogleDriveService {
       { ...SHARED_DRIVE_OPTIONS, fileId, alt: 'media' },
       { ...options, responseType: 'stream' },
     );
-    const stream = response.data;
+    return this.readDownload(response.data, maxBytes);
+  }
+
+  async downloadPublishedRevision(
+    fileId: string,
+    revisionId: string,
+  ): Promise<Buffer> {
+    const response = await this.drive.revisions.get(
+      { fileId, revisionId, alt: 'media' },
+      {
+        responseType: 'stream',
+        timeout: PUBLICATION_LIMITS.DRIVE_TIMEOUT_MS,
+        retry: false,
+      },
+    );
+    return this.readDownload(response.data, PUBLICATION_LIMITS.PDF_BYTES);
+  }
+
+  private async readDownload(
+    stream: Readable,
+    maxBytes: number,
+  ): Promise<Buffer> {
     const chunks: Buffer[] = [];
     const state = { size: 0 };
     for await (const part of stream) {

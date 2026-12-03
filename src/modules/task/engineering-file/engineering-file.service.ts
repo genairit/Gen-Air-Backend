@@ -1,0 +1,165 @@
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+
+import {
+  TASK_TYPES,
+  type TaskType,
+  TASK_TYPE_LABELS,
+} from '../constants/task-type.constant';
+
+import { TaskRepository } from '../task.repository';
+import { ChecklistItemDto } from './engineering-file.dto';
+import { hasPermission } from '@Utilities/permission.utility';
+import { PERMISSIONS } from '@Constants/authorization.constant';
+import { TASK_STATUSES } from '../constants/task-status.constant';
+import { EngineeringFileRepository } from './engineering-file.repository';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { TaskStatusTransitionRepository } from '../task-status-transition.repository';
+import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+
+@Injectable()
+export class EngineeringFileService {
+  constructor(
+    private readonly tasks: TaskRepository,
+    private readonly transitions: TaskStatusTransitionRepository,
+    private readonly transactions: DatabaseTransactionService,
+    private readonly files: EngineeringFileRepository,
+  ) {}
+
+  async summary(projectId: string, user: IAuthorizedUser) {
+    const canDraw = [
+      PERMISSIONS.DRIVE_READ,
+      PERMISSIONS.EXECUTION_PLANS_READ,
+    ].every((p) => hasPermission(user, p));
+    const [project, tasks, quotation, drawing] = await Promise.all([
+      this.files.owner(projectId),
+      this.files.slots(projectId),
+      hasPermission(user, PERMISSIONS.QUOTATIONS_READ)
+        ? this.files.quotation(projectId)
+        : null,
+      canDraw ? this.files.drawing(projectId) : null,
+    ]);
+    if (!project) throw new NotFoundException('תיק הפרויקט לא נמצא');
+    return {
+      owner: project.owner,
+      actions: {
+        start: hasPermission(user, PERMISSIONS.TASKS_CREATE),
+        updateChecklist: hasPermission(user, PERMISSIONS.TASKS_UPDATE),
+        submitDrawing:
+          canDraw && hasPermission(user, PERMISSIONS.EXECUTION_PLANS_SUBMIT),
+        approveDrawing:
+          canDraw &&
+          drawing?.submitterId !== user.id &&
+          hasPermission(user, PERMISSIONS.EXECUTION_PLANS_APPROVE),
+        editQuotation: hasPermission(user, PERMISSIONS.QUOTATIONS_UPDATE),
+        approveQuotation: hasPermission(user, PERMISSIONS.QUOTATIONS_APPROVE),
+      },
+      quotation,
+      drawing,
+      milestone:
+        drawing?.status === 'complete'
+          ? 'complete'
+          : drawing
+            ? 'review'
+            : quotation?.accepted
+              ? 'order'
+              : 'quotation',
+      tasks: tasks.map((task) => ({
+        id: task.id,
+        type: task.taskType,
+        status: task.status,
+        owner: task.assignee
+          ? [task.assignee.firstName, task.assignee.lastName].join(' ').trim()
+          : null,
+        waitingFor: task.waitingFor ?? null,
+        followUpAt: task.followUpAt ?? null,
+        checklist: task.isCaseGeneral ? task.caseChecklist : [],
+      })),
+    };
+  }
+
+  apartmentProgress(buildingId: string, ids: string[], user: IAuthorizedUser) {
+    const canDraw = [
+      PERMISSIONS.DRIVE_READ,
+      PERMISSIONS.EXECUTION_PLANS_READ,
+    ].every((permission) => hasPermission(user, permission));
+    return this.files.apartmentProgress(
+      buildingId,
+      ids,
+      canDraw,
+      hasPermission(user, PERMISSIONS.QUOTATIONS_READ),
+    );
+  }
+
+  async start(projectId: string, type: TaskType, user: IAuthorizedUser) {
+    return this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        `project-task:${projectId}:${type}`,
+        transaction,
+      );
+      const project = await this.files.owner(projectId, transaction);
+      if (!project) throw new NotFoundException('תיק הפרויקט לא נמצא');
+      const existing = (await this.files.slots(projectId, transaction)).find(
+        (task) => task.taskType === type,
+      );
+      if (existing) return { id: existing.id };
+      if (
+        type !== TASK_TYPES.GENERAL &&
+        (await this.tasks.findProtectedForProject(projectId, transaction)).some(
+          (t) => t.taskType === type,
+        )
+      ) {
+        throw new ConflictException('משימת התיק הועברה לארכיון');
+      }
+      const task = await this.tasks.create(
+        {
+          projectId,
+          taskType: type,
+          isCaseGeneral: type === TASK_TYPES.GENERAL,
+          title: `${TASK_TYPE_LABELS[type]} — ${project.name}`,
+          description: null,
+          customerId: null,
+          createdById: user.id,
+          dueDate: null,
+          assigneeId: project.engineerId,
+          status: TASK_STATUSES.IN_PROGRESS,
+        },
+        transaction,
+      );
+      await this.transitions.create(
+        {
+          taskId: task.id,
+          fromStatus: null,
+          toStatus: task.status,
+          changedById: user.id,
+          changedByRole: user.role,
+        },
+        transaction,
+      );
+      return { id: task.id };
+    });
+  }
+
+  async putItem(
+    projectId: string,
+    taskId: string,
+    itemId: string,
+    input: ChecklistItemDto,
+  ) {
+    return this.transactions.run(async (transaction) => {
+      const task = await this.tasks.findById(taskId, transaction);
+      if (!task || !task.isCaseGeneral || task.projectId !== projectId)
+        throw new NotFoundException();
+      const items = [...task.caseChecklist];
+      const index = items.findIndex((item) => item.id === itemId);
+      const item = { id: itemId, text: input.text.trim(), done: input.done };
+      if (index < 0) items.push(item);
+      else items[index] = item;
+      await task.update({ caseChecklist: items }, { transaction });
+      return item;
+    });
+  }
+}

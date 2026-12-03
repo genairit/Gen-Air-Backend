@@ -24,6 +24,7 @@ import {
 import type {
   IEstimateLine,
   IEstimateView,
+  IEstimateRevision,
   IEstimateReviewSnapshot,
 } from './interfaces/engineering-estimate.interface';
 
@@ -101,6 +102,12 @@ export class EstimateApprovalService {
       );
       if (saved) {
         return { saved, snapshot: null, images: [] };
+      }
+
+      if (record.preparationStep !== undefined && record.preparationStep < 5) {
+        throw new ConflictException(
+          'יש להשלים את אישור ההוצאה והכנת כתב הכמויות לפני הפקת סקיצה',
+        );
       }
 
       if (
@@ -293,25 +300,37 @@ export class EstimateApprovalService {
           transaction,
         );
 
-        const quotationId =
-          await this.quotations.createEngineeringEstimateDraft(
-            {
-              customerId,
-              projectId,
-              lines: revision.snapshot.lines,
-            },
-            request.actor,
-            transaction,
-          );
-        await this.repository.linkQuotation(
-          record.id,
-          record.version,
-          quotationId,
+        return this.createLinkedDraft(
+          request,
+          revision,
+          { projectId, customerId },
           transaction,
         );
-        return { quotationId };
       },
     );
+  }
+
+  private async createLinkedDraft(
+    request: IEstimateActor,
+    revision: IEstimateRevision,
+    context: {
+      projectId: string;
+      customerId: string;
+    },
+    transaction: Transaction,
+  ): Promise<{ quotationId: string }> {
+    const quotationId = await this.quotations.createEngineeringEstimateDraft(
+      { ...context, lines: revision.snapshot.lines },
+      request.actor,
+      transaction,
+    );
+    await this.repository.linkQuotation(
+      request.id,
+      revision.version,
+      quotationId,
+      transaction,
+    );
+    return { quotationId };
   }
 
   async proposal(request: IEstimateActor): Promise<Buffer> {

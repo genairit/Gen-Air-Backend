@@ -348,6 +348,8 @@ describe('ProjectJennyContextService scoping', () => {
       const title = 'בדיקת תכניות';
       const dueDate = new Date('2026-11-20T22:00:00Z');
       const task: ITask = {
+        waitingFor: null,
+        followUpAt: null,
         title,
         dueDate,
         assignee,
