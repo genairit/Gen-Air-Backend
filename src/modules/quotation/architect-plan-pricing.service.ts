@@ -15,6 +15,7 @@ import {
 import type Decimal from 'decimal.js';
 import { Injectable } from '@nestjs/common';
 import type { Transaction } from 'sequelize';
+import { planReferenceKey } from './architect-catalogue';
 import type { IArchitectPlanAnalysis } from './interfaces/architect-plan.interface';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import type { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
@@ -29,8 +30,6 @@ interface MeasuredItem {
 
 const compareText = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;
-const planReferenceKey = (sku: string): string =>
-  sku.toUpperCase().replace(/[\s-]/g, '');
 const maxQuantity = new QUOTATION_DECIMAL('99999999.9999');
 const positivePrice = (value: string): boolean =>
   /^\d{1,12}(?:\.\d{1,4})?$/.test(value) && new QUOTATION_DECIMAL(value).gt(0);
@@ -83,22 +82,11 @@ function toSections(
 export class ArchitectPlanPricingService {
   constructor(private readonly catalogue: CatalogueItemService) {}
 
-  async price(
-    analysis: IArchitectPlanAnalysis,
+  async catalogueForReferences(
+    references: string[],
     transaction: Transaction,
-  ): Promise<{ lines: IEstimateLine[]; questions: string[] }> {
-    const questions = new Set(
-      analysis.questions.map((question) => question.trim()).filter(Boolean),
-    );
-    const skus = [
-      ...new Set(
-        analysis.areas
-          .flatMap((area) =>
-            area.lines.map((line) => planReferenceKey(line.sku.trim())),
-          )
-          .filter(Boolean),
-      ),
-    ].sort(compareText);
+  ): Promise<ReadonlyMap<string, CatalogueItem | null>> {
+    const skus = [...new Set(references.map(planReferenceKey).filter(Boolean))];
     const active = skus.length
       ? await this.catalogue.getActiveByPlanReferences(skus, transaction)
       : [];
@@ -118,6 +106,37 @@ export class ArchitectPlanPricingService {
         );
       }
     }
+    return new Map(
+      references
+        .map((sku): [string, CatalogueItem | null | undefined] => {
+          const key = planReferenceKey(sku);
+          const item = bySku.has(sku)
+            ? bySku.get(sku)
+            : byPlanKey.has(key)
+              ? byPlanKey.get(key)
+              : byDescription.get(key);
+          return [sku, item];
+        })
+        .filter(
+          (entry): entry is [string, CatalogueItem | null] =>
+            entry[1] !== undefined,
+        ),
+    );
+  }
+
+  async price(
+    analysis: IArchitectPlanAnalysis,
+    transaction: Transaction,
+  ): Promise<{ lines: IEstimateLine[]; questions: string[] }> {
+    const questions = new Set(
+      analysis.questions.map((question) => question.trim()).filter(Boolean),
+    );
+    const catalogue = await this.catalogueForReferences(
+      analysis.areas.flatMap((area) =>
+        area.lines.map((line) => line.sku.trim()),
+      ),
+      transaction,
+    );
     const citations = new Map<string, string>();
     const measured = new Map<string, MeasuredItem>();
     for (const area of analysis.areas) {
@@ -136,12 +155,7 @@ export class ArchitectPlanPricingService {
       for (const line of area.lines) {
         const sku = line.sku.trim();
         const evidence = line.evidence.trim();
-        const ref = planReferenceKey(sku);
-        const item = bySku.has(sku)
-          ? bySku.get(sku)
-          : byPlanKey.has(ref)
-            ? byPlanKey.get(ref)
-            : byDescription.get(ref);
+        const item = catalogue.get(sku);
         if (!item || !positivePrice(item.price)) {
           questions.add(
             `${name}: נדרש מק״ט פעיל וחד־משמעי עם מחיר חיובי עבור ${sku || 'פריט ללא מק״ט'} (${evidence || 'ללא אסמכתה'})`,

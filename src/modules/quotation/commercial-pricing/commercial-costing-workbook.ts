@@ -70,6 +70,8 @@ export async function commercialCostingWorkbook(
       'מחיר מכירה ליחידה',
       'עלות כוללת',
       'מכירה כוללת',
+      'מק״ט קטלוג',
+      'בסיס מחיר מכירה',
     ]).font = { bold: true };
     for (const item of option.costLines) {
       const m = item.measured;
@@ -97,6 +99,12 @@ export async function commercialCostingWorkbook(
           result: Number(item.totalCost),
         },
         { formula: `ROUND(E${n}*P${n},2)`, result: Number(item.totalSale) },
+        item.catalogueItem?.sku ?? null,
+        item.catalogueItem?.catalogueSale
+          ? 'כרטיס פריט'
+          : s.kind === 'supplier_offer'
+            ? 'הצעת ספק'
+            : 'מחירון מתועד',
       ]);
     }
     const end = sheet.rowCount;

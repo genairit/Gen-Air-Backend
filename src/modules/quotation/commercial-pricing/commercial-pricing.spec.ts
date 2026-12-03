@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { priceCommercialTakeoff } from './commercial-pricing';
+import type { TArchitectCatalogueItem } from '../architect-catalogue';
 import type { ICommercialTakeoff } from './commercial-takeoff.interface';
 import { commercialCostingWorkbook } from './commercial-costing-workbook';
 
@@ -79,6 +80,51 @@ describe('commercial HVAC pricing', () => {
         },
       ],
     });
+  });
+
+  it('uses the saved commercial item and selling rate while keeping the supplier cost', () => {
+    const data = fixture();
+    const line = data.options[0].lines[0];
+    line.kind = 'other';
+    line.catalogueReference = 'INST-01';
+    line.priceSources[0].sellingRate = 2000;
+    const item: TArchitectCatalogueItem = {
+      id: 'saved-installation',
+      sku: 'INST-01',
+      description: 'התקנה',
+      unit: "יח'",
+      price: '1500',
+      capacityBtu: null,
+    };
+    const catalogue = new Map([['INST-01', item]]);
+    const result = priceCommercialTakeoff(data, catalogue);
+    expect(result.questions).toEqual([]);
+    expect(result.options[0].totalSale).toBe('3000.00');
+    expect(result.options[0].totalCost).toBe('1410.00');
+    expect(result.options[0].quoteLines[0]).toMatchObject({
+      sku: item.sku,
+      catalogueItemId: item.id,
+      unitPrice: '1500.00',
+    });
+
+    line.priceSources.push({
+      ...line.priceSources[0],
+      kind: 'supplier_offer',
+      sellingRate: 1200,
+    });
+    const supplier = priceCommercialTakeoff(data, catalogue);
+    expect(supplier.options[0].quoteLines[0].unitPrice).toBe('1300.00');
+    expect(supplier.options[0].costLines[0].catalogueItem?.catalogueSale).toBe(
+      false,
+    );
+  });
+
+  it('asks for a valid match when the source explicitly identifies a catalog item', () => {
+    const data = fixture();
+    data.options[0].lines[0].catalogueReference = 'MISSING-01';
+    const result = priceCommercialTakeoff(data);
+    expect(result.questions.join(' ')).toContain('MISSING-01');
+    expect(result.options[0].quoteLines).toEqual([]);
   });
 
   it('applies the allowance to sheet metal and piping and combines piping by circuit', () => {
