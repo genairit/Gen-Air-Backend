@@ -5,6 +5,7 @@ import {
   Patch,
   Param,
   Query,
+  Logger,
   Delete,
   HttpCode,
   HttpStatus,
@@ -19,11 +20,13 @@ import {
   UPLOAD_OPTIONS,
 } from './constants/project-drive.constant';
 
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriveFolderDto } from './dto/drive-folder.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ProjectDriveService } from './project-drive.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { DriveFileParamsDto } from './dto/drive-file-params.dto';
+import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Authenticated } from '@Decorators/authenticated.decorator';
 import type { IDriveItem } from '@Interfaces/google-drive.interface';
@@ -37,6 +40,7 @@ import { IProjectDriveContents } from './interfaces/project-drive.interface';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { SharedDocumentSelectionDto } from './dto/shared-document-selection.dto';
+import type { IProjectFilesUploadedEvent } from '@Interfaces/domain-event.interface';
 import { IApartmentFolderRepair } from './interfaces/apartment-folder-repair.interface';
 import { UploadCleanupInterceptor } from '../../interceptors/upload-cleanup.interceptor';
 import { PreviewDriveFolderDto } from '@Modules/project-drive-link/dto/preview-drive-folder.dto';
@@ -47,7 +51,12 @@ import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/dri
 @ApiBearerAuth()
 @Controller('project-drive')
 export class ProjectDriveController {
-  constructor(private readonly projectDriveService: ProjectDriveService) {}
+  private readonly logger = new Logger(ProjectDriveController.name);
+
+  constructor(
+    private readonly projectDriveService: ProjectDriveService,
+    private readonly events: EventEmitter2,
+  ) {}
 
   @Post('existing-folder/preview')
   @HttpCode(HttpStatus.OK)
@@ -123,12 +132,37 @@ export class ProjectDriveController {
     UploadCleanupInterceptor,
   )
   @RequirePermissions(PERMISSIONS.DRIVE_UPLOAD)
-  upload(
+  async upload(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Query() folder: DriveFolderDto,
     @UploadedFiles() files: Express.Multer.File[],
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ): Promise<IDriveItem[]> {
-    return this.projectDriveService.upload(projectId, folder, files ?? []);
+    const uploaded = await this.projectDriveService.upload(
+      projectId,
+      folder,
+      files ?? [],
+    );
+    if (folder.folderId) {
+      const event: IProjectFilesUploadedEvent = {
+        projectId,
+        folderId: folder.folderId,
+        actor,
+        files: uploaded,
+      };
+      try {
+        await this.events.emitAsync(
+          DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
+          event,
+        );
+      } catch (error) {
+        this.logger.error(
+          `Post-upload processing failed for project ${projectId}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+    return uploaded;
   }
 
   @Patch(':projectId/files/:fileId')

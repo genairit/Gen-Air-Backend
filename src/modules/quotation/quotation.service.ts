@@ -111,6 +111,7 @@ import { toProjectQuotationView } from './utilities/quotation-sharing.utility';
 import { quotationPaymentIssues } from './utilities/quotation-payment.utility';
 import { PERMISSIONS, PermissionType } from '@Constants/authorization.constant';
 import type { GetProjectQuotationsDto } from './dto/get-project-quotations.dto';
+import { architectQuotationLock } from './constants/architect-quotation.constant';
 import { resolveQuotationBrandGroups } from './utilities/quotation-brand.utility';
 import { salesAgentDisplayName } from './utilities/quotation-sales-agent.utility';
 import { QUOTATION_SHARING_MESSAGES } from './constants/quotation-sharing.constant';
@@ -490,7 +491,10 @@ export class QuotationService {
     return id;
   }
   async createEngineeringEstimateDraft(
-    input: CreateQuotationDto & { lines: IEstimateLine[] },
+    input: CreateQuotationDto & {
+      lines: IEstimateLine[];
+      reuseArchitectDraft?: boolean;
+    },
     actor: IAuthorizedUser,
     transaction: Transaction,
   ): Promise<string> {
@@ -518,7 +522,10 @@ export class QuotationService {
       const brand = systemType === SYSTEM_TYPE.GENERAL ? null : item.brand;
       return { line, item, brand, systemType, unitPrice: line.unitPrice };
     });
-    const id = await this.createDraft(input, actor, transaction);
+    const existing = input.reuseArchitectDraft
+      ? await this.untouchedArchitectDraft(input, transaction)
+      : null;
+    const id = existing ?? (await this.createDraft(input, actor, transaction));
     const groups = new Map<string, typeof priced>();
     for (const entry of priced) {
       const { line, brand, systemType } = entry;
@@ -595,6 +602,30 @@ export class QuotationService {
       transaction,
     );
     return id;
+  }
+
+  private async untouchedArchitectDraft(
+    input: Pick<CreateQuotationDto, 'projectId' | 'customerId'>,
+    transaction: Transaction,
+  ): Promise<string | null> {
+    const { projectId, customerId } = input;
+    await this.transactions.lockKey(
+      architectQuotationLock(projectId),
+      transaction,
+    );
+    const id = await this.repository.architectDraft(projectId, transaction);
+    if (!id) return null;
+    const draft = await this.repository.findById(id, transaction);
+    if (
+      !draft ||
+      draft.status !== QUOTATION_STATUS.DRAFT ||
+      draft.version !== 1 ||
+      draft.customerId !== customerId
+    )
+      return null;
+    const primary = await this.links.primaryProject(id, transaction);
+    const sections = await this.sections.list([id], transaction);
+    return primary?.id === projectId && !sections.length ? id : null;
   }
 
   async taskQuotations(

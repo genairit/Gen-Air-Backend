@@ -79,6 +79,37 @@ export class QuotationRepository {
     );
   }
 
+  async architectDraft(
+    projectId: string,
+    transaction: Transaction,
+  ): Promise<string | null> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    const [link] = await database.query<{ quotationId: string }>(
+      'SELECT quotation_id AS "quotationId" FROM building_architect_quotations WHERE project_id=$projectId',
+      { bind: { projectId }, transaction, type: QueryTypes.SELECT },
+    );
+    return link?.quotationId ?? null;
+  }
+
+  async linkArchitectDraft(
+    projectId: string,
+    quotationId: string,
+    fileIds: string[],
+    transaction: Transaction,
+  ): Promise<void> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    await database.query(
+      `INSERT INTO building_architect_quotations(project_id, quotation_id, source_file_ids)
+        VALUES ($projectId, $quotationId, $fileIds::text[])
+        ON CONFLICT (project_id) DO UPDATE SET source_file_ids=ARRAY(
+          SELECT DISTINCT unnest(building_architect_quotations.source_file_ids || EXCLUDED.source_file_ids)
+        )`,
+      { bind: { projectId, quotationId, fileIds }, transaction },
+    );
+  }
+
   findById(id: string, transaction?: Transaction): Promise<Quotation | null> {
     return Quotation.findByPk(id, {
       transaction,

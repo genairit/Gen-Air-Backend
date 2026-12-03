@@ -3,15 +3,20 @@ import type {
   IEstimateReviewSnapshot,
 } from './interfaces/engineering-estimate.interface';
 
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mock } from 'jest-mock-extended';
+import { readFile } from 'node:fs/promises';
 import { ProjectService } from '@Modules/project/project.service';
 import { EstimateApprovalService } from './estimate-approval.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
+import { QuotationRepository } from '@Modules/quotation/quotation.repository';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
+import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import { TaskQuotationFixture } from '@Modules/quotation/testing/task-quotation.fixture';
+import { ArchitectQuotationService } from '@Modules/quotation/architect-quotation.service';
 import type { IProjectType } from '@Modules/project-type/interfaces/project-type.interface';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -53,8 +58,27 @@ const conversion = (
   );
   return { repository, service, projects };
 };
-beforeAll(() => fixture.start(), 30000);
-beforeEach(() => fixture.reset());
+beforeAll(async () => {
+  await fixture.start();
+  await fixture
+    .database()
+    .query(
+      await readFile(
+        resolve(
+          process.cwd(),
+          'migrations/20261203141422_building_architect_quotation.sql',
+        ),
+        'utf8',
+      ),
+    );
+}, 30000);
+beforeEach(async () => {
+  await fixture
+    .database()
+    .query(
+      'TRUNCATE building_architect_quotations, task_quotation_links, quotation_projects, quotation_items, quotation_sections, quotations',
+    );
+});
 afterAll(() => fixture.close());
 
 it('rejects an approved snapshot without a project even when the caller supplies a customer', async () => {
@@ -62,7 +86,7 @@ it('rejects an approved snapshot without a project even when the caller supplies
   await expect(
     service.createQuotation({ actor, id }, { version, customerId }),
   ).rejects.toMatchObject({ status: 400 });
-  expect(repository.linkQuotation).not.toHaveBeenCalled();
+  expect(repository.linkQuotation.mock.calls).toHaveLength(0);
   expect(
     (await fixture.database().query('SELECT id FROM quotations'))[0],
   ).toEqual([]);
@@ -78,12 +102,12 @@ it('creates the linked draft for the project customer recorded on the approved s
     projectId,
     status: 'draft',
   });
-  expect(repository.linkQuotation).toHaveBeenCalledWith(
+  expect(repository.linkQuotation.mock.calls[0]).toEqual([
     id,
     version,
     quotationId,
     expect.anything(),
-  );
+  ]);
 });
 it('rolls the draft and its primary link back if linking the approved estimate revision fails', async () => {
   const { repository, service } = conversion(projectId);
@@ -164,21 +188,60 @@ it('creates exactly one draft on approving a residential building estimate with 
     quotationId: null,
     quotationUnavailable: false,
   });
-  repository.linkQuotation.mockImplementation(
-    async (_id, _version, quotationId) => {
-      repository.revision.mockResolvedValue({
-        status: 'approved',
-        version,
-        snapshot,
-        quotationId,
-        quotationUnavailable: false,
-      });
-    },
+  repository.linkQuotation.mockImplementation((_id, _version, quotationId) => {
+    repository.revision.mockResolvedValue({
+      status: 'approved',
+      version,
+      snapshot,
+      quotationId,
+      quotationUnavailable: false,
+    });
+    return Promise.resolve();
+  });
+
+  const drive = mock<ProjectDriveService>();
+  drive.isArchitectUploadFolder.mockResolvedValue(true);
+  const tx = new DatabaseTransactionService(fixture.database());
+  const uploads = new ArchitectQuotationService(
+    drive,
+    projects,
+    fixture.service(),
+    new QuotationRepository(),
+    tx,
   );
+  const upload = {
+    projectId,
+    actor,
+    folderId: 'architect-folder',
+    files: [
+      {
+        id: 'pdf-one',
+        name: 'תוכנית.pdf',
+        isFolder: false,
+        mimeType: 'application/pdf',
+        size: 10,
+        modifiedTime: null,
+        webViewLink: null,
+      },
+    ],
+  };
+  await uploads.createForArchitectUpload(upload);
+  await uploads.createForArchitectUpload(upload);
+  const first = await tx.run((transaction) =>
+    new QuotationRepository().architectDraft(projectId, transaction),
+  );
+  expect(first).toEqual(expect.any(String));
+  expect(await fixture.service().getById(first as string)).toMatchObject({
+    customerId,
+    projectId,
+    status: 'draft',
+    sections: [],
+  });
 
   await service.approve({ id, actor }, version);
   await service.approve({ id, actor }, version);
   const linked = await service.createQuotation({ id, actor }, { version });
+  expect(linked.quotationId).toBe(first);
   expect(await fixture.service().getById(linked.quotationId)).toMatchObject({
     customerId,
     projectId,
@@ -196,7 +259,7 @@ it('creates exactly one draft on approving a residential building estimate with 
       },
     ],
   });
-  expect(repository.linkQuotation).toHaveBeenCalledTimes(1);
+  expect(repository.linkQuotation.mock.calls).toHaveLength(1);
   expect(
     (await fixture.database().query('SELECT id FROM quotations'))[0],
   ).toEqual([{ id: linked.quotationId }]);
@@ -224,6 +287,6 @@ it('keeps the manual quotation flow for an apartment estimate', async () => {
     quotationUnavailable: false,
   });
   await service.approve({ id, actor }, version);
-  expect(repository.approve).toHaveBeenCalledTimes(1);
-  expect(repository.linkQuotation).not.toHaveBeenCalled();
+  expect(repository.approve.mock.calls).toHaveLength(1);
+  expect(repository.linkQuotation.mock.calls).toHaveLength(0);
 });

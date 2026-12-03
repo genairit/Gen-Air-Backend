@@ -9,6 +9,7 @@ import { ProjectModule } from '@Modules/project/project.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { UserRoleModule } from '@Modules/user-role/user-role.module';
+import { ArchitectQuotationService } from './architect-quotation.service';
 import { QuotationSelectionService } from './quotation-selection.service';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
@@ -48,6 +49,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
   controllers: [QuotationController],
   providers: [
     QuotationService,
+    ArchitectQuotationService,
     QuotationCustomerDeliveryService,
     QuotationEmailTransport,
     TaskQuotationLinksService,

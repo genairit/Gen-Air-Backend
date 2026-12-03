@@ -10,6 +10,11 @@ import {
   EstimatePricingService,
 } from './estimate-pricing.service';
 
+import {
+  hasPermission,
+  assertPermissions,
+} from '@Utilities/permission.utility';
+
 import type {
   EstimateSketchDto,
   EstimateQuotationDto,
@@ -37,10 +42,6 @@ import { ENGINEERING_QUANTITY_RULES_VERSION } from './quantity-rules';
 import { QuotationService } from '@Modules/quotation/quotation.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
-import {
-  assertPermissions,
-  hasPermission,
-} from '@Utilities/permission.utility';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -266,6 +267,11 @@ export class EstimateApprovalService {
         return;
       }
 
+      const context = await this.projects.quotationContext(
+        snapshot.projectId,
+        transaction,
+      );
+      if (context.customerId !== snapshot.customerId) return;
       const project = await this.projects.quotationSnapshot(
         snapshot.projectId,
         transaction,
@@ -278,7 +284,11 @@ export class EstimateApprovalService {
         await this.createLinkedDraft(
           request,
           revision,
-          { projectId: project.id, customerId: project.customerId },
+          {
+            projectId: project.id,
+            customerId: project.customerId,
+            reuseArchitectDraft: true,
+          },
           transaction,
         );
       }
@@ -345,7 +355,11 @@ export class EstimateApprovalService {
   private async createLinkedDraft(
     request: IEstimateActor,
     revision: IEstimateRevision,
-    context: { projectId: string; customerId: string },
+    context: {
+      projectId: string;
+      customerId: string;
+      reuseArchitectDraft?: boolean;
+    },
     transaction: Transaction,
   ): Promise<{ quotationId: string }> {
     const quotationId = await this.quotations.createEngineeringEstimateDraft(
