@@ -20,11 +20,11 @@ import { Injectable } from '@nestjs/common';
 import { TIME_UNITS } from '@Constants/time.constant';
 import { EnvironmentManager } from '@Utilities/environment-manager.utility';
 import type { ResponseInputContent } from 'openai/resources/responses/responses';
+import { openPdf } from '@Modules/project-document/utilities/pdf-library.utility';
 
-type SourcedLine = IArchitectPlanLine & { sourceId: string; page: number };
 interface IReaderResult {
   questions: string[];
-  areas: { name: string; repeatCount: number; lines: SourcedLine[] }[];
+  areas: { name: string; repeatCount: number; lines: IArchitectPlanLine[] }[];
 }
 
 const text = Joi.string().trim().required();
@@ -64,6 +64,16 @@ function inputFor(file: IArchitectPlanFile): ResponseInputContent[] {
   throw new Error('Unsupported architect plan file type');
 }
 
+async function pageCount(file: IArchitectPlanFile): Promise<number> {
+  if (file.mimeType !== 'application/pdf') return 1;
+  const pdf = await openPdf(file.content);
+  try {
+    return (await pdf.opened).pageCount;
+  } finally {
+    await pdf.destroy();
+  }
+}
+
 @Injectable()
 export class ArchitectPlanReader {
   async read(files: IArchitectPlanFile[]): Promise<IArchitectPlanAnalysis> {
@@ -77,6 +87,27 @@ export class ArchitectPlanReader {
         'Architect plan input must contain identified, nonempty files',
       );
     }
+    const readable: IArchitectPlanFile[] = [];
+    const pages = new Map<string, number>();
+    const questions: string[] = [];
+    let totalPages = 0;
+    for (const file of files) {
+      let count: number;
+      try {
+        count = await pageCount(file);
+      } catch {
+        questions.push(`לא ניתן לפתוח את קובץ התוכניות ${file.name}`);
+        continue;
+      }
+      if (count < 1 || count + totalPages > 60) {
+        questions.push(`הקובץ ${file.name} חורג ממגבלת הקריאה של 60 עמודים`);
+        continue;
+      }
+      pages.set(file.id, count);
+      totalPages += count;
+      readable.push(file);
+    }
+    if (!readable.length) return { areas: [], questions };
     const apiKey = EnvironmentManager.get(
       JENNY_ENVIRONMENT_KEYS.OPENAI_API_KEY,
       { errorOnMissing: true },
@@ -92,7 +123,7 @@ export class ArchitectPlanReader {
       }),
       store: false,
       instructions: ARCHITECT_PLAN_INSTRUCTIONS,
-      input: [{ role: 'user', content: files.flatMap(inputFor) }],
+      input: [{ role: 'user', content: readable.flatMap(inputFor) }],
       text: { format: ARCHITECT_PLAN_RESPONSE_FORMAT },
     });
     if (response.status !== 'completed' || !response.output_text) {
@@ -112,16 +143,12 @@ export class ArchitectPlanReader {
       throw new Error('Architect plan analysis returned invalid data');
     }
     return {
-      questions: parsed.value.questions,
+      questions: [...questions, ...parsed.value.questions],
       areas: parsed.value.areas.map((group) => ({
         ...group,
         lines: group.lines.map(
           ({ sourceId, page, evidence, sku, quantity }) => {
-            const source = sources.get(sourceId);
-            if (
-              !source ||
-              (source.mimeType !== 'application/pdf' && page !== 1)
-            ) {
+            if (page > (pages.get(sourceId) ?? 0)) {
               throw new Error(
                 'Architect plan analysis contains an invalid source reference',
               );
@@ -129,6 +156,8 @@ export class ArchitectPlanReader {
             return {
               sku,
               quantity,
+              sourceId,
+              page,
               evidence: `[${sourceId}, עמ׳ ${page}] ${evidence}`,
             };
           },

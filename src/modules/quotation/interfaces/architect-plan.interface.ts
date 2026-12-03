@@ -7,8 +7,10 @@ export interface IArchitectPlanFile {
 
 export interface IArchitectPlanLine {
   sku: string;
+  page: number;
   quantity: number;
   evidence: string;
+  sourceId: string;
 }
 
 export interface IArchitectPlanArea {

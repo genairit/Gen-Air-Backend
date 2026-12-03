@@ -276,6 +276,14 @@ export class TaskQuotationFixture {
         'utf8',
       ),
     );
+    for (const migration of [
+      '20261203141422_building_architect_quotation.sql',
+      '20261203184000_architect_plan_analysis.sql',
+    ]) {
+      await this.database().query(
+        await readFile(resolve(process.cwd(), 'migrations', migration), 'utf8'),
+      );
+    }
   }
   async installProjectGuard(): Promise<void> {
     await this.database().query(
@@ -322,7 +330,7 @@ export class TaskQuotationFixture {
   }
   async reset(): Promise<void> {
     await this.database().query(
-      'TRUNCATE task_quotation_links,quotation_projects,quotation_items,quotation_sections,quotations',
+      'TRUNCATE building_architect_quotations,task_quotation_links,quotation_projects,quotation_items,quotation_sections,quotations',
     );
   }
   async close(): Promise<void> {

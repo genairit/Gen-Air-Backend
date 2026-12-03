@@ -4,12 +4,13 @@ import {
   isAutomaticQuotationProject,
 } from './constants/architect-quotation.constant';
 
-import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { QuotationService } from './quotation.service';
 import { QuotationRepository } from './quotation.repository';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { ProjectService } from '@Modules/project/project.service';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { IProjectFilesUploadedEvent } from '@Interfaces/domain-event.interface';
@@ -31,6 +32,50 @@ export class ArchitectQuotationService {
     private readonly transactions: DatabaseTransactionService,
     private readonly analysis: ArchitectAnalysisRepository,
   ) {}
+
+  async retry(projectId: string, actor: IAuthorizedUser): Promise<void> {
+    await this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        architectQuotationLock(projectId),
+        transaction,
+      );
+      const { customerId } = await this.projects.quotationContext(
+        projectId,
+        transaction,
+      );
+      const project = await this.projects.quotationSnapshot(
+        projectId,
+        transaction,
+      );
+      if (!isAutomaticQuotationProject(project) || !customerId) {
+        throw new ConflictException('הפרויקט אינו מיועד להצעת מחיר אוטומטית');
+      }
+      const status = await this.analysis.status(projectId, transaction);
+      if (
+        !status ||
+        !['idle', 'failed', 'needs_information'].includes(status.state)
+      )
+        return;
+      const existing = await this.repository.architectDraft(
+        projectId,
+        transaction,
+      );
+      if (!existing) {
+        const replacement = await this.quotations.createDraft(
+          { customerId, projectId },
+          actor,
+          transaction,
+          'architect-upload',
+        );
+        await this.repository.replaceArchitectDraft(
+          projectId,
+          replacement,
+          transaction,
+        );
+      }
+      await this.analysis.retry(projectId, actor.id, transaction);
+    });
+  }
 
   @OnEvent(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, { suppressErrors: false })
   async createForArchitectUpload(
@@ -77,11 +122,6 @@ export class ArchitectQuotationService {
       );
       const quotationId =
         existing ??
-        (await this.repository.firstEstimateQuotation(
-          projectId,
-          customerId,
-          transaction,
-        )) ??
         (await this.quotations.createDraft(
           { customerId, projectId },
           actor,

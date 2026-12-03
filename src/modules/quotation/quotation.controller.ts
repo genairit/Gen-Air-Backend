@@ -45,6 +45,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { SetApartmentLinksDto } from './dto/set-apartment-links.dto';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
 import { GetQuotationCountsDto } from './dto/get-quotation-counts.dto';
+import { ArchitectQuotationService } from './architect-quotation.service';
 import { GetProjectQuotationsDto } from './dto/get-project-quotations.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
@@ -62,6 +63,7 @@ export class QuotationController {
     private readonly pdf: QuotationPdfService,
     private readonly delivery: QuotationCustomerDeliveryService,
     private readonly architectAnalysis: ArchitectAnalysisRepository,
+    private readonly architectQuotation: ArchitectQuotationService,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -104,7 +106,7 @@ export class QuotationController {
     @AuthenticatedUser() actor: IAuthorizedUser,
   ): Promise<void> {
     if (!canProcessArchitectUpload(actor)) throw new ForbiddenException();
-    await this.architectAnalysis.retry(projectId, actor.id);
+    await this.architectQuotation.retry(projectId, actor);
   }
 
   @Get(':id/apartment-options')

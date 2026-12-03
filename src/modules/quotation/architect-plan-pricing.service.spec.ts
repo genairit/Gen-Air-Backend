@@ -26,7 +26,9 @@ const area = (
 ): IArchitectPlanArea => ({
   name,
   repeatCount,
-  lines: [{ sku, quantity, evidence: 'קומה א, גיליון 2' }],
+  lines: [
+    { sku, quantity, sourceId: 'plan', page: 2, evidence: 'קומה א, גיליון 2' },
+  ],
 });
 
 const price = async (
@@ -35,7 +37,7 @@ const price = async (
   questions: string[] = [],
 ) => {
   const catalogue = mock<CatalogueItemService>();
-  catalogue.getActiveByPlanSkuKeys.mockResolvedValue(items);
+  catalogue.getActiveByPlanReferences.mockResolvedValue(items);
   const transaction = mock<Transaction>();
   return new ArchitectPlanPricingService(catalogue).price(
     { areas, questions },
@@ -50,6 +52,8 @@ describe(ArchitectPlanPricingService.name, () => {
       sku: 'PIPE',
       quantity: 0.25,
       evidence: 'גיליון 3, פיר',
+      sourceId: 'plan',
+      page: 3,
     });
     const analysis = [repeated, area('לובי', 1, 'PIPE', 1.005)];
     const result = await price([item('PIPE')], analysis);
@@ -89,6 +93,8 @@ describe(ArchitectPlanPricingService.name, () => {
         sku,
         quantity:
           sku === 'small' ? 0.00009 : sku === 'overflow' ? 100_000_000 : 1,
+        sourceId: 'plan',
+        page: 1,
         evidence: sku === 'silent' ? '' : 'תכנית 1',
       });
     }
@@ -129,6 +135,30 @@ describe(ArchitectPlanPricingService.name, () => {
     expect(
       (await price([item('EMD INV 65T'), item('EMD-INV65T')], rooms)).lines,
     ).toEqual([]);
+  });
+
+  it('prices a plan callout by its full description when that description is unique', async () => {
+    const grille = item('DCL40/15');
+    grille.description = 'גריל אספקה 40/15';
+    const areas = [area('קומה 1', 1, 'גריל אספקה 40/15', 3)];
+    expect((await price([grille], areas)).lines[0]).toMatchObject({
+      sku: 'DCL40/15',
+      quantity: '3.0000',
+    });
+    const duplicate = item('ALT');
+    duplicate.description = grille.description;
+    expect((await price([grille, duplicate], areas)).lines).toHaveLength(0);
+  });
+
+  it('ignores duplicated evidence and reports conflicting quantities from the same citation', async () => {
+    const repeated = area('טיפוס ג', 3, 'PIPE', 2);
+    repeated.lines.push(
+      { ...repeated.lines[0] },
+      { ...repeated.lines[0], quantity: 4 },
+    );
+    const result = await price([item('PIPE')], [repeated]);
+    expect(result.lines[0]?.quantity).toBe('6.0000');
+    expect(result.questions).toHaveLength(1);
   });
 
   it('packs large buildings within editor section limits while retaining every room and quantity', async () => {

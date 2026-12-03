@@ -1,7 +1,10 @@
 import OpenAI from 'openai';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { EnvironmentManager } from '@Utilities/environment-manager.utility';
+import { openPdf } from '@Modules/project-document/utilities/pdf-library.utility';
 import { ARCHITECT_PLAN_RESPONSE_FORMAT } from './constants/architect-plan-reader.constant';
+
+jest.mock('@Modules/project-document/utilities/pdf-library.utility');
 
 const mockCreate = jest.fn<Promise<unknown>, [Record<string, unknown>]>();
 jest.mock('openai', () => ({
@@ -46,6 +49,10 @@ describe('ArchitectPlanReader', () => {
         key === 'OPENAI_API_KEY' ? 'test-key' : 'configured-model',
       );
     mockCreate.mockReset();
+    jest.mocked(openPdf).mockResolvedValue({
+      opened: Promise.resolve({ pageCount: 2, extractPages: jest.fn() }),
+      destroy: jest.fn(),
+    });
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -59,6 +66,8 @@ describe('ArchitectPlanReader', () => {
             {
               sku: line.sku,
               quantity: 2,
+              sourceId: plan.id,
+              page: 2,
               evidence: '[doc-A, עמ׳ 2] שתי יחידות מסומנות',
             },
           ],
@@ -129,6 +138,7 @@ describe('ArchitectPlanReader', () => {
     { unitPrice: 500 },
     { sourceId: 'unrelated' },
     { page: 0 },
+    { page: 3 },
     { sourceId: detail.id, page: 2 },
   ])(
     'rejects invalid output or an unsupported citation %p',

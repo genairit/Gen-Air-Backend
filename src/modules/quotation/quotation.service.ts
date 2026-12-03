@@ -44,6 +44,11 @@ import {
 } from './utilities/quotation-selection.utility';
 
 import {
+  AUTOMATIC_QUOTATION_MESSAGE,
+  isAutomaticQuotationProject,
+} from './constants/architect-quotation.constant';
+
+import {
   quotationView,
   quotationWarnings,
 } from './utilities/quotation-calculation.utility';
@@ -134,10 +139,6 @@ import { validateRuleConfiguration } from '@Modules/quotation-rule/utilities/quo
 import type { IPublicationSummary } from '@Modules/quotation-publication/interfaces/publication.interface';
 import type { IEstimateLine } from '@Modules/engineering-estimate/interfaces/engineering-estimate.interface';
 import type { IQuotationPrimaryProject } from '@Modules/quotation-project/interfaces/quotation-project.interface';
-import {
-  AUTOMATIC_QUOTATION_MESSAGE,
-  isAutomaticQuotationProject,
-} from './constants/architect-quotation.constant';
 import type { IQuotationCloneTransactionRequest } from './interfaces/quotation-clone-transaction-request.interface';
 
 type TQuotationCancellationRecord = Pick<
@@ -527,6 +528,11 @@ export class QuotationService {
     },
     transaction: Transaction,
   ): Promise<number | null> {
+    const project = await this.projects.quotationContext(
+      input.projectId,
+      transaction,
+    );
+    if (!isAutomaticQuotationProject(project)) return null;
     const draft = await this.repository.findById(input.id, transaction);
     if (
       !draft ||
@@ -536,11 +542,7 @@ export class QuotationService {
       return null;
     const primary = await this.links.primaryProject(input.id, transaction);
     if (primary?.id !== input.projectId) return null;
-    const { customerId } = await this.projects.quotationContext(
-      input.projectId,
-      transaction,
-    );
-    if (customerId !== draft.customerId) return null;
+    if (project.customerId !== draft.customerId) return null;
     const sections = await this.sections.list([input.id], transaction);
     if (input.expectedVersion === 1 && sections.length) return null;
     if (!input.lines.length) return input.expectedVersion;
@@ -1362,6 +1364,19 @@ export class QuotationService {
       ) {
         throw new ConflictException(
           'יש לשלוח הצעה שהוחזרה לתיקון דרך פעולת שליחה לבדיקה',
+        );
+      }
+
+      if (
+        input.status === QUOTATION_STATUS.REVIEW &&
+        (await this.repository.architectAnalysisBlocksReview(
+          id,
+          current.version,
+          transaction,
+        ))
+      ) {
+        throw new ConflictException(
+          'יש להמתין לסיום קריאת התוכניות או להשלים את חומר האדריכל בתיקיית הפרויקט',
         );
       }
 

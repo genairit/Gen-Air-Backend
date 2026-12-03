@@ -1,13 +1,18 @@
+import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { QuotationService } from './quotation.service';
+import { ProjectService } from '@Modules/project/project.service';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
 import type { IArchitectAnalysisJob } from './architect-analysis.repository';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
-import { architectQuotationLock } from './constants/architect-quotation.constant';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import {
+  architectQuotationLock,
+  isAutomaticQuotationProject,
+} from './constants/architect-quotation.constant';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
@@ -30,6 +35,7 @@ export class ArchitectPlanProcessingService
     private readonly reader: ArchitectPlanReader,
     private readonly pricing: ArchitectPlanPricingService,
     private readonly quotations: QuotationService,
+    private readonly projects: ProjectService,
   ) {}
 
   onModuleInit(): void {
@@ -67,6 +73,23 @@ export class ArchitectPlanProcessingService
   }
 
   private async process(job: IArchitectAnalysisJob): Promise<void> {
+    const project = await this.projects.quotationSnapshot(job.projectId);
+    if (!isAutomaticQuotationProject(project)) {
+      await this.transactions.run(async (transaction) => {
+        if (!(await this.repository.owns(job, transaction))) return;
+        await this.repository.complete(
+          job,
+          {
+            state: 'edited',
+            questions: [],
+            evidence: [],
+            quoteVersion: job.quoteVersion,
+          },
+          transaction,
+        );
+      });
+      return;
+    }
     const available = await this.drive.listProjectFiles(job.projectId);
     const byId = new Map(available.map((file) => [file.id, file]));
     const signal = AbortSignal.timeout(PROCESS_TIMEOUT_MS);
@@ -78,6 +101,7 @@ export class ArchitectPlanProcessingService
     }[] = [];
     const questions: string[] = [];
     let totalBytes = 0;
+    const hashes = new Set<string>();
     for (const id of [...job.fileIds].sort()) {
       const file = byId.get(id);
       if (!file) {
@@ -101,6 +125,9 @@ export class ArchitectPlanProcessingService
         fileId: id,
         maxBytes: limit,
       });
+      const hash = createHash('sha256').update(content).digest('hex');
+      if (hashes.has(hash)) continue;
+      hashes.add(hash);
       totalBytes += content.length;
       files.push({ id, name: file.name, mimeType: file.mimeType, content });
     }

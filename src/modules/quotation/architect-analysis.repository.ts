@@ -40,21 +40,28 @@ export class ArchitectAnalysisRepository {
     );
   }
 
-  async retry(projectId: string, actorId: string): Promise<void> {
+  async retry(
+    projectId: string,
+    actorId: string,
+    transaction: Transaction,
+  ): Promise<void> {
     await this.db.query(
       `UPDATE building_architect_quotations
        SET analysis_state='queued',analysis_actor_id=$actorId,analysis_attempt=0,
          analysis_generation=analysis_generation+1,analysis_run_at=now()
        WHERE project_id=$projectId AND analysis_state IN ('idle','failed','needs_information')`,
-      { bind: { projectId, actorId } },
+      { bind: { projectId, actorId }, transaction },
     );
   }
 
-  async status(projectId: string): Promise<IArchitectAnalysisStatus | null> {
+  async status(
+    projectId: string,
+    transaction?: Transaction,
+  ): Promise<IArchitectAnalysisStatus | null> {
     const [row] = await this.db.query<IArchitectAnalysisStatus>(
       `SELECT analysis_state AS state, analysis_questions AS questions, quotation_id AS "quotationId"
        FROM building_architect_quotations WHERE project_id=$projectId`,
-      { bind: { projectId }, type: QueryTypes.SELECT },
+      { bind: { projectId }, transaction, type: QueryTypes.SELECT },
     );
     return row ?? null;
   }

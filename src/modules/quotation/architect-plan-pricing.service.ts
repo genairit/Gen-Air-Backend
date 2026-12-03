@@ -29,7 +29,7 @@ interface MeasuredItem {
 
 const compareText = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;
-const planSkuKey = (sku: string): string =>
+const planReferenceKey = (sku: string): string =>
   sku.toUpperCase().replace(/[\s-]/g, '');
 const maxQuantity = new QUOTATION_DECIMAL('99999999.9999');
 const positivePrice = (value: string): boolean =>
@@ -94,24 +94,31 @@ export class ArchitectPlanPricingService {
       ...new Set(
         analysis.areas
           .flatMap((area) =>
-            area.lines.map((line) => planSkuKey(line.sku.trim())),
+            area.lines.map((line) => planReferenceKey(line.sku.trim())),
           )
           .filter(Boolean),
       ),
     ].sort(compareText);
     const active = skus.length
-      ? await this.catalogue.getActiveByPlanSkuKeys(skus, transaction)
+      ? await this.catalogue.getActiveByPlanReferences(skus, transaction)
       : [];
     const bySku = new Map<string, CatalogueItem | null>();
     const byPlanKey = new Map<string, CatalogueItem | null>();
+    const byDescription = new Map<string, CatalogueItem | null>();
     for (const item of active) {
       if (item.status === CATALOGUE_STATUS.ACTIVE && !item.deletedAt) {
         // An ambiguous code cannot select a price, even when two active rows happen to agree.
         bySku.set(item.sku, bySku.has(item.sku) ? null : item);
-        const key = planSkuKey(item.sku);
+        const key = planReferenceKey(item.sku);
         byPlanKey.set(key, byPlanKey.has(key) ? null : item);
+        const description = planReferenceKey(item.description);
+        byDescription.set(
+          description,
+          byDescription.has(description) ? null : item,
+        );
       }
     }
+    const citations = new Map<string, string>();
     const measured = new Map<string, MeasuredItem>();
     for (const area of analysis.areas) {
       const name = area.name.trim();
@@ -129,9 +136,12 @@ export class ArchitectPlanPricingService {
       for (const line of area.lines) {
         const sku = line.sku.trim();
         const evidence = line.evidence.trim();
+        const ref = planReferenceKey(sku);
         const item = bySku.has(sku)
           ? bySku.get(sku)
-          : byPlanKey.get(planSkuKey(sku));
+          : byPlanKey.has(ref)
+            ? byPlanKey.get(ref)
+            : byDescription.get(ref);
         if (!item || !positivePrice(item.price)) {
           questions.add(
             `${name}: נדרש מק״ט פעיל וחד־משמעי עם מחיר חיובי עבור ${sku || 'פריט ללא מק״ט'} (${evidence || 'ללא אסמכתה'})`,
@@ -150,6 +160,24 @@ export class ArchitectPlanPricingService {
           continue;
         }
         const quantity = new QUOTATION_DECIMAL(line.quantity);
+        const citation = JSON.stringify([
+          name.toLowerCase(),
+          item.sku,
+          line.sourceId,
+          line.page,
+          evidence.toLowerCase().replace(/\s+/g, ' '),
+        ]);
+        const measuredQuantity = quantity.times(area.repeatCount);
+        const existingQuantity = citations.get(citation);
+        if (existingQuantity !== undefined) {
+          if (existingQuantity !== measuredQuantity.toFixed()) {
+            questions.add(
+              `${name}: נמצאו כמויות סותרות עבור ${item.sku} באותה אסמכתה (${evidence})`,
+            );
+          }
+          continue;
+        }
+        citations.set(citation, measuredQuantity.toFixed());
         const key = JSON.stringify([name, item.sku]);
         const group = measured.get(key) ?? {
           area: name,
@@ -157,7 +185,7 @@ export class ArchitectPlanPricingService {
           quantity: new QUOTATION_DECIMAL(0),
           evidence: new Set<string>(),
         };
-        group.quantity = group.quantity.plus(quantity.times(area.repeatCount));
+        group.quantity = group.quantity.plus(measuredQuantity);
         group.evidence.add(
           `${name} · ${evidence} (${quantity.toFixed()} × ${area.repeatCount})`,
         );

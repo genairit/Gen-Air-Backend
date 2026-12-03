@@ -52,6 +52,11 @@ function setup() {
     price: jest.fn().mockResolvedValue({ lines, questions: [] }),
   };
   const quotations = { applyArchitectAnalysis: jest.fn().mockResolvedValue(4) };
+  const projects = {
+    quotationSnapshot: jest
+      .fn()
+      .mockResolvedValue({ projectType: { canHaveApartments: true } }),
+  };
   const service = new ArchitectPlanProcessingService(
     mock(repository),
     mock(transactions),
@@ -59,11 +64,13 @@ function setup() {
     mock(reader),
     mock(pricing),
     mock(quotations),
+    mock(projects),
   );
   return {
     service,
     repository,
     drive,
+    projects,
     reader,
     pricing,
     quotations,
@@ -145,6 +152,20 @@ describe('ArchitectPlanProcessingService', () => {
 
     expect(repository.fail).toHaveBeenCalledWith(job);
     expect(quotations.applyArchitectAnalysis).not.toHaveBeenCalled();
+  });
+
+  it('discards a queued job if the project is no longer eligible', async () => {
+    const { service, projects, reader, repository } = setup();
+    projects.quotationSnapshot.mockResolvedValue({
+      projectType: { canHaveApartments: false },
+    });
+    await service.processNext();
+    expect(reader.read).not.toHaveBeenCalled();
+    expect(repository.complete).toHaveBeenCalledWith(
+      job,
+      expect.objectContaining({ state: 'edited' }),
+      expect.anything(),
+    );
   });
 
   it('reports missing source material instead of marking an empty price as ready', async () => {

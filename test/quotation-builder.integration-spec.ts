@@ -267,6 +267,8 @@ beforeAll(async () => {
     'migrations/2026-11-17-quotation-rejection-history.sql',
     'migrations/2026-11-23-quotation-lifecycle-events.sql',
     'migrations/2026-11-28-quotation-section-floors.sql',
+    'migrations/20261203141422_building_architect_quotation.sql',
+    'migrations/20261203184000_architect_plan_analysis.sql',
   ]) {
     await sequelize.query(
       await readFile(join(process.cwd(), migration), 'utf8'),

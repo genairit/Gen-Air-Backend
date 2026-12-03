@@ -68,21 +68,19 @@ export class CatalogueItemRepository {
       lock: transaction.LOCK.SHARE,
     });
   }
-  findActiveByPlanSkuKeys(
+  findActiveByPlanReferences(
     keys: string[],
     transaction: Transaction,
   ): Promise<CatalogueItem[]> {
-    const skuKey = fn(
-      'regexp_replace',
-      fn('upper', col('sku')),
-      '[[:space:]-]+',
-      '',
-      'g',
-    );
+    const keyFor = (field: string) =>
+      fn('regexp_replace', fn('upper', col(field)), '[[:space:]-]+', '', 'g');
     return CatalogueItem.findAll({
       where: {
         status: CATALOGUE_STATUS.ACTIVE,
-        [Op.and]: [where(skuKey, { [Op.in]: keys })],
+        [Op.or]: [
+          where(keyFor('sku'), { [Op.in]: keys }),
+          where(keyFor('description'), { [Op.in]: keys }),
+        ],
       },
       order: [['id', 'ASC']],
       transaction,
