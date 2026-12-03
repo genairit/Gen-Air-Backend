@@ -1,3 +1,6 @@
+import type { IBuildingTakeoff } from '../building-prototype/building-takeoff.interface';
+import type { ICommercialTakeoff } from '../commercial-pricing/commercial-takeoff.interface';
+
 export interface IArchitectPlanFile {
   id: string;
   name: string;
@@ -22,4 +25,6 @@ export interface IArchitectPlanArea {
 export interface IArchitectPlanAnalysis {
   questions: string[];
   areas: IArchitectPlanArea[];
+  building?: IBuildingTakeoff;
+  commercial?: ICommercialTakeoff;
 }
