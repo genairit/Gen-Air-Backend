@@ -56,7 +56,12 @@ function verifySheets(
     blockers.add('חסר אינדקס גיליונות או רשימת תוכניות צפויה.');
   for (const expected of takeoff.expectedSheets) {
     const key = sheetKey(expected.number, expected.revision);
-    const matches = received.get(key) ?? [];
+    const matches = expected.revision.trim()
+      ? (received.get(key) ?? [])
+      : takeoff.receivedSheets.filter(
+          (sheet) =>
+            sheetKey(sheet.number, '') === sheetKey(expected.number, ''),
+        );
     const name = expected.revision
       ? `${expected.number} · מהדורה ${expected.revision}`
       : expected.number;
@@ -77,7 +82,7 @@ function verifySheets(
       blockers.add(`לא ניתן לאמת את קנה המידה בגיליון ${name}.`);
       continue;
     }
-    verified.add(key);
+    verified.add(sheetKey(sheet.number, sheet.revision));
   }
   return verified;
 }

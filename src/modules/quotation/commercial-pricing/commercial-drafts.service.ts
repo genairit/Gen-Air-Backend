@@ -2,11 +2,15 @@ import { Injectable } from '@nestjs/common';
 import type { Transaction } from 'sequelize';
 import { QuotationService } from '../quotation.service';
 import { UserService } from '@Modules/user/user.service';
+import { QuotationRepository } from '../quotation.repository';
 import { ProjectService } from '@Modules/project/project.service';
 import type { ICommercialPricedOption } from './commercial-pricing';
 import { CommercialIntakeRepository } from './commercial-intake.repository';
 import type { IArchitectAnalysisJob } from '../architect-analysis.repository';
 import { toAuthorizedUser } from '@Modules/auth/utilities/authorized-user.utility';
+
+const optionKey = (option: ICommercialPricedOption) =>
+  option.name.trim().toUpperCase();
 
 @Injectable()
 export class CommercialDraftsService {
@@ -15,6 +19,7 @@ export class CommercialDraftsService {
     private readonly projects: ProjectService,
     private readonly users: UserService,
     private readonly quotations: QuotationService,
+    private readonly repository: QuotationRepository,
   ) {}
 
   async apply(
@@ -27,80 +32,81 @@ export class CommercialDraftsService {
     const primaryKey = [...previous.entries()].find(
       ([, quote]) => quote.quotationId === job.quotationId,
     )?.[0];
-    const keyFor = (option: ICommercialPricedOption) =>
-      option.name.trim().toUpperCase();
-    const primary = primaryKey
-      ? options.find((option) => keyFor(option) === primaryKey)
-      : options[0];
-    if (!primary)
-      return {
-        version: null,
-        links: [],
-        questions: ['החלופה הראשית השתנתה ויש לעדכן את שיוך ההצעות'],
-      };
+    const primary =
+      options.find((option) => optionKey(option) === primaryKey) ?? options[0];
+    if (!primary) return { version: null, links: [] };
 
-    const version = await this.quotations.applyArchitectAnalysis(
-      {
-        id: job.quotationId,
-        projectId: job.projectId,
-        actorId: job.actorId,
-        expectedVersion: job.quoteVersion ?? 1,
-        lines: primary.quoteLines,
-        buildingPrototype: false,
-      },
+    const user = await this.users.findById(job.actorId, transaction);
+    const { customerId } = await this.projects.quotationContext(
+      job.projectId,
       transaction,
     );
-    if (version === null) return { version, links: [], questions: [] };
+    if (!user || !customerId || !intake)
+      throw new Error('Commercial quotation context is unavailable');
 
-    previous.set(keyFor(primary), { quotationId: job.quotationId, version });
-    const links = [{ name: primary.name, quotationId: job.quotationId }];
-    const questions: string[] = [];
-    if (options.length > 1) {
-      const user = await this.users.findById(job.actorId, transaction);
-      const { customerId } = await this.projects.quotationContext(
-        job.projectId,
-        transaction,
-      );
-      if (!user || !customerId || !intake)
-        throw new Error('Commercial quotation context is unavailable');
-      const actor = toAuthorizedUser(user, []);
-      for (const option of options.filter((row) => row !== primary)) {
-        const key = keyFor(option);
-        const existing = previous.get(key);
-        const quotationId =
-          existing?.quotationId ??
-          (await this.quotations.createDraft(
-            { projectId: job.projectId, customerId },
-            actor,
-            transaction,
-            'architect-upload',
-          ));
-        const optionVersion = await this.quotations.applyArchitectAnalysis(
+    const actor = toAuthorizedUser(user, []);
+    const result = new Map<string, { quotationId: string; version: number }>();
+    for (const option of options) {
+      const key = optionKey(option);
+      const existing =
+        previous.get(key) ??
+        (!primaryKey && option === primary
+          ? { quotationId: job.quotationId, version: job.quoteVersion ?? 1 }
+          : undefined);
+      const write = ({
+        quotationId,
+        version,
+      }: {
+        quotationId: string;
+        version: number;
+      }) =>
+        this.quotations.applyArchitectAnalysis(
           {
             id: quotationId,
             projectId: job.projectId,
             actorId: job.actorId,
-            expectedVersion: existing?.version ?? 1,
+            expectedVersion: version,
             lines: option.quoteLines,
             buildingPrototype: false,
           },
           transaction,
         );
-        if (optionVersion !== null) {
-          previous.set(key, { quotationId, version: optionVersion });
-          links.push({ name: option.name, quotationId });
-        } else {
-          questions.push(
-            `לא ניתן לעדכן אוטומטית את ההצעה עבור החלופה ${option.name}`,
-          );
-        }
+      let quotationId = existing?.quotationId;
+      let version = existing ? await write(existing) : null;
+      if (!quotationId || version === null) {
+        quotationId = await this.quotations.createDraft(
+          { projectId: job.projectId, customerId },
+          actor,
+          transaction,
+          'architect-upload',
+        );
+        version = await write({ quotationId, version: 1 });
+        if (version === null)
+          throw new Error('New commercial quotation is unavailable');
       }
+      result.set(key, { quotationId, version });
+    }
+
+    const activePrimary = result.get(optionKey(primary))!;
+    if (activePrimary.quotationId !== job.quotationId) {
+      await this.repository.replaceArchitectDraft(
+        job.projectId,
+        activePrimary.quotationId,
+        transaction,
+      );
     }
     await this.intakes.storeAlternatives(
       job.projectId,
-      Object.fromEntries(previous),
+      Object.fromEntries([...previous, ...result]),
       transaction,
     );
-    return { version, links, questions };
+    const links = [
+      primary,
+      ...options.filter((option) => option !== primary),
+    ].map((option) => ({
+      name: option.name,
+      quotationId: result.get(optionKey(option))!.quotationId,
+    }));
+    return { version: activePrimary.version, links };
   }
 }

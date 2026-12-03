@@ -199,7 +199,6 @@ export class ArchitectPlanProcessingService
               transaction,
             )
           : null;
-      allQuestions.push(...(commercialResult?.questions ?? []));
       const version = commercialResult
         ? commercialResult.version
         : await this.quotations.applyArchitectAnalysis(
