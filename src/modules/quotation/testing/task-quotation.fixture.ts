@@ -279,6 +279,7 @@ export class TaskQuotationFixture {
     for (const migration of [
       '20261203141422_building_architect_quotation.sql',
       '20261203184000_architect_plan_analysis.sql',
+      '20261203210000_commercial_architect_intake.sql',
     ]) {
       await this.database().query(
         await readFile(resolve(process.cwd(), 'migrations', migration), 'utf8'),

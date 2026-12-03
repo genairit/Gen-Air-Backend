@@ -10,6 +10,18 @@ import {
 } from '@Modules/jenny/constants/jenny.constant';
 
 import {
+  buildingTakeoffSchema,
+  BUILDING_TAKEOFF_FORMAT,
+  BUILDING_TAKEOFF_INSTRUCTIONS,
+} from './building-prototype/building-extraction';
+
+import {
+  commercialTakeoffSchema,
+  COMMERCIAL_TAKEOFF_FORMAT,
+  COMMERCIAL_TAKEOFF_INSTRUCTIONS,
+} from './commercial-pricing/commercial-extraction';
+
+import {
   ARCHITECT_PLAN_INSTRUCTIONS,
   ARCHITECT_PLAN_RESPONSE_FORMAT,
 } from './constants/architect-plan-reader.constant';
@@ -76,7 +88,10 @@ async function pageCount(file: IArchitectPlanFile): Promise<number> {
 
 @Injectable()
 export class ArchitectPlanReader {
-  async read(files: IArchitectPlanFile[]): Promise<IArchitectPlanAnalysis> {
+  async read(
+    files: IArchitectPlanFile[],
+    mode?: 'building' | 'commercial',
+  ): Promise<IArchitectPlanAnalysis> {
     const sources = new Map(files.map((file) => [file.id, file]));
     if (
       !files.length ||
@@ -117,14 +132,26 @@ export class ArchitectPlanReader {
       timeout: 2 * TIME_UNITS.MINUTE_MS,
       maxRetries: 0,
     });
+    const instructions =
+      mode === 'building'
+        ? BUILDING_TAKEOFF_INSTRUCTIONS
+        : mode === 'commercial'
+          ? COMMERCIAL_TAKEOFF_INSTRUCTIONS
+          : ARCHITECT_PLAN_INSTRUCTIONS;
+    const format =
+      mode === 'building'
+        ? BUILDING_TAKEOFF_FORMAT
+        : mode === 'commercial'
+          ? COMMERCIAL_TAKEOFF_FORMAT
+          : ARCHITECT_PLAN_RESPONSE_FORMAT;
     const response = await client.responses.create({
       model: EnvironmentManager.get(JENNY_ENVIRONMENT_KEYS.MODEL, {
         defaultValue: JENNY_SETTINGS.DEFAULT_MODEL,
       }),
       store: false,
-      instructions: ARCHITECT_PLAN_INSTRUCTIONS,
+      instructions,
       input: [{ role: 'user', content: readable.flatMap(inputFor) }],
-      text: { format: ARCHITECT_PLAN_RESPONSE_FORMAT },
+      text: { format },
     });
     if (response.status !== 'completed' || !response.output_text) {
       throw new Error('Architect plan analysis did not complete');
@@ -134,6 +161,50 @@ export class ArchitectPlanReader {
       output = JSON.parse(response.output_text);
     } catch {
       throw new Error('Architect plan analysis returned invalid JSON');
+    }
+    if (mode === 'building') {
+      const parsed = buildingTakeoffSchema.validate(output);
+      if (parsed.error)
+        throw new Error('Building plan analysis returned invalid data');
+      const takeoff = parsed.value;
+      for (const row of [...takeoff.apartments, ...takeoff.publicLines]) {
+        if (row.page > (pages.get(row.sourceId) ?? 0)) {
+          throw new Error(
+            'Building analysis contains an invalid source reference',
+          );
+        }
+      }
+      return {
+        areas: [],
+        building: takeoff,
+        questions: [...questions, ...takeoff.questions],
+      };
+    }
+    if (mode === 'commercial') {
+      const parsed = commercialTakeoffSchema.validate(output);
+      if (parsed.error)
+        throw new Error('Commercial plan analysis returned invalid data');
+      const takeoff = parsed.value;
+      const sources = [
+        ...takeoff.receivedSheets,
+        ...takeoff.options.flatMap((option) =>
+          option.lines.flatMap((line) => line.priceSources),
+        ),
+      ];
+      if (
+        sources.some(
+          (source) => source.page > (pages.get(source.sourceId) ?? 0),
+        )
+      ) {
+        throw new Error(
+          'Commercial analysis contains an invalid source reference',
+        );
+      }
+      return {
+        areas: [],
+        commercial: takeoff,
+        questions: [...questions, ...takeoff.questions],
+      };
     }
     const parsed = analysis.validate(output);
     if (

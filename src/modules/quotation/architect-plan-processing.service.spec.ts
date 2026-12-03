@@ -65,6 +65,8 @@ function setup() {
     mock(pricing),
     mock(quotations),
     mock(projects),
+    mock({}),
+    mock({}),
   );
   return {
     service,
@@ -82,7 +84,7 @@ function setup() {
 }
 
 describe('ArchitectPlanProcessingService', () => {
-  it('reads uploaded bytes and saves the priced draft with the source evidence', async () => {
+  it('reads uploaded bytes and blocks an unstructured building takeoff', async () => {
     const {
       service,
       reader,
@@ -92,12 +94,14 @@ describe('ArchitectPlanProcessingService', () => {
       transaction,
       content,
       file,
-      lines,
     } = setup();
 
     await service.processNext();
 
-    expect(reader.read).toHaveBeenCalledWith([{ ...file, content }]);
+    expect(reader.read).toHaveBeenCalledWith(
+      [{ ...file, content }],
+      'building',
+    );
     expect(pricing.price).toHaveBeenCalledWith(analysis, transaction);
     expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
       {
@@ -105,15 +109,16 @@ describe('ArchitectPlanProcessingService', () => {
         projectId: job.projectId,
         actorId: job.actorId,
         expectedVersion: 3,
-        lines,
+        buildingPrototype: true,
+        lines: [],
       },
       transaction,
     );
     expect(repository.complete).toHaveBeenCalledWith(
       job,
       {
-        state: 'ready',
-        questions: [],
+        state: 'needs_information',
+        questions: ['לא נמצאו נתוני מדידה מתאימים לסוג התיק'],
         evidence: analysis.areas,
         quoteVersion: 4,
       },

@@ -22,19 +22,24 @@ import { QuotationRuleModule } from '@Modules/quotation-rule/quotation-rule.modu
 import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.module';
 import { QuotationItemModule } from '@Modules/quotation-item/quotation-item.module';
 import { ArchitectPlanProcessingService } from './architect-plan-processing.service';
+import { RolePermissionModule } from '@Modules/role-permission/role-permission.module';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
+import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationProjectModule } from '@Modules/quotation-project/quotation-project.module';
 import { QuotationSectionModule } from '@Modules/quotation-section/quotation-section.module';
+import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
 import { PublicationBrokerService } from '@Modules/quotation-publication/publication-broker.service';
 import { CatalogueItemUsageModule } from '@Modules/catalogue-item-usage/catalogue-item-usage.module';
 import { PublicationExecutorService } from '@Modules/quotation-publication/publication-executor.service';
+import { CommercialDriveReconciliation } from './commercial-pricing/commercial-drive-reconciliation.service';
 import { PublicationDestinationModule } from '@Modules/quotation-publication/publication-destination.module';
 import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
 @Module({
   imports: [
     ConfigModule,
+    RolePermissionModule,
     PublicationDestinationModule,
     GoogleDriveModule,
     DatabaseModule,
@@ -55,6 +60,9 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     QuotationService,
     ArchitectQuotationService,
     ArchitectAnalysisRepository,
+    CommercialIntakeRepository,
+    CommercialDraftsService,
+    CommercialDriveReconciliation,
     ArchitectPlanReader,
     ArchitectPlanPricingService,
     ArchitectPlanProcessingService,
