@@ -116,6 +116,18 @@ export class CustomerContactService {
     );
   }
 
+  async lockActiveRecipients(
+    ids: string[],
+    transaction: Transaction,
+  ): Promise<ICustomerContact[]> {
+    return CustomerContact.findAll({
+      where: { id: ids },
+      order: [['id', 'ASC']],
+      transaction,
+      lock: transaction.LOCK.KEY_SHARE,
+    });
+  }
+
   async archiveDirectory(id: string): Promise<void> {
     await this.transactions.run(async (transaction) => {
       const contact = await CustomerContact.findByPk(id, {
