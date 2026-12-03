@@ -151,6 +151,7 @@ const setup = async () => {
     task,
     drive,
     transport,
+    contacts,
     plans,
     records,
     getRecord: () => state.record,
@@ -227,6 +228,17 @@ describe('QuotationExecutionEmailService', () => {
         actor,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+    expect(transport.send).not.toHaveBeenCalled();
+  });
+
+  it('blocks delivery if the selected recipient was archived before reservation', async () => {
+    const { service, contacts, transport, records } = await setup();
+    contacts.lockActiveRecipients.mockResolvedValueOnce([]);
+    await expect(service.send('task-id', input, actor)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(records.create).not.toHaveBeenCalled();
+    expect(records.update).not.toHaveBeenCalled();
     expect(transport.send).not.toHaveBeenCalled();
   });
 
