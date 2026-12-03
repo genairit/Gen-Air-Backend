@@ -10,6 +10,7 @@ import {
   IProject,
   IProjectFilter,
   IProjectStageCount,
+  IProjectQuotationContext,
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
 } from './interfaces/project.interface';
@@ -96,13 +97,19 @@ export class ProjectRepository {
   async findQuotationContext(
     id: string,
     transaction: Transaction,
-  ): Promise<Pick<IProject, 'id' | 'customerId'> | null> {
+  ): Promise<IProjectQuotationContext | null> {
     const project = await Project.findByPk(id, {
-      attributes: ['id', 'customerId'],
-      lock: transaction.LOCK.SHARE,
+      attributes: ['id', 'customerId', 'parentProjectId'],
+      include: [
+        {
+          model: ProjectType,
+          attributes: ['canHaveApartments', 'detailFieldSet'],
+        },
+      ],
+      lock: { level: transaction.LOCK.SHARE, of: Project },
       transaction,
     });
-    return project ? { id: project.id, customerId: project.customerId } : null;
+    return project?.get({ plain: true }) ?? null;
   }
 
   async findById(

@@ -1,5 +1,6 @@
 export const QUOTATION_PROJECT_QUERY = {
   PRIMARY_PROJECTS: `SELECT link.quotation_id AS "quotationId", project.id, project.name, project.code,
+    (project.parent_project_id IS NULL AND COALESCE(project_type.can_have_apartments OR project_type.detail_field_set='company', false)) AS "automaticQuotation",
     CASE WHEN project.parent_project_id IS NOT NULL THEN $apartmentKind
          WHEN project_type.can_have_apartments THEN $buildingKind
          ELSE $projectKind END AS kind

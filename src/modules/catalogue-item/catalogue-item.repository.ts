@@ -68,6 +68,25 @@ export class CatalogueItemRepository {
       lock: transaction.LOCK.SHARE,
     });
   }
+  findActiveByPlanReferences(
+    keys: string[],
+    transaction: Transaction,
+  ): Promise<CatalogueItem[]> {
+    const keyFor = (field: string) =>
+      fn('regexp_replace', fn('upper', col(field)), '[[:space:]-]+', '', 'g');
+    return CatalogueItem.findAll({
+      where: {
+        status: CATALOGUE_STATUS.ACTIVE,
+        [Op.or]: [
+          where(keyFor('sku'), { [Op.in]: keys }),
+          where(keyFor('description'), { [Op.in]: keys }),
+        ],
+      },
+      order: [['id', 'ASC']],
+      transaction,
+      lock: transaction.LOCK.SHARE,
+    });
+  }
   search(query: CatalogueQueryDto, userId: string): Promise<CatalogueItem[]> {
     return this.rankedSearch({ query, userId, exactBrand: null });
   }

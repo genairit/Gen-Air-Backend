@@ -13,6 +13,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   StreamableFile,
+  ForbiddenException,
 } from '@nestjs/common';
 
 import {
@@ -44,10 +45,13 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { SetApartmentLinksDto } from './dto/set-apartment-links.dto';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
 import { GetQuotationCountsDto } from './dto/get-quotation-counts.dto';
+import { ArchitectQuotationService } from './architect-quotation.service';
 import { GetProjectQuotationsDto } from './dto/get-project-quotations.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
+import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { canProcessArchitectUpload } from './constants/architect-quotation.constant';
 import { RetryQuotationPublicationDto } from './dto/retry-quotation-publication.dto';
 import { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
@@ -58,6 +62,8 @@ export class QuotationController {
     private readonly service: QuotationService,
     private readonly pdf: QuotationPdfService,
     private readonly delivery: QuotationCustomerDeliveryService,
+    private readonly architectAnalysis: ArchitectAnalysisRepository,
+    private readonly architectQuotation: ArchitectQuotationService,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -84,6 +90,25 @@ export class QuotationController {
   ): ReturnType<QuotationService['listByProject']> {
     return this.service.listByProject(projectId, query);
   }
+  @Get('project/:projectId/architect-analysis')
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ)
+  architectAnalysisStatus(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    return this.architectAnalysis.status(projectId);
+  }
+
+  @Post('project/:projectId/architect-analysis/retry')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.DRIVE_UPLOAD)
+  async retryArchitectAnalysis(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<void> {
+    if (!canProcessArchitectUpload(actor)) throw new ForbiddenException();
+    await this.architectQuotation.retry(projectId, actor);
+  }
+
   @Get(':id/apartment-options')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ, PERMISSIONS.PROJECTS_READ)
   apartmentOptions(

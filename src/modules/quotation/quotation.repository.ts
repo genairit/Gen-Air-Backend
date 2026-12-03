@@ -86,29 +86,42 @@ export class QuotationRepository {
     const database = Quotation.sequelize;
     if (!database) throw new Error('Quotation database unavailable');
     const [link] = await database.query<{ quotationId: string }>(
-      'SELECT quotation_id AS "quotationId" FROM building_architect_quotations WHERE project_id=$projectId',
+      `SELECT a.quotation_id AS "quotationId" FROM building_architect_quotations a
+       WHERE a.project_id=$projectId AND NOT EXISTS (
+         SELECT 1 FROM engineering_estimate_revisions r WHERE r.quotation_id=a.quotation_id
+       )`,
       { bind: { projectId }, transaction, type: QueryTypes.SELECT },
     );
     return link?.quotationId ?? null;
   }
 
-  async firstEstimateQuotation(
-    projectId: string,
-    customerId: string,
+  async architectAnalysisBlocksReview(
+    quotationId: string,
+    version: number,
     transaction: Transaction,
-  ): Promise<string | null> {
+  ): Promise<boolean> {
     const database = Quotation.sequelize;
     if (!database) throw new Error('Quotation database unavailable');
-    const [row] = await database.query<{ id: string }>(
-      `SELECT q.id FROM quotation_projects p
-        JOIN quotations q ON q.id=p.quotation_id
-        JOIN engineering_estimate_revisions r ON r.quotation_id=q.id
-        WHERE p.is_primary AND p.project_id=$projectId AND q.customer_id=$customerId
-          AND q.deleted_at IS NULL AND q.status <> 'cancelled'
-        ORDER BY q.created_at, q.id LIMIT 1`,
-      { bind: { projectId, customerId }, transaction, type: QueryTypes.SELECT },
+    const [row] = await database.query(
+      `SELECT 1 FROM building_architect_quotations
+        WHERE quotation_id=$quotationId AND COALESCE(generated_quote_version,1)=$version
+          AND analysis_state IN ('queued','running','failed','needs_information')`,
+      { bind: { quotationId, version }, transaction, type: QueryTypes.SELECT },
     );
-    return row?.id ?? null;
+    return Boolean(row);
+  }
+
+  async replaceArchitectDraft(
+    projectId: string,
+    quotationId: string,
+    transaction: Transaction,
+  ): Promise<void> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    await database.query(
+      'UPDATE building_architect_quotations SET quotation_id=$quotationId,generated_quote_version=NULL WHERE project_id=$projectId',
+      { bind: { projectId, quotationId }, transaction },
+    );
   }
 
   async linkArchitectDraft(
@@ -116,17 +129,22 @@ export class QuotationRepository {
     quotationId: string,
     fileIds: string[],
     transaction: Transaction,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const database = Quotation.sequelize;
     if (!database) throw new Error('Quotation database unavailable');
-    await database.query(
+    const [changed] = await database.query(
       `INSERT INTO building_architect_quotations(project_id, quotation_id, source_file_ids)
         VALUES ($projectId, $quotationId, $fileIds::text[])
-        ON CONFLICT (project_id) DO UPDATE SET source_file_ids=ARRAY(
+        ON CONFLICT (project_id) DO UPDATE SET quotation_id=EXCLUDED.quotation_id, source_file_ids=ARRAY(
           SELECT DISTINCT unnest(building_architect_quotations.source_file_ids || EXCLUDED.source_file_ids)
-        ) WHERE NOT building_architect_quotations.source_file_ids @> EXCLUDED.source_file_ids`,
-      { bind: { projectId, quotationId, fileIds }, transaction },
+        ) WHERE building_architect_quotations.quotation_id<>EXCLUDED.quotation_id OR NOT building_architect_quotations.source_file_ids @> EXCLUDED.source_file_ids RETURNING project_id`,
+      {
+        bind: { projectId, quotationId, fileIds },
+        transaction,
+        type: QueryTypes.SELECT,
+      },
     );
+    return Boolean(changed);
   }
 
   findById(id: string, transaction?: Transaction): Promise<Quotation | null> {

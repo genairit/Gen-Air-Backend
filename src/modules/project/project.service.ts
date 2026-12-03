@@ -17,6 +17,7 @@ import {
   IProjectWaitingReason,
   IProjectFieldSetTarget,
   IProjectCustomerDetails,
+  IProjectQuotationContext,
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
   IProjectStageChangeRequest,
@@ -125,7 +126,7 @@ export class ProjectService {
   async quotationContext(
     id: string,
     transaction: Transaction,
-  ): Promise<Pick<IProject, 'id' | 'customerId'>> {
+  ): Promise<IProjectQuotationContext> {
     const project = await this.projectRepository.findQuotationContext(
       id,
       transaction,

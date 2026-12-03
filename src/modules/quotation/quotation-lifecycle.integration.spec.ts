@@ -40,6 +40,51 @@ afterAll(async (): Promise<void> => {
 });
 
 describe('immutable quotation lifecycle PostgreSQL', (): void => {
+  it('blocks review while required plan information remains unresolved', async () => {
+    const service = fixture.service();
+    const created = await service.create(
+      { customerId: fixture.customerId, projectId: fixture.projectId },
+      fixture.actor,
+    );
+    try {
+      await fixture.database().query(
+        `INSERT INTO building_architect_quotations
+         (project_id, quotation_id, source_file_ids, analysis_state, generated_quote_version)
+         VALUES ($projectId, $quotationId, ARRAY['plan'], 'needs_information', $version)`,
+        {
+          bind: {
+            projectId: fixture.projectId,
+            quotationId: created.id,
+            version: created.version,
+          },
+        },
+      );
+      await expect(
+        service.submitForReview(
+          created.id,
+          { version: created.version },
+          {
+            ...fixture.actor,
+            permissions: [
+              ...fixture.actor.permissions,
+              PERMISSIONS.QUOTATIONS_UPDATE,
+            ],
+          },
+        ),
+      ).rejects.toThrow('יש להמתין לסיום קריאת התוכניות');
+      expect((await service.getById(created.id)).status).toBe(
+        QUOTATION_STATUS.DRAFT,
+      );
+    } finally {
+      await fixture
+        .database()
+        .query(
+          'DELETE FROM building_architect_quotations WHERE quotation_id=$id',
+          { bind: { id: created.id } },
+        );
+    }
+  });
+
   it('persists floor order across saves and preserves assignments written by a newer client', async () => {
     const service = fixture.service();
     const created = await service.create(

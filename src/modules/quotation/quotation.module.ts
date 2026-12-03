@@ -9,15 +9,19 @@ import { ProjectModule } from '@Modules/project/project.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { UserRoleModule } from '@Modules/user-role/user-role.module';
+import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { ArchitectQuotationService } from './architect-quotation.service';
 import { QuotationSelectionService } from './quotation-selection.service';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
+import { ArchitectAnalysisRepository } from './architect-analysis.repository';
+import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
 import { GoogleDriveModule } from '@Providers/google-drive/google-drive.module';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 import { QuotationRuleModule } from '@Modules/quotation-rule/quotation-rule.module';
 import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.module';
 import { QuotationItemModule } from '@Modules/quotation-item/quotation-item.module';
+import { ArchitectPlanProcessingService } from './architect-plan-processing.service';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationProjectModule } from '@Modules/quotation-project/quotation-project.module';
@@ -50,6 +54,10 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
   providers: [
     QuotationService,
     ArchitectQuotationService,
+    ArchitectAnalysisRepository,
+    ArchitectPlanReader,
+    ArchitectPlanPricingService,
+    ArchitectPlanProcessingService,
     QuotationCustomerDeliveryService,
     QuotationEmailTransport,
     TaskQuotationLinksService,

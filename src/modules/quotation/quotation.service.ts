@@ -44,6 +44,11 @@ import {
 } from './utilities/quotation-selection.utility';
 
 import {
+  AUTOMATIC_QUOTATION_MESSAGE,
+  isAutomaticQuotationProject,
+} from './constants/architect-quotation.constant';
+
+import {
   quotationView,
   quotationWarnings,
 } from './utilities/quotation-calculation.utility';
@@ -111,7 +116,6 @@ import { toProjectQuotationView } from './utilities/quotation-sharing.utility';
 import { quotationPaymentIssues } from './utilities/quotation-payment.utility';
 import { PERMISSIONS, PermissionType } from '@Constants/authorization.constant';
 import type { GetProjectQuotationsDto } from './dto/get-project-quotations.dto';
-import { architectQuotationLock } from './constants/architect-quotation.constant';
 import { resolveQuotationBrandGroups } from './utilities/quotation-brand.utility';
 import { salesAgentDisplayName } from './utilities/quotation-sales-agent.utility';
 import { QUOTATION_SHARING_MESSAGES } from './constants/quotation-sharing.constant';
@@ -439,6 +443,7 @@ export class QuotationService {
     input: CreateQuotationDto,
     actor: IAuthorizedUser,
     transaction: Transaction,
+    source: 'manual' | 'architect-upload' = 'manual',
   ): Promise<string> {
     await this.validateSalesAgent(
       input.salesAgentId ?? null,
@@ -450,7 +455,12 @@ export class QuotationService {
       transaction,
     );
     const payment = customerPaymentSnapshot(customer);
-    await this.validateProject(input.customerId, input.projectId, transaction);
+    await this.validateProject(
+      input.customerId,
+      input.projectId,
+      transaction,
+      source === 'manual',
+    );
     const id = randomUUID();
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
@@ -493,17 +503,79 @@ export class QuotationService {
   async createEngineeringEstimateDraft(
     input: CreateQuotationDto & {
       lines: IEstimateLine[];
-      architectDraftId?: string;
     },
     actor: IAuthorizedUser,
     transaction: Transaction,
   ): Promise<string> {
-    const catalogueIds = input.lines.flatMap((line): string[] =>
+    const id = await this.createDraft(input, actor, transaction);
+    await this.writeEngineeringEstimateLines(
+      id,
+      input.lines,
+      actor.id,
+      null,
+      transaction,
+    );
+    return id;
+  }
+
+  async applyArchitectAnalysis(
+    input: {
+      id: string;
+      projectId: string;
+      actorId: string;
+      expectedVersion: number;
+      lines: IEstimateLine[];
+    },
+    transaction: Transaction,
+  ): Promise<number | null> {
+    const project = await this.projects.quotationContext(
+      input.projectId,
+      transaction,
+    );
+    if (!isAutomaticQuotationProject(project)) return null;
+    const draft = await this.repository.findById(input.id, transaction);
+    if (
+      !draft ||
+      draft.status !== QUOTATION_STATUS.DRAFT ||
+      draft.version !== input.expectedVersion
+    )
+      return null;
+    const primary = await this.links.primaryProject(input.id, transaction);
+    if (primary?.id !== input.projectId) return null;
+    if (project.customerId !== draft.customerId) return null;
+    const sections = await this.sections.list([input.id], transaction);
+    if (input.expectedVersion === 1 && sections.length) return null;
+    if (!input.lines.length) return input.expectedVersion;
+    if (sections.length)
+      await this.items.remove(
+        sections.map((section) => section.id),
+        transaction,
+      );
+    await this.sections.remove([input.id], transaction);
+    const version = draft.version + 1;
+    await this.writeEngineeringEstimateLines(
+      input.id,
+      input.lines,
+      input.actorId,
+      version,
+      transaction,
+    );
+    return version;
+  }
+
+  private async writeEngineeringEstimateLines(
+    id: string,
+    lines: IEstimateLine[],
+    actorId: string,
+    version: number | null,
+    transaction: Transaction,
+  ): Promise<void> {
+    const catalogueIds = lines.flatMap((line): string[] =>
       line.catalogueItemId ? [line.catalogueItemId] : [],
     );
     const catalogue = await this.catalogue.getByIds(catalogueIds, transaction);
     const byId = new Map(catalogue.map((item) => [item.id, item]));
-    const priced = input.lines.map((line) => {
+    const priced = lines.map((line) => {
       const item = line.catalogueItemId ? byId.get(line.catalogueItemId) : null;
       const quantity = new Decimal(line.quantity);
       if (
@@ -522,9 +594,6 @@ export class QuotationService {
       const brand = systemType === SYSTEM_TYPE.GENERAL ? null : item.brand;
       return { line, item, brand, systemType, unitPrice: line.unitPrice };
     });
-    const id =
-      input.architectDraftId ??
-      (await this.createDraft(input, actor, transaction));
     const groups = new Map<string, typeof priced>();
     for (const entry of priced) {
       const { line, brand, systemType } = entry;
@@ -600,35 +669,10 @@ export class QuotationService {
       {
         brand: brands[0] ?? '',
         brands,
-        ...(input.architectDraftId && { version: 2, updatedById: actor.id }),
+        ...(version !== null && { version, updatedById: actorId }),
       },
       transaction,
     );
-    return id;
-  }
-
-  async untouchedArchitectDraft(
-    input: Pick<CreateQuotationDto, 'projectId' | 'customerId'>,
-    transaction: Transaction,
-  ): Promise<string | null> {
-    const { projectId, customerId } = input;
-    await this.transactions.lockKey(
-      architectQuotationLock(projectId),
-      transaction,
-    );
-    const id = await this.repository.architectDraft(projectId, transaction);
-    if (!id) return null;
-    const draft = await this.repository.findById(id, transaction);
-    if (
-      !draft ||
-      draft.status !== QUOTATION_STATUS.DRAFT ||
-      draft.version !== 1 ||
-      draft.customerId !== customerId
-    )
-      return null;
-    const primary = await this.links.primaryProject(id, transaction);
-    const sections = await this.sections.list([id], transaction);
-    return primary?.id === projectId && !sections.length ? id : null;
   }
 
   async taskQuotations(
@@ -781,6 +825,7 @@ export class QuotationService {
       source.customerId,
       source.projectId,
       transaction,
+      true,
     );
     await this.taskLinks.assertQuotationContext(
       source.id,
@@ -890,6 +935,12 @@ export class QuotationService {
     request: IQuotationCloneTransactionRequest,
   ): Promise<void> {
     const { id, source, input, actor, transaction } = request;
+    const projectId = await this.validateProject(
+      source.customerId,
+      source.projectId,
+      transaction,
+      true,
+    );
     const sourceId = source.id;
     this.assertVersion(source, input.sourceVersion);
     const targetBrand = this.cloneTargetBrand(source, input);
@@ -1003,11 +1054,7 @@ export class QuotationService {
       }
     }
     validateQuotationAccessories(snapshots);
-    const projectId = await this.validateProject(
-      source.customerId,
-      source.projectId,
-      transaction,
-    );
+
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
     const prefix = date.slice(2, 7).replace('-', '');
@@ -1134,6 +1181,7 @@ export class QuotationService {
         input.customerId,
         input.projectId,
         transaction,
+        current.projectId !== input.projectId,
       );
       if (!input.brands && current.brands.length > 1) {
         throw new ConflictException(
@@ -1316,6 +1364,19 @@ export class QuotationService {
       ) {
         throw new ConflictException(
           'יש לשלוח הצעה שהוחזרה לתיקון דרך פעולת שליחה לבדיקה',
+        );
+      }
+
+      if (
+        input.status === QUOTATION_STATUS.REVIEW &&
+        (await this.repository.architectAnalysisBlocksReview(
+          id,
+          current.version,
+          transaction,
+        ))
+      ) {
+        throw new ConflictException(
+          'יש להמתין לסיום קריאת התוכניות או להשלים את חומר האדריכל בתיקיית הפרויקט',
         );
       }
 
@@ -1929,6 +1990,7 @@ export class QuotationService {
     customerId: string,
     projectId: string | null,
     transaction: Transaction,
+    manualCreation = false,
   ): Promise<string> {
     if (!projectId) {
       throw new BadRequestException('יש לשייך את הצעת המחיר לפרויקט');
@@ -1941,6 +2003,8 @@ export class QuotationService {
     if (project.customerId !== customerId) {
       throw new BadRequestException('הפרויקט אינו משויך ללקוח שנבחר');
     }
+    if (manualCreation && isAutomaticQuotationProject(project))
+      throw new ConflictException(AUTOMATIC_QUOTATION_MESSAGE);
     return projectId;
   }
 
