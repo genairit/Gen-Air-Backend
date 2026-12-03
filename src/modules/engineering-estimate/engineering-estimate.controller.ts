@@ -21,6 +21,7 @@ import {
   EstimateLinkPlanDto,
   EstimateQuotationDto,
   EstimateUploadPlanDto,
+  EstimatePreparationDto,
   ListEngineeringEstimatesDto,
   CreateEngineeringEstimateDto,
   UpdateEngineeringEstimateDto,
@@ -118,6 +119,17 @@ export class EngineeringEstimateController {
     @AuthenticatedUser() actor: IAuthorizedUser,
   ): Promise<IEstimateView> {
     return this.estimates.update({ id, actor }, input);
+  }
+
+  @Post(':id/preparation')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.ENGINEERING_ESTIMATES_READ)
+  advancePreparation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: EstimatePreparationDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<IEstimateView> {
+    return this.estimates.advancePreparation({ id, actor }, input);
   }
 
   @Post(':id/plans')

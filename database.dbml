@@ -293,6 +293,8 @@ Enum task_status {
 }
 
 Table tasks {
+  is_case_general boolean [not null, default: false, note: 'Unique per project when true']
+  case_checklist jsonb [not null, default: `'[]'::jsonb`]
   id            uuid           [pk, default: `gen_random_uuid()`, note: 'Identifier of the task']
   project_id    uuid           [note: 'Required for new tasks. Nullable for retained legacy customer tasks. Customer resolved through project']
   customer_id   uuid           [note: 'Legacy only; new tasks store NULL. chk_tasks_has_link retained; protected types require a project and NULL customer']
@@ -305,19 +307,22 @@ Table tasks {
   is_urgent     boolean        [not null, default: false, note: 'false → true is the became-urgent transition; notification dispatch belongs to the task module']
   urgency_marked_by_id uuid [note: 'Current marker; null for legacy urgent rows with unknown audit']
   urgency_marked_at timestamptz(3) [note: 'Paired with marker; both clear when urgency is removed']
+  waiting_for   varchar(200)
+  follow_up_at  timestamptz(3)
   due_date      timestamptz(3) [note: 'When the task is due; null when no date was set, and such tasks sort last']
   created_at    timestamptz(3)  [not null, default: `now()`, note: 'When the task was created']
   updated_at    timestamptz(3)  [not null, default: `now()`, note: 'When the task row last changed']
   deleted_at    timestamptz(3)  [note: 'Set when the task is removed; protected types keep their slot even once deleted']
 
   indexes {
+    project_id [name: 'uq_tasks_project_case_general', unique, note: 'Partial: is_case_general only']
     (project_id, task_type) [name: 'uq_tasks_project_protected_type', unique, note: 'Partial: quotation/planning only. Completed and deleted rows retain lifetime slots']
     (assignee_id, status) [name: 'idx_tasks_assignee_id_status', note: 'Partial index: WHERE deleted_at IS NULL']
     project_id [name: 'idx_tasks_project_id', note: 'Partial index: WHERE deleted_at IS NULL']
     customer_id [name: 'idx_tasks_customer_id', note: 'Partial index: WHERE deleted_at IS NULL']
     (is_urgent, due_date, id) [name: 'idx_tasks_urgency_due_date', note: 'Urgency DESC, due date ASC NULLS LAST, id ASC; active rows only']
   }
-  Note: 'Work items inside a project. Each project automatically gets the two protected tasks quotation and planning, which cannot be deleted or relinked; general tasks are created manually. Legacy rows may still hang off a customer instead of a project. Soft deleted.'
+  Note: 'Work items inside a project. A project can start three engineering work areas on demand: quotation, planning, and one marked general checklist task. Manual general tasks remain independent. Legacy rows may still hang off a customer instead of a project. Soft deleted.'
 }
 
 Ref: tasks.project_id > projects.id [delete: restrict]
@@ -495,6 +500,7 @@ Table quotations {
   payment_schedule jsonb [not null, note: 'Array of payment stages, each with its text and percent; a schedule that does not total 100 blocks approval outright and must be corrected, it cannot be acknowledged']
   discount_percent numeric(7,4) [not null, note: 'Discount applied to the line subtotal, 0 to 100; ignored when target_pretax_amount is set']
   target_pretax_amount numeric(16,2) [note: 'Nonnegative pretax total the offer is forced to, overriding discount_percent including when zero; null means the percentage applies']
+  apartment_offer_type text [note: 'Optional engineering offer for an apartment, standard or upgrade']
   vat_rate numeric(7,4) [not null, note: 'VAT percentage applied to the discounted pretax total; new quotations default to 18']
   internal_notes varchar(5000) [not null, note: 'Notes for the team only; never part of the customer-facing offer']
   version integer [not null, note: 'Optimistic-locking counter, positive and required on save, so concurrent edits cannot overwrite each other']
@@ -1049,4 +1055,47 @@ Table engineering_estimate_revisions {
   indexes {
     (estimate_id, version) [pk]
   }
+}
+
+Table engineering_drawings {
+  id uuid [pk]
+  project_id uuid [not null, ref: > projects.id]
+  quotation_id uuid [ref: > quotations.id]
+  quotation_version integer
+  submitter_id uuid [not null, ref: > users.id]
+  version integer [not null]
+  status text [not null]
+  drive_id text [not null]
+  drive_version text [not null]
+  file_name text [not null]
+  content bytea [not null]
+  checklist jsonb [not null]
+  events jsonb [not null]
+  indexes {
+    (project_id, version) [unique]
+    (project_id, drive_id, drive_version) [unique]
+  }
+}
+
+Table quotation_customer_deliveries {
+  quotation_id uuid [not null, ref: > quotations.id]
+  source_version integer [not null]
+  publication_operation_id uuid [not null, unique, ref: > quotation_publication_operations.id]
+  recipient text [not null]
+  sent_at timestamptz [not null]
+  sent_by uuid [not null, ref: > users.id]
+  follow_up_at timestamptz [not null]
+  accepted_at timestamptz
+  accepted_by uuid [ref: > users.id]
+  indexes { (quotation_id, source_version) [pk] }
+}
+Table quotation_customer_mail_attempts {
+  quotation_id uuid [not null, ref: > quotations.id]
+  source_version integer [not null]
+  request_id uuid [pk]
+  recipient text [not null]
+  created_at timestamptz [not null]
+  nondelivery_verified_at timestamptz
+  nondelivery_verified_by uuid [ref: > users.id]
+  Note: 'One unresolved send attempt per quotation revision.'
 }

@@ -38,6 +38,7 @@ export interface IQuotation {
   paymentTerms: PaymentTermsType | null;
   rejectionHistory: IQuotationRejection[];
   cancellationHistory: IQuotationCancellation[];
+  apartmentOfferType?: 'standard' | 'upgrade' | null;
   cancelledFromStatus: TQuotationRestorableStatus | null;
 }
 

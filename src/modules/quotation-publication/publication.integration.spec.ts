@@ -125,15 +125,13 @@ describe('durable quotation publication on real PostgreSQL', (): void => {
       PUBLICATION_TEST_PERMISSIONS,
     );
     expect(archivedSummary.history.at(-1)).toMatchObject({
-      documentKind: PUBLICATION_KIND.ORDER,
+      documentKind: PUBLICATION_KIND.QUOTATION,
       sourceVersion: 3,
       state: PUBLICATION_STATE.ARCHIVED,
     });
     expect(archivedSummary.sourceVersion).toBe(3);
     expect(archivedSummary.history[0].destinationLabel).toContain('הצעות מחיר');
-    expect(archivedSummary.history[1].destinationLabel).toContain(
-      'הזמנה לביצוע',
-    );
+    expect(archivedSummary.history[1].destinationLabel).toContain('הצעות מחיר');
     expect(archivedSummary.history[2].destinationLabel).toContain(
       'ארכיון הצעות מחיר',
     );

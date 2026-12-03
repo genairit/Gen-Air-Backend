@@ -296,3 +296,49 @@ describe('Engineering estimate listing amounts', (): void => {
     expect(page.items[0].subtotal).toBeNull();
   });
 });
+
+describe('estimate launch and preparation', () => {
+  it('starts all new estimates at opening even when the request lacks a retry key', async () => {
+    const projectId = randomUUID();
+    const { actor, repository, service } = setup(projectId, false);
+    const result = await service.create(
+      { projectId, name: 'כתב כמויות' },
+      actor,
+    );
+    expect(result.preparationStep).toBe(1);
+    expect(repository.insert.mock.calls[0][0].preparationStep).toBe(1);
+  });
+  it('replays a project draft creation without inserting twice', async () => {
+    const projectId = randomUUID();
+    const { actor, record, repository, service } = setup(projectId, false);
+    const result = await service.create(
+      { projectId, name: 'כתב כמויות', requestId: record.id },
+      actor,
+    );
+    expect(result.id).toBe(record.id);
+    expect(repository.insert.mock.calls).toHaveLength(0);
+    await expect(
+      service.create(
+        { projectId: randomUUID(), name: 'כתב כמויות', requestId: record.id },
+        actor,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('requires approval for release and rejects skipping a preparation step', async () => {
+    const { actor, record, repository, service } = setup(randomUUID(), false);
+    actor.permissions.push(PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE);
+    const request = { id: record.id, actor };
+    await expect(
+      service.advancePreparation(request, { version: 1, nextStep: 3 }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      service.advancePreparation(request, { version: 1, nextStep: 4 }),
+    ).rejects.toMatchObject({ status: 409 });
+    await service.advancePreparation(request, { version: 1, nextStep: 2 });
+    expect(repository.update.mock.calls[0][0]).toMatchObject({
+      preparationStep: 2,
+      version: 2,
+    });
+  });
+});

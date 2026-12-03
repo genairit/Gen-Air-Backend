@@ -1,0 +1,225 @@
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+
+import type {
+  SubmitDrawingDto,
+  DrawingDecisionDto,
+} from './engineering-drawing.dto';
+
+import {
+  DRAWING_CHECKLIST,
+  type DrawingEvent,
+  DRAWING_TRANSITIONS,
+  type EngineeringDrawing,
+} from './engineering-drawing.constant';
+
+import { randomUUID } from 'node:crypto';
+import { PERMISSIONS } from '@Constants/authorization.constant';
+import { assertPermissions } from '@Utilities/permission.utility';
+import { Project } from '@Modules/project/entities/project.entity';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { EngineeringDrawingRepository } from './engineering-drawing.repository';
+import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+
+@Injectable()
+export class EngineeringDrawingService {
+  constructor(
+    private readonly drawings: EngineeringDrawingRepository,
+    private readonly drive: ProjectDriveService,
+    private readonly transactions: DatabaseTransactionService,
+  ) {}
+
+  private async requireProject(projectId: string) {
+    if (!(await Project.findByPk(projectId, { attributes: ['id'] })))
+      throw new NotFoundException('התיק אינו זמין');
+  }
+
+  async list(projectId: string) {
+    await this.requireProject(projectId);
+    return this.drawings.list(projectId);
+  }
+  async orders(projectId: string) {
+    await this.requireProject(projectId);
+    return this.drawings.orders(projectId);
+  }
+  async pdf(projectId: string, id: string) {
+    await this.requireProject(projectId);
+    const data = await this.drawings.pdf(projectId, id);
+    if (!data) throw new NotFoundException('התוכנית אינה זמינה');
+    return data;
+  }
+
+  private event(
+    actor: IAuthorizedUser,
+    status: DrawingEvent['status'],
+    note = '',
+    recipient = '',
+    checks: string[] = [],
+  ): DrawingEvent {
+    return {
+      status,
+      at: new Date().toISOString(),
+      actorId: actor.id,
+      actorName: [actor.firstName, actor.lastName].filter(Boolean).join(' '),
+      note,
+      recipient,
+      checks,
+    };
+  }
+
+  async submit(
+    projectId: string,
+    input: SubmitDrawingDto,
+    actor: IAuthorizedUser,
+  ) {
+    await this.requireProject(projectId);
+    const file = await this.drive.getProjectFileVersion(
+      projectId,
+      input.driveFileId,
+    );
+    if (!/\.pdf$/i.test(file.name))
+      throw new BadRequestException('יש לבחור תוכנית PDF');
+    const content = await this.drive.downloadProjectFile({
+      projectId,
+      fileId: file.id,
+      maxBytes: 20 * 1024 * 1024,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (content.subarray(0, 5).toString() !== '%PDF-')
+      throw new BadRequestException('הקובץ אינו PDF תקין');
+    const confirmed = await this.drive.getProjectFileVersion(
+      projectId,
+      file.id,
+    );
+    if (confirmed.version !== file.version)
+      throw new ConflictException('גרסת הקובץ השתנתה במהלך ההגשה');
+    return this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        'engineering-drawing:' + projectId,
+        transaction,
+      );
+      const [latest] = await this.drawings.list(projectId, true, transaction);
+      if (
+        latest?.driveId === file.id &&
+        latest.driveVersion === file.version &&
+        latest.submitterId === actor.id &&
+        latest.quotationId === (input.quotationId ?? null) &&
+        latest.version === input.previousVersion + 1
+      )
+        return latest;
+      if (
+        (latest?.version ?? 0) !== input.previousVersion ||
+        (latest && !['returned', 'complete'].includes(latest.status))
+      ) {
+        throw new ConflictException('יש לרענן את הגרסה הפעילה לפני הגשה נוספת');
+      }
+      let quotationVersion: number | null = null;
+      if (input.quotationId) {
+        assertPermissions(actor, PERMISSIONS.QUOTATIONS_READ);
+        const order = (await this.drawings.orders(projectId, transaction)).find(
+          (row) => row.id === input.quotationId,
+        );
+        if (!order)
+          throw new ConflictException(
+            'יש לבחור הזמנה שאושרה על ידי הלקוח בתיק זה',
+          );
+        quotationVersion = order.version;
+      }
+      if (
+        latest &&
+        (await this.drawings.hasFile(
+          projectId,
+          file.id,
+          file.version,
+          transaction,
+        ))
+      ) {
+        throw new ConflictException('יש לבחור קובץ מתוקן או גרסה חדשה');
+      }
+      const drawing: EngineeringDrawing = {
+        id: randomUUID(),
+        version: input.previousVersion + 1,
+        fileName: file.name,
+        driveId: file.id,
+        driveVersion: file.version,
+        submitterId: actor.id,
+        status: 'review',
+        quotationId: input.quotationId ?? null,
+        quotationVersion,
+        checklist: [...DRAWING_CHECKLIST],
+        events: [this.event(actor, 'review')],
+      };
+      await this.drawings.insert(projectId, drawing, content, transaction);
+      return drawing;
+    });
+  }
+
+  async decide(
+    projectId: string,
+    id: string,
+    input: DrawingDecisionDto,
+    actor: IAuthorizedUser,
+  ) {
+    const manager = input.action === 'approve' || input.action === 'return';
+    assertPermissions(
+      actor,
+      manager
+        ? PERMISSIONS.EXECUTION_PLANS_APPROVE
+        : PERMISSIONS.EXECUTION_PLANS_SUBMIT,
+    );
+    await this.requireProject(projectId);
+    return this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        'engineering-drawing:' + projectId,
+        transaction,
+      );
+      const [current] = await this.drawings.list(projectId, true, transaction);
+      if (!current || current.id !== id)
+        throw new ConflictException('קיימת גרסת תוכנית עדכנית יותר');
+      if (manager && current.submitterId === actor.id)
+        throw new ForbiddenException('נדרש אישור של גורם נוסף');
+      const transition = DRAWING_TRANSITIONS[input.action];
+      const note = input.note?.trim() ?? '';
+      const recipient = input.recipient?.trim() ?? '';
+      if (['return', 'correct'].includes(input.action) && !note)
+        throw new BadRequestException('נדרש פירוט לתיקון');
+      if (input.action === 'send' && !recipient)
+        throw new BadRequestException('נדרש שם הנמען');
+      if (
+        input.action === 'complete' &&
+        (input.checks?.length !== current.checklist.length ||
+          !current.checklist.every((item) => input.checks?.includes(item)))
+      )
+        throw new BadRequestException('יש להשלים את כל בדיקות התוכנית');
+      const event = this.event(
+        actor,
+        transition.to,
+        note,
+        recipient,
+        input.action === 'complete' ? current.checklist : [],
+      );
+      const last = current.events.at(-1);
+      if (
+        current.status === transition.to &&
+        last?.actorId === actor.id &&
+        last.note === note &&
+        last.recipient === recipient
+      )
+        return current;
+      if (current.status !== transition.from)
+        throw new ConflictException('הסטטוס השתנה. יש לרענן את התוכנית');
+      await this.drawings.advance(id, event, transaction);
+      return {
+        ...current,
+        status: event.status,
+        events: [...current.events, event],
+      };
+    });
+  }
+}

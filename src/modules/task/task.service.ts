@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import {
+  getDateInDays,
   isDueDateBeforeToday,
   getStartOfTodayInTimeZone,
 } from '@Utilities/date.utility';
@@ -26,6 +27,16 @@ import {
   resolveTaskCustomerId,
 } from './utilities/task-link.utility';
 
+import {
+  hasPermission,
+  assertPermissions,
+} from '@Utilities/permission.utility';
+
+import {
+  TASK_STATUSES,
+  TaskStatusType,
+} from './constants/task-status.constant';
+
 import { TaskRepository } from './task.repository';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateTaskDto } from './dto/create-task.dto';
@@ -39,11 +50,10 @@ import { toCursorBatch } from '@Utilities/cursor-batch.utility';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectService } from '@Modules/project/project.service';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
-import { TaskStatusType } from './constants/task-status.constant';
-import { assertPermissions } from '@Utilities/permission.utility';
 import { isProtectedTaskType } from './utilities/task-type.utility';
 import { TASK_TYPES, TaskType } from './constants/task-type.constant';
 import { ENGINEERING_USER_ROLES } from '@Constants/user-role.constant';
+import { UpdateTaskFollowUpDto } from './dto/update-task-follow-up.dto';
 import { findChangedAssigneeId } from './utilities/task-assignee.utility';
 import { EMPTY_TASK_STATUS_COUNTS } from './constants/task-status.constant';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -83,8 +93,12 @@ export class TaskService {
     );
   }
 
-  getByFilter(filter: GetTasksByFilterDto): Promise<ICursorPage<ITask>> {
+  getByFilter(
+    filter: GetTasksByFilterDto,
+    includeQueueQuotation = false,
+  ): Promise<ICursorPage<ITask>> {
     const scopedFilter: ITaskFilter = {
+      ...(includeQueueQuotation && { includeQueueQuotation }),
       sort: filter.sort ?? TASK_SORTS.DEFAULT,
       search: filter.search ?? null,
       projectId: filter.projectId ?? null,
@@ -104,7 +118,20 @@ export class TaskService {
     filter: GetTasksByFilterDto,
     user: IAuthorizedUser,
   ): Promise<ICursorPage<ITask>> {
-    return this.getByFilter({ ...filter, assigneeId: user.id });
+    return this.getByFilter(
+      { ...filter, assigneeId: user.id },
+      hasPermission(user, PERMISSIONS.QUOTATIONS_READ),
+    );
+  }
+
+  getMyCounts(
+    filter: GetTasksByFilterDto,
+    user: IAuthorizedUser,
+  ): Promise<ITaskCounts> {
+    return this.getCounts(
+      { ...filter, assigneeId: user.id },
+      hasPermission(user, PERMISSIONS.QUOTATIONS_READ),
+    );
   }
 
   async claim(id: string, user: IAuthorizedUser): Promise<ITask> {
@@ -132,8 +159,12 @@ export class TaskService {
     );
   }
 
-  async getCounts(filter: GetTasksByFilterDto): Promise<ITaskCounts> {
+  async getCounts(
+    filter: GetTasksByFilterDto,
+    includeQueueQuotation = false,
+  ): Promise<ITaskCounts> {
     const rows = await this.taskRepository.countByFilter({
+      ...(includeQueueQuotation && { includeQueueQuotation }),
       search: null,
       projectId: filter.projectId ?? null,
       customerId: filter.customerId ?? null,
@@ -289,7 +320,13 @@ export class TaskService {
         return this.requireDetailedTask(id, transaction);
       }
 
-      await this.taskRepository.update(id, { status }, transaction);
+      const followUpAt =
+        status === TASK_STATUSES.WAITING_FOR_RESPONSE ? getDateInDays(3) : null;
+      await this.taskRepository.update(
+        id,
+        { status, waitingFor: null, followUpAt },
+        transaction,
+      );
       await this.taskStatusTransitionRepository.create(
         {
           taskId: id,
@@ -301,6 +338,37 @@ export class TaskService {
         transaction,
       );
 
+      return this.requireDetailedTask(id, transaction);
+    });
+  }
+
+  async updateFollowUp(
+    id: string,
+    input: UpdateTaskFollowUpDto,
+    user: IAuthorizedUser,
+  ): Promise<ITask> {
+    assertPermissions(user, PERMISSIONS.TASKS_STATUS_UPDATE);
+    this.assertDueDateNotPast(input.followUpAt);
+    return this.transactions.run(async (transaction) => {
+      const task = await this.requireTask(id, transaction);
+      if (task.status !== TASK_STATUSES.WAITING_FOR_RESPONSE) {
+        throw new ConflictException('המשימה כבר אינה ממתינה לתשובה');
+      }
+      if (
+        task.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()
+      ) {
+        throw new ConflictException(
+          'המשימה השתנתה. יש לרענן אותה לפני עדכון המעקב',
+        );
+      }
+      await this.taskRepository.update(
+        id,
+        {
+          waitingFor: input.waitingFor.trim(),
+          followUpAt: new Date(input.followUpAt),
+        },
+        transaction,
+      );
       return this.requireDetailedTask(id, transaction);
     });
   }
@@ -352,7 +420,7 @@ export class TaskService {
     assertPermissions(user, PERMISSIONS.TASKS_DELETE);
     await this.transactions.run(async (transaction) => {
       const task = await this.requireTask(id, transaction);
-      if (isProtectedTaskType(task.taskType)) {
+      if (isProtectedTaskType(task.taskType) || task.isCaseGeneral) {
         throw new ConflictException(
           'Quotation and planning tasks cannot be deleted',
         );
@@ -417,7 +485,10 @@ export class TaskService {
     link: TTaskLink | null,
   ): void {
     const isChanged = link !== null && link.projectId !== task.projectId;
-    if (isProtectedTaskType(task.taskType) && isChanged) {
+    if (
+      (isProtectedTaskType(task.taskType) || task.isCaseGeneral) &&
+      isChanged
+    ) {
       throw new ConflictException(
         'Quotation and planning tasks cannot move to another project',
       );

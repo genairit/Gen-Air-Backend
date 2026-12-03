@@ -74,10 +74,7 @@ export class PublicationService {
       return;
     }
 
-    const kind =
-      document.status === QUOTATION_STATUS.APPROVED
-        ? PUBLICATION_KIND.ORDER
-        : PUBLICATION_KIND.QUOTATION;
+    const kind = PUBLICATION_KIND.QUOTATION;
     const cycleId = active?.id ?? randomUUID();
     const generation = (active?.generation ?? 0) + 1;
     await this.transactions.lockKey(

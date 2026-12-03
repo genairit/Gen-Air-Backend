@@ -1,5 +1,8 @@
 export const ESTIMATE_SCOPE = {
   HVAC: 'hvac',
+  PREPARATION: 'preparation_only',
+  HVAC_SMOKE: 'hvac_smoke',
+  PUBLIC_SMOKE: 'public_smoke',
   VENTILATION: 'hvac_ventilation',
   INSTALLATION: 'installation_only',
   FLOOR_HEATING: 'hvac_floor_heating',

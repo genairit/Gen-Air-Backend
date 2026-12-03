@@ -221,6 +221,17 @@ export const startPublicationFixture = async (): Promise<void> => {
   );
   await fixture.database().query(migration);
   await fixture.database().query(migration);
+  await fixture
+    .database()
+    .query(
+      await readFile(
+        resolve(
+          process.cwd(),
+          'migrations/2026-12-03-quotation-customer-delivery.sql',
+        ),
+        'utf8',
+      ),
+    );
   const transactions = new DatabaseTransactionService(fixture.database());
   const repository = new PublicationRepository(fixture.database());
   const snapshots = mock<QuotationPdfSnapshotService>();

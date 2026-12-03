@@ -235,14 +235,21 @@ export class QuotationService {
         transaction,
       );
       const apartmentLinks = await this.links.apartmentLinks(ids, transaction);
-      const items = page.items.map((view) =>
-        toProjectQuotationView({
+      const customerStates = await this.repository.customerStates(
+        page.items
+          .filter((view) => view.status === QUOTATION_STATUS.APPROVED)
+          .map((view) => view.id),
+        transaction,
+      );
+      const items = page.items.map((view) => ({
+        customerState: customerStates.get(view.id) ?? null,
+        ...toProjectQuotationView({
           view,
           projectId,
           primaryProject: primaryProjects.get(view.id) ?? null,
           apartmentLinks: apartmentLinks.get(view.id) ?? [],
         }),
-      );
+      }));
       return { items, total, nextCursor: page.nextCursor };
     });
   }
@@ -992,6 +999,7 @@ export class QuotationService {
         discountPercent: '0',
         targetPretaxAmount: null,
         vatRate: source.vatRate,
+        apartmentOfferType: source.apartmentOfferType ?? null,
         internalNotes: source.internalNotes,
         version: 1,
         acknowledgedWarnings: [],
@@ -1132,10 +1140,32 @@ export class QuotationService {
       await this.items.insert(snapshots, transaction);
       const { sections: ignored, version, projectId, ...attributes } = input;
       void ignored;
+      const requestedOfferType =
+        'apartmentOfferType' in input
+          ? (input.apartmentOfferType ?? null)
+          : (current.apartmentOfferType ?? null);
+      const apartmentOfferType =
+        projectId === current.projectId ? requestedOfferType : null;
+      if (
+        projectId &&
+        apartmentOfferType &&
+        apartmentOfferType !== current.apartmentOfferType
+      ) {
+        const project = await this.projects.quotationSnapshot(
+          projectId,
+          transaction,
+        );
+        if (!project.parentProjectId) {
+          throw new BadRequestException(
+            'סוג ההצעה זמין רק להצעה המשויכת לדירה',
+          );
+        }
+      }
       await this.repository.update(
         id,
         {
           ...attributes,
+          apartmentOfferType,
           brands,
           warningScopeVersion: WARNING_SCOPE_VERSION.PER_SYSTEM,
           ruleConfiguration: configuration.rules,
@@ -1173,6 +1203,9 @@ export class QuotationService {
     await this.transactions.run(async (transaction) => {
       const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
+      if (current.status === QUOTATION_STATUS.APPROVED) {
+        throw new ConflictException('יש להחזיר את ההצעה לעריכה כדי לעדכן סוכן');
+      }
       if (current.status === QUOTATION_STATUS.CANCELLED) {
         throw new ConflictException('לא ניתן לעדכן הצעת מחיר מבוטלת');
       }
@@ -1193,12 +1226,40 @@ export class QuotationService {
 
     return this.getById(id);
   }
+  async submitForReview(
+    id: string,
+    input: QuotationVersionDto,
+    actor: IAuthorizedUser,
+  ) {
+    assertPermissions(actor, PERMISSIONS.QUOTATIONS_UPDATE);
+    return this.applyReviewTransition(
+      id,
+      { ...input, status: QUOTATION_STATUS.REVIEW },
+      actor,
+      PERMISSIONS.QUOTATIONS_UPDATE,
+    );
+  }
   async transition(
     id: string,
     input: QuotationTransitionDto,
     actor: IAuthorizedUser,
   ): Promise<IQuotationDetailView> {
     assertPermissions(actor, PERMISSIONS.QUOTATIONS_APPROVE);
+    return this.applyReviewTransition(
+      id,
+      input,
+      actor,
+      PERMISSIONS.QUOTATIONS_APPROVE,
+    );
+  }
+  private async applyReviewTransition(
+    id: string,
+    input: QuotationTransitionDto,
+    actor: IAuthorizedUser,
+    permission:
+      | typeof PERMISSIONS.QUOTATIONS_UPDATE
+      | typeof PERMISSIONS.QUOTATIONS_APPROVE,
+  ): Promise<IQuotationDetailView> {
     await this.transactions.run(async (transaction): Promise<void> => {
       const current = await this.linkedDocument(id, transaction);
       this.assertVersion(current, input.version);
@@ -1303,6 +1364,7 @@ export class QuotationService {
         actor,
         toStatus: input.status,
         action,
+        permission,
         transaction,
       });
     });

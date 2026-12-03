@@ -47,6 +47,7 @@ export interface IProjectQuotationView extends IQuotationView {
   sharedFromCode: string | null;
   sharedApartmentNumbers: string[];
   projectRole: QuotationProjectRoleType;
+  customerState?: 'waiting' | 'accepted' | null;
 }
 export interface IProjectQuotationPage {
   total: number;

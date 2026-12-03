@@ -49,6 +49,7 @@ export const TASK_COUNT_INCLUDES: Includeable[] = [
 export const TASK_SEARCH_COLUMNS = [
   'title',
   '$project.name$',
+  '$project.parentProject.name$',
   '$project.code$',
   '$customer.name$',
   '$project.customer.name$',

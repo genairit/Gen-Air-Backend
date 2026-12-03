@@ -292,7 +292,7 @@ it('keeps reader Open available after project or customer deletion and forbids f
 });
 it('clones a secondary through the real clone path, protects save context and returns actor-filtered mutation metadata', async () => {
   const current = service();
-  const controller = new QuotationController(current, mock());
+  const controller = new QuotationController(current, mock(), mock());
   const first = await current.createForTask(taskId, actor);
   const draft = await current.getById(first.quotationId);
   const branded = await controller.save(
