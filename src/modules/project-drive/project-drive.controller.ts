@@ -1,5 +1,6 @@
 import {
   Get,
+  Res,
   Body,
   Post,
   Patch,
@@ -20,6 +21,7 @@ import {
   UPLOAD_OPTIONS,
 } from './constants/project-drive.constant';
 
+import type { Response } from 'express';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriveFolderDto } from './dto/drive-folder.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
@@ -32,6 +34,7 @@ import { Authenticated } from '@Decorators/authenticated.decorator';
 import type { IDriveItem } from '@Interfaces/google-drive.interface';
 import { ApiTags, ApiConsumes, ApiBearerAuth } from '@nestjs/swagger';
 import { DRIVE_UPLOAD_POLICY } from '@Constants/drive-upload.constant';
+import { ArchitectDraftRetryDto } from './dto/architect-draft-retry.dto';
 import { ISharedDocument } from './interfaces/shared-document.interface';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
@@ -137,6 +140,7 @@ export class ProjectDriveController {
     @Query() folder: DriveFolderDto,
     @UploadedFiles() files: Express.Multer.File[],
     @AuthenticatedUser() actor: IAuthorizedUser,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<IDriveItem[]> {
     const uploaded = await this.projectDriveService.upload(
       projectId,
@@ -156,6 +160,7 @@ export class ProjectDriveController {
           event,
         );
       } catch (error) {
+        response.setHeader('X-Genair-Architect-Draft', 'pending');
         this.logger.error(
           `Post-upload processing failed for project ${projectId}`,
           error instanceof Error ? error.stack : undefined,
@@ -163,6 +168,28 @@ export class ProjectDriveController {
       }
     }
     return uploaded;
+  }
+
+  @Post(':projectId/architect-draft/retry')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.DRIVE_UPLOAD)
+  async retryArchitectDraft(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: ArchitectDraftRetryDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<void> {
+    const files = await this.projectDriveService.existingFilesInFolder(
+      projectId,
+      input.folderId,
+      input.fileIds,
+    );
+    const event: IProjectFilesUploadedEvent = {
+      projectId,
+      folderId: input.folderId,
+      actor,
+      files,
+    };
+    await this.events.emitAsync(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, event);
   }
 
   @Patch(':projectId/files/:fileId')

@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mock } from 'jest-mock-extended';
 import { readFile } from 'node:fs/promises';
+import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectService } from '@Modules/project/project.service';
 import { EstimateApprovalService } from './estimate-approval.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
@@ -76,7 +77,7 @@ beforeEach(async () => {
   await fixture
     .database()
     .query(
-      'TRUNCATE building_architect_quotations, task_quotation_links, quotation_projects, quotation_items, quotation_sections, quotations',
+      'TRUNCATE engineering_estimate_revisions, building_architect_quotations, task_quotation_links, quotation_projects, quotation_items, quotation_sections, quotations',
     );
 });
 afterAll(() => fixture.close());
@@ -211,7 +212,15 @@ it('creates exactly one draft on approving a residential building estimate with 
   );
   const upload = {
     projectId,
-    actor,
+    actor: {
+      ...actor,
+      permissions: actor.permissions
+        .filter((permission) => permission !== 'quotations.create')
+        .concat(
+          PERMISSIONS.DRIVE_UPLOAD,
+          PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+        ),
+    },
     folderId: 'architect-folder',
     files: [
       {

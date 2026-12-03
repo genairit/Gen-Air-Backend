@@ -261,7 +261,6 @@ export class EstimateApprovalService {
         !snapshot.projectId ||
         !snapshot.customerId ||
         !snapshot.planIds?.length ||
-        !hasPermission(request.actor, PERMISSIONS.QUOTATIONS_CREATE) ||
         !hasPermission(request.actor, PERMISSIONS.QUOTATIONS_READ)
       ) {
         return;
@@ -281,16 +280,22 @@ export class EstimateApprovalService {
         project.projectType?.canHaveApartments &&
         project.customerId === snapshot.customerId
       ) {
-        await this.createLinkedDraft(
-          request,
-          revision,
-          {
-            projectId: project.id,
-            customerId: project.customerId,
-            reuseArchitectDraft: true,
-          },
+        const input = { projectId: project.id, customerId: project.customerId };
+        const draftId = await this.quotations.untouchedArchitectDraft(
+          input,
           transaction,
         );
+        if (
+          draftId ||
+          hasPermission(request.actor, PERMISSIONS.QUOTATIONS_CREATE)
+        ) {
+          await this.createLinkedDraft(
+            request,
+            revision,
+            { ...input, architectDraftId: draftId ?? undefined },
+            transaction,
+          );
+        }
       }
     });
     return this.estimates.get(request);
@@ -358,7 +363,7 @@ export class EstimateApprovalService {
     context: {
       projectId: string;
       customerId: string;
-      reuseArchitectDraft?: boolean;
+      architectDraftId?: string;
     },
     transaction: Transaction,
   ): Promise<{ quotationId: string }> {

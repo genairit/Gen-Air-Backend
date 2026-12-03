@@ -541,6 +541,25 @@ export class ProjectDriveService {
     }
   }
 
+  async existingFilesInFolder(
+    projectId: string,
+    folderId: string,
+    fileIds: string[],
+  ): Promise<IDriveItem[]> {
+    await this.resolveProjectFolder(projectId, { folderId });
+    const files = await this.callDrive(() =>
+      this.googleDriveService.listChildren(folderId),
+    );
+    const requested = new Set(fileIds);
+    const matching = files.filter(
+      (file) => !file.isFolder && requested.has(file.id),
+    );
+    if (matching.length !== requested.size) {
+      throw new NotFoundException('הקבצים לא נמצאו בתיקיית הפרויקט');
+    }
+    return matching;
+  }
+
   async isArchitectUploadFolder(
     project: IProject,
     folderId: string,

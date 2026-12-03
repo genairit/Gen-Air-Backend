@@ -493,7 +493,7 @@ export class QuotationService {
   async createEngineeringEstimateDraft(
     input: CreateQuotationDto & {
       lines: IEstimateLine[];
-      reuseArchitectDraft?: boolean;
+      architectDraftId?: string;
     },
     actor: IAuthorizedUser,
     transaction: Transaction,
@@ -522,10 +522,9 @@ export class QuotationService {
       const brand = systemType === SYSTEM_TYPE.GENERAL ? null : item.brand;
       return { line, item, brand, systemType, unitPrice: line.unitPrice };
     });
-    const existing = input.reuseArchitectDraft
-      ? await this.untouchedArchitectDraft(input, transaction)
-      : null;
-    const id = existing ?? (await this.createDraft(input, actor, transaction));
+    const id =
+      input.architectDraftId ??
+      (await this.createDraft(input, actor, transaction));
     const groups = new Map<string, typeof priced>();
     for (const entry of priced) {
       const { line, brand, systemType } = entry;
@@ -598,13 +597,17 @@ export class QuotationService {
     ];
     await this.repository.update(
       id,
-      { brand: brands[0] ?? '', brands },
+      {
+        brand: brands[0] ?? '',
+        brands,
+        ...(input.architectDraftId && { version: 2, updatedById: actor.id }),
+      },
       transaction,
     );
     return id;
   }
 
-  private async untouchedArchitectDraft(
+  async untouchedArchitectDraft(
     input: Pick<CreateQuotationDto, 'projectId' | 'customerId'>,
     transaction: Transaction,
   ): Promise<string | null> {
