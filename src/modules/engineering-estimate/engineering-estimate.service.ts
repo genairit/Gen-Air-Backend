@@ -59,6 +59,7 @@ import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import { isAutomaticQuotationProject } from '@Modules/quotation/constants/architect-quotation.constant';
 
 interface IEstimateActor {
   id: string;
@@ -508,6 +509,15 @@ export class EngineeringEstimateService {
             transaction,
           ));
         const status = revision?.status ?? ESTIMATE_STATUS.DRAFT;
+        const quotationProject =
+          status === ESTIMATE_STATUS.APPROVED &&
+          record.projectId &&
+          !revision?.quotationId
+            ? await this.projects.quotationContext(
+                record.projectId,
+                transaction,
+              )
+            : null;
         const { createdById, ...view } = record;
         void createdById;
         return {
@@ -522,6 +532,9 @@ export class EngineeringEstimateService {
             ? null
             : (revision?.quotationId ?? null),
           quotationUnavailable: revision?.quotationUnavailable ?? false,
+          automaticQuotation: Boolean(
+            quotationProject && isAutomaticQuotationProject(quotationProject),
+          ),
           quotationCustomerId: revision?.snapshot.customerId ?? null,
         };
       },

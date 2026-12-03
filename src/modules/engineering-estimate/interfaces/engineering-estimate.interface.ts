@@ -129,6 +129,7 @@ export interface IEstimateView extends Omit<IEstimateRecord, 'createdById'> {
   plans: IEstimatePlan[];
   status: TEstimateStatus;
   quotationId: string | null;
+  automaticQuotation?: boolean;
   quotationUnavailable: boolean;
   approvedVersion: number | null;
   quotationCustomerId: string | null;

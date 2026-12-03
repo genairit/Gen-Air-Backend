@@ -19,6 +19,8 @@ export interface ITaskContext {
   taskType: TaskType;
   projectId: string | null;
   customerId: string | null;
+  parentProjectId?: string | null;
+  projectType?: { canHaveApartments: boolean; detailFieldSet?: string };
 }
 export interface ITaskQuotationContextResponse {
   canCreate: boolean;

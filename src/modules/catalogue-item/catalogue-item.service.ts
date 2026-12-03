@@ -52,6 +52,12 @@ export class CatalogueItemService {
   ): Promise<CatalogueItem[]> {
     return this.repository.findActiveBySkus(skus, transaction);
   }
+  getActiveByPlanSkuKeys(
+    keys: string[],
+    transaction: Transaction,
+  ): Promise<CatalogueItem[]> {
+    return this.repository.findActiveByPlanSkuKeys(keys, transaction);
+  }
   search(query: CatalogueQueryDto, userId: string): Promise<CatalogueItem[]> {
     return this.repository.search(query, userId);
   }

@@ -115,8 +115,13 @@ export class TaskQuotationFixture {
         const [row] = await this.database().query<{
           id: string;
           customerId: string | null;
+          parentProjectId: string | null;
+          projectType: {
+            canHaveApartments: boolean;
+            detailFieldSet: 'company' | 'institution' | 'private_client';
+          };
         }>(
-          'SELECT id,customer_id AS "customerId" FROM projects WHERE id=$id AND deleted_at IS NULL FOR SHARE',
+          `SELECT p.id,p.customer_id AS "customerId", p.parent_project_id AS "parentProjectId",jsonb_build_object('canHaveApartments',pt.can_have_apartments,'detailFieldSet',pt.detail_field_set) AS "projectType" FROM projects p LEFT JOIN project_types pt ON pt.id=p.project_type_id WHERE p.id=$id AND p.deleted_at IS NULL FOR SHARE OF p`,
           { bind: { id }, transaction, type: QueryTypes.SELECT },
         );
         return row ?? null;
@@ -241,7 +246,7 @@ export class TaskQuotationFixture {
     });
     await this.database().query(`CREATE ROLE anon;CREATE ROLE authenticated;
       CREATE TABLE customers(id uuid PRIMARY KEY,name text,deleted_at timestamptz,payment_terms text,payment_schedule jsonb NOT NULL DEFAULT '[]');
-      CREATE TABLE project_types(id uuid PRIMARY KEY,can_have_apartments boolean);
+      CREATE TABLE project_types(id uuid PRIMARY KEY,can_have_apartments boolean, detail_field_set text);
       CREATE TABLE projects(id uuid PRIMARY KEY,customer_id uuid,deleted_at timestamptz,name text,code text,parent_project_id uuid,project_type_id uuid,customer_apartment text,customer_floor integer,customer_name text);
       CREATE TABLE tasks(id uuid PRIMARY KEY,title text,task_type text,project_id uuid,customer_id uuid,deleted_at timestamptz);
       CREATE TABLE fixture_users(id uuid PRIMARY KEY);

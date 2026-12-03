@@ -1,0 +1,191 @@
+import {
+  SYSTEM_TYPE,
+  SYSTEM_TYPES,
+  MAX_SECTIONS,
+  CATALOGUE_STATUS,
+  QUOTATION_DECIMAL,
+  MAX_ITEMS_PER_SECTION,
+} from './constants/quotation.constant';
+
+import {
+  ESTIMATE_LIMITS,
+  ESTIMATE_LINE_SOURCE,
+} from '@Modules/engineering-estimate/constants/engineering-estimate.constant';
+
+import type Decimal from 'decimal.js';
+import { Injectable } from '@nestjs/common';
+import type { Transaction } from 'sequelize';
+import type { IArchitectPlanAnalysis } from './interfaces/architect-plan.interface';
+import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
+import type { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
+import type { IEstimateLine } from '@Modules/engineering-estimate/interfaces/engineering-estimate.interface';
+
+interface MeasuredItem {
+  area: string;
+  quantity: Decimal;
+  item: CatalogueItem;
+  evidence: Set<string>;
+}
+
+const compareText = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
+const planSkuKey = (sku: string): string =>
+  sku.toUpperCase().replace(/[\s-]/g, '');
+const maxQuantity = new QUOTATION_DECIMAL('99999999.9999');
+const positivePrice = (value: string): boolean =>
+  /^\d{1,12}(?:\.\d{1,4})?$/.test(value) && new QUOTATION_DECIMAL(value).gt(0);
+
+const pricingGroup = (item: CatalogueItem): string => {
+  const system =
+    SYSTEM_TYPES.find((type) => type === item.systemType) ??
+    SYSTEM_TYPE.GENERAL;
+  return JSON.stringify([
+    system,
+    system === SYSTEM_TYPE.GENERAL ? null : item.brand,
+  ]);
+};
+
+/** The quotation writer groups by area, system and brand. Keep each of those sections within its editor limits. */
+function toSections(
+  items: MeasuredItem[],
+  preserveAreas: boolean,
+): IEstimateLine[][] {
+  const sections = new Map<string, IEstimateLine[]>();
+  const counts = new Map<string, number>();
+  for (const { area, item, quantity, evidence } of items) {
+    const system = pricingGroup(item);
+    const key = JSON.stringify([preserveAreas ? area : null, system]);
+    const count = counts.get(key) ?? 0;
+    counts.set(key, count + 1);
+    const page = Math.floor(count / MAX_ITEMS_PER_SECTION) + 1;
+    const areaId = JSON.stringify([key, page]);
+    const lines = sections.get(areaId) ?? [];
+    const name = preserveAreas ? area : 'כמויות לפי תוכניות';
+    lines.push({
+      areaId,
+      areaName: page === 1 ? name : `${name} · ${page}`,
+      sku: item.sku,
+      unit: item.unit,
+      catalogueItemId: item.id,
+      description: item.description,
+      quantity: quantity.toFixed(4),
+      unitPrice: item.price,
+      total: quantity.times(item.price).toFixed(2),
+      source: ESTIMATE_LINE_SOURCE.RULE,
+      provenance: [...evidence].sort(compareText).join('\n'),
+    });
+    sections.set(areaId, lines);
+  }
+  return [...sections.values()];
+}
+
+@Injectable()
+export class ArchitectPlanPricingService {
+  constructor(private readonly catalogue: CatalogueItemService) {}
+
+  async price(
+    analysis: IArchitectPlanAnalysis,
+    transaction: Transaction,
+  ): Promise<{ lines: IEstimateLine[]; questions: string[] }> {
+    const questions = new Set(
+      analysis.questions.map((question) => question.trim()).filter(Boolean),
+    );
+    const skus = [
+      ...new Set(
+        analysis.areas
+          .flatMap((area) =>
+            area.lines.map((line) => planSkuKey(line.sku.trim())),
+          )
+          .filter(Boolean),
+      ),
+    ].sort(compareText);
+    const active = skus.length
+      ? await this.catalogue.getActiveByPlanSkuKeys(skus, transaction)
+      : [];
+    const bySku = new Map<string, CatalogueItem | null>();
+    const byPlanKey = new Map<string, CatalogueItem | null>();
+    for (const item of active) {
+      if (item.status === CATALOGUE_STATUS.ACTIVE && !item.deletedAt) {
+        // An ambiguous code cannot select a price, even when two active rows happen to agree.
+        bySku.set(item.sku, bySku.has(item.sku) ? null : item);
+        const key = planSkuKey(item.sku);
+        byPlanKey.set(key, byPlanKey.has(key) ? null : item);
+      }
+    }
+    const measured = new Map<string, MeasuredItem>();
+    for (const area of analysis.areas) {
+      const name = area.name.trim();
+      if (
+        !name ||
+        !Number.isSafeInteger(area.repeatCount) ||
+        area.repeatCount < 1 ||
+        area.repeatCount > ESTIMATE_LIMITS.MAX_REPEATS
+      ) {
+        questions.add(
+          `יש לאמת את שם האזור ומספר החזרות: ${name || 'אזור ללא שם'}`,
+        );
+        continue;
+      }
+      for (const line of area.lines) {
+        const sku = line.sku.trim();
+        const evidence = line.evidence.trim();
+        const item = bySku.has(sku)
+          ? bySku.get(sku)
+          : byPlanKey.get(planSkuKey(sku));
+        if (!item || !positivePrice(item.price)) {
+          questions.add(
+            `${name}: נדרש מק״ט פעיל וחד־משמעי עם מחיר חיובי עבור ${sku || 'פריט ללא מק״ט'} (${evidence || 'ללא אסמכתה'})`,
+          );
+          continue;
+        }
+        if (
+          !evidence ||
+          !Number.isFinite(line.quantity) ||
+          line.quantity <= 0 ||
+          new QUOTATION_DECIMAL(line.quantity).decimalPlaces() > 4
+        ) {
+          questions.add(
+            `${name}: יש לאמת את הכמות והאסמכתה עבור ${sku} (${evidence || 'ללא אסמכתה'})`,
+          );
+          continue;
+        }
+        const quantity = new QUOTATION_DECIMAL(line.quantity);
+        const key = JSON.stringify([name, item.sku]);
+        const group = measured.get(key) ?? {
+          area: name,
+          item,
+          quantity: new QUOTATION_DECIMAL(0),
+          evidence: new Set<string>(),
+        };
+        group.quantity = group.quantity.plus(quantity.times(area.repeatCount));
+        group.evidence.add(
+          `${name} · ${evidence} (${quantity.toFixed()} × ${area.repeatCount})`,
+        );
+        measured.set(key, group);
+      }
+    }
+    const valid = [...measured.values()]
+      .filter((entry) => {
+        if (entry.quantity.lte(maxQuantity)) return true;
+        questions.add(
+          `${entry.area}: הכמות המצטברת של ${entry.item.sku} חורגת ממגבלת שורת הצעה`,
+        );
+        return false;
+      })
+      .sort(
+        (a, b) =>
+          compareText(a.area, b.area) || compareText(a.item.sku, b.item.sku),
+      );
+    if (!valid.length && !questions.size)
+      questions.add('לא זוהו כמויות מתועדות וניתנות לתמחור בתוכניות.');
+    let sections = toSections(valid, true);
+    if (sections.length > MAX_SECTIONS) sections = toSections(valid, false);
+    if (sections.length > MAX_SECTIONS) {
+      questions.add(
+        'הכמויות חורגות ממספר הסעיפים הנתמך בהצעה אחת. נדרשת חלוקה להצעות.',
+      );
+      return { lines: [], questions: [...questions] };
+    }
+    return { lines: sections.flat(), questions: [...questions] };
+  }
+}

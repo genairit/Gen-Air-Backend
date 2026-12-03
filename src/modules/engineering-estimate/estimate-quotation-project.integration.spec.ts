@@ -3,21 +3,14 @@ import type {
   IEstimateReviewSnapshot,
 } from './interfaces/engineering-estimate.interface';
 
-import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mock } from 'jest-mock-extended';
-import { readFile } from 'node:fs/promises';
-import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectService } from '@Modules/project/project.service';
 import { EstimateApprovalService } from './estimate-approval.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
-import { QuotationRepository } from '@Modules/quotation/quotation.repository';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
-import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
-import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import { TaskQuotationFixture } from '@Modules/quotation/testing/task-quotation.fixture';
-import { ArchitectQuotationService } from '@Modules/quotation/architect-quotation.service';
 import type { IProjectType } from '@Modules/project-type/interfaces/project-type.interface';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -25,10 +18,7 @@ const fixture = new TaskQuotationFixture();
 const { actor, projectId, customerId } = fixture;
 const id = randomUUID();
 const version = 1;
-const conversion = (
-  savedProjectId: string | null,
-  catalogue?: CatalogueItemService,
-) => {
+const conversion = (savedProjectId: string | null) => {
   const estimates = mock<EngineeringEstimateService>();
   const repository = mock<EngineeringEstimateRepository>();
   const projects = mock<ProjectService>();
@@ -55,35 +45,12 @@ const conversion = (
     mock(),
     projects,
     mock(),
-    fixture.service(catalogue),
+    fixture.service(),
   );
   return { repository, service, projects };
 };
-beforeAll(async () => {
-  await fixture.start();
-  // Estimate revisions are mocked except for the quotation repository lookup.
-  await fixture
-    .database()
-    .query('CREATE TABLE engineering_estimate_revisions (quotation_id uuid)');
-  await fixture
-    .database()
-    .query(
-      await readFile(
-        resolve(
-          process.cwd(),
-          'migrations/20261203141422_building_architect_quotation.sql',
-        ),
-        'utf8',
-      ),
-    );
-}, 30000);
-beforeEach(async () => {
-  await fixture
-    .database()
-    .query(
-      'TRUNCATE engineering_estimate_revisions, building_architect_quotations, task_quotation_links, quotation_projects, quotation_items, quotation_sections, quotations',
-    );
-});
+beforeAll(() => fixture.start(), 30000);
+beforeEach(() => fixture.reset());
 afterAll(() => fixture.close());
 
 it('rejects an approved snapshot without a project even when the caller supplies a customer', async () => {
@@ -132,152 +99,77 @@ it('rolls the draft and its primary link back if linking the approved estimate r
   ).toEqual([]);
 });
 
-it('creates exactly one draft on approving a residential building estimate with documents', async () => {
-  const catalogue = mock<CatalogueItemService>();
-  const catalogueItemId = randomUUID();
-  catalogue.getByIds.mockResolvedValue([
-    {
-      id: catalogueItemId,
-      sku: 'QA-ARCHITECT-001',
-      description: 'התקנת מפזר אוויר',
-      price: '90.0000',
-      unit: 'יחידה',
-      brand: '',
-      status: 'active',
-      systemType: 'general',
-      equipmentTypes: [],
-      equipmentRole: 'other',
-      preference: '',
-      capacityBtu: null,
-      includesRemote: false,
-      includesThermostat: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      deletedAt: null,
-    },
-  ]);
-  const { repository, service, projects } = conversion(projectId, catalogue);
-
-  const snapshot = mock<IEstimateReviewSnapshot>({
-    projectId,
-    customerId,
-    lines: [
-      {
-        sku: 'QA-ARCHITECT-001',
-        description: 'התקנת מפזר אוויר',
-        catalogueItemId,
-        source: 'manual',
-        areaId: randomUUID(),
-        areaName: 'דירה טיפוסית',
-        quantity: '4.0000',
-        unit: 'יחידה',
-        unitPrice: '95.0000',
-        total: '380.00',
-        provenance: null,
-      },
-    ],
-    planIds: [randomUUID()],
-  });
-  projects.quotationSnapshot.mockResolvedValue(
-    mock<IProject>({
-      id: projectId,
-      customerId,
-      parentProjectId: null,
-      projectType: mock<IProjectType>({ canHaveApartments: true }),
-    }),
-  );
-  repository.revision.mockResolvedValue({
-    status: 'sketch',
-    version,
-    snapshot,
-    quotationId: null,
-    quotationUnavailable: false,
-  });
-  repository.linkQuotation.mockImplementation((_id, _version, quotationId) => {
-    repository.revision.mockResolvedValue({
-      status: 'approved',
-      version,
-      snapshot,
-      quotationId,
-      quotationUnavailable: false,
-    });
-    return Promise.resolve();
-  });
-
-  const drive = mock<ProjectDriveService>();
-  drive.isArchitectUploadFolder.mockResolvedValue(true);
-  const tx = new DatabaseTransactionService(fixture.database());
-  const uploads = new ArchitectQuotationService(
-    drive,
-    projects,
-    fixture.service(),
-    new QuotationRepository(),
-    tx,
-  );
-  const upload = {
-    projectId,
-    actor: {
-      ...actor,
-      permissions: actor.permissions
-        .filter((permission) => permission !== 'quotations.create')
-        .concat(
-          PERMISSIONS.DRIVE_UPLOAD,
-          PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+it.each([
+  ['building', true, 'private_client'],
+  ['commercial', false, 'company'],
+])(
+  'approves a %s estimate without creating or overwriting a quotation',
+  async (_label, building, fieldSet) => {
+    const typeId = randomUUID();
+    const db = fixture.database();
+    await db.query(
+      'INSERT INTO project_types(id,can_have_apartments,detail_field_set) VALUES ($typeId,$building,$fieldSet)',
+      { bind: { typeId, building, fieldSet } },
+    );
+    await db.query(
+      'UPDATE projects SET project_type_id=$typeId WHERE id=$projectId',
+      { bind: { typeId, projectId } },
+    );
+    try {
+      const { repository, service } = conversion(projectId);
+      await service.approve({ id, actor }, version);
+      expect(repository.approve).toHaveBeenCalledTimes(1);
+      expect(repository.linkQuotation).not.toHaveBeenCalled();
+      await expect(
+        service.createQuotation({ id, actor }, { version }),
+      ).rejects.toMatchObject({ status: 409 });
+      const quotations = fixture.service();
+      await expect(
+        quotations.create({ projectId, customerId }, actor),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(
+        (await fixture.links().read(fixture.taskId, actor)).canCreate,
+      ).toBe(false);
+      await expect(
+        quotations.createForTask(fixture.taskId, actor),
+      ).rejects.toMatchObject({ status: 409 });
+      const automaticId = await db.transaction((tx) =>
+        quotations.createDraft(
+          { projectId, customerId },
+          actor,
+          tx,
+          'architect-upload',
         ),
-    },
-    folderId: 'architect-folder',
-    files: [
-      {
-        id: 'pdf-one',
-        name: 'תוכנית.pdf',
-        isFolder: false,
-        mimeType: 'application/pdf',
-        size: 10,
-        modifiedTime: null,
-        webViewLink: null,
-      },
-    ],
-  };
-  await uploads.createForArchitectUpload(upload);
-  await uploads.createForArchitectUpload(upload);
-  const first = await tx.run((transaction) =>
-    new QuotationRepository().architectDraft(projectId, transaction),
-  );
-  expect(first).toEqual(expect.any(String));
-  expect(await fixture.service().getById(first as string)).toMatchObject({
-    customerId,
-    projectId,
-    status: 'draft',
-    sections: [],
-  });
-
-  await service.approve({ id, actor }, version);
-  await service.approve({ id, actor }, version);
-  const linked = await service.createQuotation({ id, actor }, { version });
-  expect(linked.quotationId).toBe(first);
-  expect(await fixture.service().getById(linked.quotationId)).toMatchObject({
-    customerId,
-    projectId,
-    status: 'draft',
-    sections: [
-      {
-        title: 'דירה טיפוסית',
-        items: [
-          expect.objectContaining({
-            catalogueItemId,
-            quantity: '4.0000',
-            quotedPrice: '95.0000',
-          }),
-        ],
-      },
-    ],
-  });
-  expect(repository.linkQuotation.mock.calls).toHaveLength(1);
-  expect(
-    (await fixture.database().query('SELECT id FROM quotations'))[0],
-  ).toEqual([{ id: linked.quotationId }]);
-});
-
+      );
+      expect((await db.query('SELECT id FROM quotations'))[0]).toEqual([
+        { id: automaticId },
+      ]);
+      await expect(
+        quotations.clone(
+          automaticId,
+          { sourceVersion: 1, targetBrand: 'other', mappings: [] },
+          actor,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      const existing = await quotations.getById(automaticId);
+      expect(existing.primaryProject?.automaticQuotation).toBe(true);
+      const apartmentId = randomUUID();
+      await db.query(
+        'INSERT INTO projects(id,customer_id,parent_project_id,project_type_id) VALUES ($apartmentId,$customerId,$projectId,$typeId)',
+        { bind: { apartmentId, customerId, projectId, typeId } },
+      );
+      expect(
+        (await quotations.create({ projectId: apartmentId, customerId }, actor))
+          .projectId,
+      ).toBe(apartmentId);
+    } finally {
+      await db.query(
+        'UPDATE projects SET project_type_id=NULL WHERE project_type_id=$typeId',
+        { bind: { typeId } },
+      );
+    }
+  },
+);
 it('keeps the manual quotation flow for an apartment estimate', async () => {
   const { repository, service, projects } = conversion(projectId);
   projects.quotationSnapshot.mockResolvedValue(

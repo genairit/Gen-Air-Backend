@@ -1,6 +1,7 @@
 import {
   architectQuotationLock,
   canProcessArchitectUpload,
+  isAutomaticQuotationProject,
 } from './constants/architect-quotation.constant';
 
 import { Injectable } from '@nestjs/common';
@@ -9,6 +10,7 @@ import { QuotationService } from './quotation.service';
 import { QuotationRepository } from './quotation.repository';
 import { ProjectService } from '@Modules/project/project.service';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
+import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { IProjectFilesUploadedEvent } from '@Interfaces/domain-event.interface';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -27,6 +29,7 @@ export class ArchitectQuotationService {
     private readonly quotations: QuotationService,
     private readonly repository: QuotationRepository,
     private readonly transactions: DatabaseTransactionService,
+    private readonly analysis: ArchitectAnalysisRepository,
   ) {}
 
   @OnEvent(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, { suppressErrors: false })
@@ -44,12 +47,7 @@ export class ArchitectQuotationService {
     if (!fileIds.length) return;
 
     const project = await this.projects.quotationSnapshot(projectId);
-    if (
-      project.parentProjectId ||
-      !project.projectType?.canHaveApartments ||
-      !project.customerId
-    )
-      return;
+    if (!isAutomaticQuotationProject(project) || !project.customerId) return;
     if (!(await this.projectDrive.isArchitectUploadFolder(project, folderId)))
       return;
 
@@ -68,8 +66,7 @@ export class ArchitectQuotationService {
       );
       if (
         !customerId ||
-        current.parentProjectId ||
-        !current.projectType?.canHaveApartments ||
+        !isAutomaticQuotationProject(current) ||
         current.driveFolderId !== project.driveFolderId
       )
         return;
@@ -89,13 +86,16 @@ export class ArchitectQuotationService {
           { customerId, projectId },
           actor,
           transaction,
+          'architect-upload',
         ));
-      await this.repository.linkArchitectDraft(
+      const changed = await this.repository.linkArchitectDraft(
         projectId,
         quotationId,
         fileIds,
         transaction,
       );
+      if (changed)
+        await this.analysis.queueNewFiles(projectId, actor.id, transaction);
     });
   }
 }

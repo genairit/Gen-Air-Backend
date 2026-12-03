@@ -87,6 +87,14 @@ export interface IProject
   apartmentOwnership: ApartmentOwnershipType | null;
 }
 
+export interface IProjectQuotationContext extends Pick<
+  IProject,
+  'id' | 'customerId'
+> {
+  parentProjectId?: string | null;
+  projectType?: Pick<IProjectType, 'canHaveApartments' | 'detailFieldSet'>;
+}
+
 export interface IProjectWaitingReason {
   waitingReason: string | null;
 }
