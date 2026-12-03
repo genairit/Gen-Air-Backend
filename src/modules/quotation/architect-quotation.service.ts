@@ -169,7 +169,10 @@ export class ArchitectQuotationService {
           fileIds,
           transaction,
         );
-        if (changed || membershipChanged || intake.sourceFingerprint) {
+        const revisedInDrive =
+          intake.sourceFingerprint !== null &&
+          !intake.sourceFingerprint.startsWith('upload:');
+        if (changed || membershipChanged || revisedInDrive) {
           await this.analysis.queueNewFiles(projectId, actor.id, transaction);
         }
       } else {
