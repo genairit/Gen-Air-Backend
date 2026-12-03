@@ -6,6 +6,7 @@ import {
   Patch,
   Param,
   Query,
+  Header,
   Logger,
   Delete,
   HttpCode,
@@ -125,6 +126,7 @@ export class ProjectDriveController {
   }
 
   @Post(':projectId/files')
+  @Header('Access-Control-Expose-Headers', 'X-Genair-Architect-Draft')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FilesInterceptor(
@@ -160,6 +162,7 @@ export class ProjectDriveController {
           event,
         );
       } catch (error) {
+        // CR: Expose the retry-status header to cross-origin browser clients so this successful upload can offer quotation recovery.
         response.setHeader('X-Genair-Architect-Draft', 'pending');
         this.logger.error(
           `Post-upload processing failed for project ${projectId}`,
