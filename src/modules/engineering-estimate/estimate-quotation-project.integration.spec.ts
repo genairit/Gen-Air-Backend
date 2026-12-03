@@ -61,6 +61,10 @@ const conversion = (
 };
 beforeAll(async () => {
   await fixture.start();
+  // Estimate revisions are mocked except for the quotation repository lookup.
+  await fixture
+    .database()
+    .query('CREATE TABLE engineering_estimate_revisions (quotation_id uuid)');
   await fixture
     .database()
     .query(
