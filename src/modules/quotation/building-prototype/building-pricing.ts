@@ -164,14 +164,15 @@ function quoteLine(
   provenance: string,
   item?: TArchitectCatalogueItem,
 ): IEstimateLine {
+  const unitPrice = round(price);
   return {
     sku: item?.sku ?? GENERIC_ITEM_SKU,
     unit,
     areaId: areaName,
     areaName,
     quantity: String(quantity),
-    total: round(quantity * price).toFixed(2),
-    unitPrice: price.toFixed(2),
+    total: round(quantity * unitPrice).toFixed(2),
+    unitPrice: unitPrice.toFixed(2),
     description,
     provenance,
     catalogueItemId: item?.id ?? BUILDING_GENERIC_ITEM_ID,
