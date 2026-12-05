@@ -8,6 +8,7 @@ import type { ICommercialPricedOption } from './commercial-pricing';
 import { CommercialIntakeRepository } from './commercial-intake.repository';
 import type { IArchitectAnalysisJob } from '../architect-analysis.repository';
 import { toAuthorizedUser } from '@Modules/auth/utilities/authorized-user.utility';
+import { isAutomaticQuotationProject } from '../constants/architect-quotation.constant';
 
 const optionKey = (option: ICommercialPricedOption) =>
   option.name.trim().toUpperCase();
@@ -25,8 +26,23 @@ export class CommercialDraftsService {
   async apply(
     job: IArchitectAnalysisJob,
     options: ICommercialPricedOption[],
+    building: boolean,
     transaction: Transaction,
   ) {
+    const snapshot = await this.projects.quotationSnapshot(
+      job.projectId,
+      transaction,
+    );
+    if (
+      building !== Boolean(snapshot.projectType?.canHaveApartments) ||
+      !isAutomaticQuotationProject(snapshot)
+    )
+      return { version: null, links: [] };
+    await this.intakes.register(
+      job.projectId,
+      snapshot.projectTypeId,
+      transaction,
+    );
     const intake = await this.intakes.get(job.projectId, transaction);
     const previous = new Map(Object.entries(intake?.alternativeQuotes ?? {}));
     const primaryKey = [...previous.entries()].find(
@@ -42,17 +58,25 @@ export class CommercialDraftsService {
       transaction,
     );
     if (!user || !customerId || !intake)
-      throw new Error('Commercial quotation context is unavailable');
+      throw new Error('Project quotation context is unavailable');
 
     const actor = toAuthorizedUser(user, []);
     const result = new Map<string, { quotationId: string; version: number }>();
-    for (const option of options) {
+    const ordered = [
+      primary,
+      ...options.filter((option) => option !== primary),
+    ];
+    for (const option of ordered) {
       const key = optionKey(option);
+      const isPrimary = option === primary;
+      const current = {
+        quotationId: job.quotationId,
+        version: job.quoteVersion ?? 1,
+      };
       const existing =
-        previous.get(key) ??
-        (!primaryKey && option === primary
-          ? { quotationId: job.quotationId, version: job.quoteVersion ?? 1 }
-          : undefined);
+        building && isPrimary
+          ? current
+          : (previous.get(key) ?? (!primaryKey && isPrimary ? current : null));
       const write = ({
         quotationId,
         version,
@@ -67,12 +91,14 @@ export class CommercialDraftsService {
             actorId: job.actorId,
             expectedVersion: version,
             lines: option.quoteLines,
-            buildingPrototype: false,
+            buildingPrototype: building,
           },
           transaction,
         );
       let quotationId = existing?.quotationId;
       let version = existing ? await write(existing) : null;
+      if (building && isPrimary && version === null)
+        return { version: null, links: [] };
       if (!quotationId || version === null) {
         quotationId = await this.quotations.createDraft(
           { projectId: job.projectId, customerId },
@@ -82,7 +108,7 @@ export class CommercialDraftsService {
         );
         version = await write({ quotationId, version: 1 });
         if (version === null)
-          throw new Error('New commercial quotation is unavailable');
+          throw new Error('New project quotation is unavailable');
       }
       result.set(key, { quotationId, version });
     }
@@ -100,10 +126,7 @@ export class CommercialDraftsService {
       Object.fromEntries([...previous, ...result]),
       transaction,
     );
-    const links = [
-      primary,
-      ...options.filter((option) => option !== primary),
-    ].map((option) => ({
+    const links = ordered.map((option) => ({
       name: option.name,
       quotationId: result.get(optionKey(option))!.quotationId,
     }));

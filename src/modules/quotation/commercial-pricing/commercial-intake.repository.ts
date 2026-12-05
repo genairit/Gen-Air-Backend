@@ -17,13 +17,17 @@ export class CommercialIntakeRepository {
     @Inject(ProviderNames.SEQUELIZE) private readonly db: Sequelize,
   ) {}
 
-  async register(projectId: string, projectTypeId: string): Promise<void> {
+  async register(
+    projectId: string,
+    projectTypeId: string,
+    transaction?: Transaction,
+  ): Promise<void> {
     await this.db.query(
       `INSERT INTO commercial_architect_intakes(project_id)
        SELECT id FROM projects WHERE id=$projectId AND project_type_id=$projectTypeId
          AND parent_project_id IS NULL AND deleted_at IS NULL
        ON CONFLICT (project_id) DO NOTHING`,
-      { bind: { projectId, projectTypeId } },
+      { bind: { projectId, projectTypeId }, transaction },
     );
   }
 

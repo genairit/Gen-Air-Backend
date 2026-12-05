@@ -86,16 +86,6 @@ export class ArchitectQuotationService {
     expectedSheets: { number: string; revision: string }[],
     actorId: string,
   ): Promise<void> {
-    const typeId = EnvironmentManager.get('COMMERCIAL_PROJECT_TYPE_ID');
-    const snapshot = await this.projects.quotationSnapshot(projectId);
-    if (
-      !typeId ||
-      snapshot.projectTypeId !== typeId ||
-      snapshot.parentProjectId
-    ) {
-      throw new ConflictException('רשימת גיליונות זמינה בתיק מסחרי בלבד');
-    }
-    await this.intakes.register(projectId, typeId);
     await this.transactions.run(async (transaction) => {
       await this.transactions.lockKey(
         architectQuotationLock(projectId),
@@ -105,9 +95,16 @@ export class ArchitectQuotationService {
         projectId,
         transaction,
       );
-      if (current.projectTypeId !== typeId || current.parentProjectId) {
-        throw new ConflictException('התיק אינו מסחרי עוד');
+      if (!isAutomaticQuotationProject(current)) {
+        throw new ConflictException(
+          'רשימת גיליונות זמינה בתיק עם תמחור אוטומטי בלבד',
+        );
       }
+      await this.intakes.register(
+        projectId,
+        current.projectTypeId,
+        transaction,
+      );
       await this.intakes.setExpectedSheets(
         projectId,
         expectedSheets,
@@ -232,10 +229,6 @@ export class ArchitectQuotationService {
     const commercialTypeId = EnvironmentManager.get(
       'COMMERCIAL_PROJECT_TYPE_ID',
     );
-    if (commercialTypeId && project.projectTypeId === commercialTypeId) {
-      await this.intakes.register(projectId, commercialTypeId);
-    }
-
     return this.transactions.run(async (transaction) => {
       await this.transactions.lockKey(
         architectQuotationLock(projectId),
@@ -256,6 +249,11 @@ export class ArchitectQuotationService {
       )
         return false;
 
+      await this.intakes.register(
+        projectId,
+        current.projectTypeId,
+        transaction,
+      );
       const changed = await this.attachFiles(
         projectId,
         customerId,
