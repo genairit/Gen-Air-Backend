@@ -25,8 +25,23 @@ export class CommercialDraftsService {
   async apply(
     job: IArchitectAnalysisJob,
     options: ICommercialPricedOption[],
+    building: boolean,
     transaction: Transaction,
   ) {
+    const snapshot = await this.projects.quotationSnapshot(
+      job.projectId,
+      transaction,
+    );
+    if (
+      building !== Boolean(snapshot.projectType?.canHaveApartments) ||
+      snapshot.parentProjectId
+    )
+      return { version: null, links: [] };
+    await this.intakes.register(
+      job.projectId,
+      snapshot.projectTypeId,
+      transaction,
+    );
     const intake = await this.intakes.get(job.projectId, transaction);
     const previous = new Map(Object.entries(intake?.alternativeQuotes ?? {}));
     const primaryKey = [...previous.entries()].find(
@@ -67,7 +82,7 @@ export class CommercialDraftsService {
             actorId: job.actorId,
             expectedVersion: version,
             lines: option.quoteLines,
-            buildingPrototype: false,
+            buildingPrototype: building,
           },
           transaction,
         );

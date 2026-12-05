@@ -1,9 +1,4 @@
 import {
-  priceBuildingTakeoff,
-  buildingCatalogueReferences,
-} from './building-prototype/building-pricing';
-
-import {
   priceCommercialTakeoff,
   commercialCatalogueReferences,
 } from './commercial-pricing/commercial-pricing';
@@ -19,7 +14,6 @@ import { QuotationService } from './quotation.service';
 import { ProjectService } from '@Modules/project/project.service';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
-import { EnvironmentManager } from '@Utilities/environment-manager.utility';
 import type { IArchitectAnalysisJob } from './architect-analysis.repository';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
@@ -149,16 +143,7 @@ export class ArchitectPlanProcessingService
     }
 
     const buildingPrototype = project.projectType?.canHaveApartments === true;
-    const commercialTypeId = EnvironmentManager.get(
-      'COMMERCIAL_PROJECT_TYPE_ID',
-    );
-    const commercial =
-      Boolean(commercialTypeId) && project.projectTypeId === commercialTypeId;
-    const mode = buildingPrototype
-      ? 'building'
-      : commercial
-        ? 'commercial'
-        : undefined;
+    const mode = buildingPrototype ? 'building' : 'commercial';
     const analysis = files.length
       ? await this.reader.read(files, mode)
       : { areas: [], questions: [] };
@@ -177,49 +162,39 @@ export class ArchitectPlanProcessingService
         if (intake?.expectedSheets.length)
           takeoff.expectedSheets = intake.expectedSheets;
       }
-      const building = analysis.building;
-      const catalogue =
-        building || takeoff
-          ? await this.pricing.catalogueForReferences(
-              building
-                ? buildingCatalogueReferences(building)
-                : takeoff
-                  ? commercialCatalogueReferences(takeoff)
-                  : [],
+      const pricing = takeoff
+        ? priceCommercialTakeoff(
+            takeoff,
+            await this.pricing.catalogueForReferences(
+              commercialCatalogueReferences(takeoff),
               transaction,
-            )
-          : new Map();
-      const buildingPricing = building
-        ? priceBuildingTakeoff(building, catalogue)
+            ),
+          )
         : null;
-      const commercialPricing = takeoff
-        ? priceCommercialTakeoff(takeoff, catalogue)
-        : null;
-      const priced =
-        buildingPricing ??
-        (commercialPricing
-          ? {
-              lines: commercialPricing.options[0]?.quoteLines ?? [],
-              questions: commercialPricing.questions,
-            }
-          : await this.pricing.price(analysis, transaction));
       const allQuestions = [
         ...new Set([
           ...questions,
           ...analysis.questions,
-          ...priced.questions,
-          ...(files.length &&
-          ((mode === 'building' && !analysis.building) ||
-            (mode === 'commercial' && !takeoff))
+          ...(pricing?.questions ?? []),
+          ...(files.length && !takeoff
             ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
             : []),
         ]),
       ];
+      if (
+        !pricing?.options.some((option) => option.quoteLines.length) &&
+        !allQuestions.length
+      ) {
+        allQuestions.push(
+          'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
+        );
+      }
       const commercialResult =
-        commercialPricing && !allQuestions.length
+        pricing && !allQuestions.length
           ? await this.commercialDrafts.apply(
               job,
-              commercialPricing.options,
+              pricing.options,
+              buildingPrototype,
               transaction,
             )
           : null;
@@ -231,16 +206,11 @@ export class ArchitectPlanProcessingService
               projectId: job.projectId,
               actorId: job.actorId,
               expectedVersion: job.quoteVersion ?? 1,
-              lines: allQuestions.length && mode ? [] : priced.lines,
+              lines: [],
               buildingPrototype,
             },
             transaction,
           );
-      if (!priced.lines.length && allQuestions.length === 0) {
-        allQuestions.push(
-          'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
-        );
-      }
       await this.repository.complete(
         job,
         {
@@ -251,21 +221,18 @@ export class ArchitectPlanProcessingService
                 ? 'needs_information'
                 : 'ready',
           questions: allQuestions.slice(0, 50),
-          evidence: analysis.building
-            ? [
-                analysis.building,
-                { catalogueItems: buildingPricing?.pricedItems ?? [] },
-              ]
-            : analysis.commercial && commercialPricing
+          evidence:
+            takeoff && pricing
               ? [
                   {
                     kind: 'commercial',
-                    takeoff: analysis.commercial,
-                    options: commercialPricing.options,
+                    questions: allQuestions.slice(0, 50),
+                    takeoff,
+                    options: pricing.options,
                     links: commercialResult?.links ?? [],
                   },
                 ]
-              : analysis.areas,
+              : [],
           quoteVersion: version ?? job.quoteVersion,
         },
         transaction,

@@ -10,12 +10,6 @@ import {
 } from '@Modules/jenny/constants/jenny.constant';
 
 import {
-  buildingTakeoffSchema,
-  BUILDING_TAKEOFF_FORMAT,
-  BUILDING_TAKEOFF_INSTRUCTIONS,
-} from './building-prototype/building-extraction';
-
-import {
   commercialTakeoffSchema,
   COMMERCIAL_TAKEOFF_FORMAT,
   COMMERCIAL_TAKEOFF_INSTRUCTIONS,
@@ -132,18 +126,19 @@ export class ArchitectPlanReader {
       timeout: 2 * TIME_UNITS.MINUTE_MS,
       maxRetries: 0,
     });
-    const instructions =
-      mode === 'building'
-        ? BUILDING_TAKEOFF_INSTRUCTIONS
-        : mode === 'commercial'
-          ? COMMERCIAL_TAKEOFF_INSTRUCTIONS
-          : ARCHITECT_PLAN_INSTRUCTIONS;
-    const format =
-      mode === 'building'
-        ? BUILDING_TAKEOFF_FORMAT
-        : mode === 'commercial'
-          ? COMMERCIAL_TAKEOFF_FORMAT
-          : ARCHITECT_PLAN_RESPONSE_FORMAT;
+    const instructions = mode
+      ? [
+          COMMERCIAL_TAKEOFF_INSTRUCTIONS,
+          mode === 'building'
+            ? 'For multifamily buildings, separate each building, apartment type, floor and shared system. Use documented repetition counts and include the basis for each multiplier. If scope covers public ventilation or smoke extraction only, exclude apartment systems. Check each floor and shaft for smoke elbows and rooftop fans where applicable.'
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : ARCHITECT_PLAN_INSTRUCTIONS;
+    const format = mode
+      ? COMMERCIAL_TAKEOFF_FORMAT
+      : ARCHITECT_PLAN_RESPONSE_FORMAT;
     const response = await client.responses.create({
       model: EnvironmentManager.get(JENNY_ENVIRONMENT_KEYS.MODEL, {
         defaultValue: JENNY_SETTINGS.DEFAULT_MODEL,
@@ -162,28 +157,10 @@ export class ArchitectPlanReader {
     } catch {
       throw new Error('Architect plan analysis returned invalid JSON');
     }
-    if (mode === 'building') {
-      const parsed = buildingTakeoffSchema.validate(output);
-      if (parsed.error)
-        throw new Error('Building plan analysis returned invalid data');
-      const takeoff = parsed.value;
-      for (const row of [...takeoff.apartments, ...takeoff.publicLines]) {
-        if (row.page > (pages.get(row.sourceId) ?? 0)) {
-          throw new Error(
-            'Building analysis contains an invalid source reference',
-          );
-        }
-      }
-      return {
-        areas: [],
-        building: takeoff,
-        questions: [...questions, ...takeoff.questions],
-      };
-    }
-    if (mode === 'commercial') {
+    if (mode) {
       const parsed = commercialTakeoffSchema.validate(output);
       if (parsed.error)
-        throw new Error('Commercial plan analysis returned invalid data');
+        throw new Error('Project takeoff returned invalid data');
       const takeoff = parsed.value;
       const sources = [
         ...takeoff.receivedSheets,
@@ -196,9 +173,7 @@ export class ArchitectPlanReader {
           (source) => source.page > (pages.get(source.sourceId) ?? 0),
         )
       ) {
-        throw new Error(
-          'Commercial analysis contains an invalid source reference',
-        );
+        throw new Error('Project takeoff contains an invalid source reference');
       }
       return {
         areas: [],
