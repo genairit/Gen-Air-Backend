@@ -62,7 +62,7 @@ const ruleAccessories = (
     ({ catalogueCode }) => !isAccessoryIncluded(catalogueCode, equipment),
   );
 
-const measure = (
+const accumulateMeasurement = (
   measured: Map<string, MeasuredItem>,
   { area, item, description, quantity, evidence }: TMeasurement,
 ): void => {
@@ -196,10 +196,10 @@ export class ArchitectPlanPricingService {
         )
       ).map((item) => [item.sku, item]),
     );
-    const [generic] = await this.catalogue.getByIds(
-      [BUILDING_GENERIC_ITEM_ID],
-      transaction,
-    );
+    const generic =
+      (
+        await this.catalogue.getByIds([BUILDING_GENERIC_ITEM_ID], transaction)
+      ).find((item) => item.id === BUILDING_GENERIC_ITEM_ID) ?? null;
     const citations = new Map<string, string>();
     const measured = new Map<string, MeasuredItem>();
     for (const area of analysis.areas) {
@@ -269,7 +269,7 @@ export class ArchitectPlanPricingService {
         const description =
           priced?.description ??
           `${unmatchedName} · ${line.description.trim()} · יש לבחור דגם`;
-        measure(measured, {
+        accumulateMeasurement(measured, {
           area: name,
           item,
           description,
@@ -284,7 +284,7 @@ export class ArchitectPlanPricingService {
             );
             continue;
           }
-          measure(measured, {
+          accumulateMeasurement(measured, {
             area: name,
             item: accessoryItem,
             description: accessoryItem.description,

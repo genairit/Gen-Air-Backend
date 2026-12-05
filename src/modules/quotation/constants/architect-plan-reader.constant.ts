@@ -1,4 +1,7 @@
-import type { TEngineeringEquipment } from '@Modules/engineering-estimate/quantity-rules';
+import {
+  ENGINEERING_EQUIPMENT,
+  type EngineeringEquipmentType,
+} from '@Modules/engineering-estimate/quantity-rules';
 
 export const ARCHITECT_PLAN_ROLE = {
   WALL: 'wall',
@@ -24,15 +27,15 @@ export type ArchitectPlanReadModeType =
 
 export const ARCHITECT_PLAN_RULE_EQUIPMENT: Record<
   ArchitectPlanRoleType,
-  TEngineeringEquipment
+  EngineeringEquipmentType
 > = {
-  [ARCHITECT_PLAN_ROLE.WALL]: 'vrf-wall',
-  [ARCHITECT_PLAN_ROLE.CONCEALED]: 'vrf-concealed',
-  [ARCHITECT_PLAN_ROLE.CASSETTE]: 'vrf-cassette',
-  [ARCHITECT_PLAN_ROLE.MINI_CENTRAL]: 'mini-central',
-  [ARCHITECT_PLAN_ROLE.VRF_OUTDOOR]: 'vrf-outdoor',
-  [ARCHITECT_PLAN_ROLE.OUTDOOR]: 'other',
-  [ARCHITECT_PLAN_ROLE.OTHER]: 'other',
+  [ARCHITECT_PLAN_ROLE.WALL]: ENGINEERING_EQUIPMENT.VRF_WALL,
+  [ARCHITECT_PLAN_ROLE.CONCEALED]: ENGINEERING_EQUIPMENT.VRF_CONCEALED,
+  [ARCHITECT_PLAN_ROLE.CASSETTE]: ENGINEERING_EQUIPMENT.VRF_CASSETTE,
+  [ARCHITECT_PLAN_ROLE.MINI_CENTRAL]: ENGINEERING_EQUIPMENT.MINI_CENTRAL,
+  [ARCHITECT_PLAN_ROLE.VRF_OUTDOOR]: ENGINEERING_EQUIPMENT.VRF_OUTDOOR,
+  [ARCHITECT_PLAN_ROLE.OUTDOOR]: ENGINEERING_EQUIPMENT.OTHER,
+  [ARCHITECT_PLAN_ROLE.OTHER]: ENGINEERING_EQUIPMENT.OTHER,
 };
 
 export const ARCHITECT_PLAN_ROLE_LABEL: Record<ArchitectPlanRoleType, string> =

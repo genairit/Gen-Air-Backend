@@ -15,18 +15,22 @@ export const ESTIMATE_ACCESSORY = {
 const DUCT_ALLOWANCE = 1.3;
 const DUCT_METRES_PER_BEND = 1;
 
-export type TEngineeringEquipment =
-  | 'mini-central'
-  | 'vrf-wall'
-  | 'vrf-concealed'
-  | 'vrf-cassette'
-  | 'vrf-outdoor'
-  | 'other';
+export const ENGINEERING_EQUIPMENT = {
+  MINI_CENTRAL: 'mini-central',
+  VRF_WALL: 'vrf-wall',
+  VRF_CONCEALED: 'vrf-concealed',
+  VRF_CASSETTE: 'vrf-cassette',
+  VRF_OUTDOOR: 'vrf-outdoor',
+  OTHER: 'other',
+} as const;
+
+export type EngineeringEquipmentType =
+  (typeof ENGINEERING_EQUIPMENT)[keyof typeof ENGINEERING_EQUIPMENT];
 
 interface IEngineeringMeasurements {
   shelterSupply: boolean;
   pipeMetresIncludingRise: number;
-  equipment: TEngineeringEquipment;
+  equipment: EngineeringEquipmentType;
   distribution:
     | { kind: 'none' | 'manifold' }
     | { kind: 'duct'; catalogueCode: string; metres: number; bends: number };
@@ -42,19 +46,21 @@ interface IAccessoryInclusions {
   includesThermostat: boolean;
 }
 
-const accessoryCodes: Record<TEngineeringEquipment, readonly string[]> = {
-  'mini-central': [ESTIMATE_ACCESSORY.installationControl],
-  'vrf-wall': [ESTIMATE_ACCESSORY.remote],
-  'vrf-concealed': [
+const accessoryCodes: Record<EngineeringEquipmentType, readonly string[]> = {
+  [ENGINEERING_EQUIPMENT.MINI_CENTRAL]: [
+    ESTIMATE_ACCESSORY.installationControl,
+  ],
+  [ENGINEERING_EQUIPMENT.VRF_WALL]: [ESTIMATE_ACCESSORY.remote],
+  [ENGINEERING_EQUIPMENT.VRF_CONCEALED]: [
     ESTIMATE_ACCESSORY.thermostat,
     ESTIMATE_ACCESSORY.installationControl,
   ],
-  'vrf-cassette': [
+  [ENGINEERING_EQUIPMENT.VRF_CASSETTE]: [
     ESTIMATE_ACCESSORY.thermostat,
     ESTIMATE_ACCESSORY.installationControl,
   ],
-  'vrf-outdoor': [ESTIMATE_ACCESSORY.branch],
-  other: [],
+  [ENGINEERING_EQUIPMENT.VRF_OUTDOOR]: [ESTIMATE_ACCESSORY.branch],
+  [ENGINEERING_EQUIPMENT.OTHER]: [],
 };
 
 export const isAccessoryIncluded = (
