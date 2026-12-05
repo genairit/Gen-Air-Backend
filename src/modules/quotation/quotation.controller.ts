@@ -146,8 +146,7 @@ export class QuotationController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
   ): Promise<StreamableFile> {
     const evidence = await this.architectAnalysis.commercialCosting(projectId);
-    if (!evidence)
-      throw new NotFoundException('אין גיליון תמחור מסחרי זמין לתיק');
+    if (!evidence) throw new NotFoundException('אין גיליון תמחור זמין לתיק');
     return new StreamableFile(await commercialCostingWorkbook(evidence), {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       disposition: 'attachment; filename="commercial-costing.xlsx"',

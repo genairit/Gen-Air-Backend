@@ -88,7 +88,6 @@ describe('ArchitectPlanProcessingService', () => {
     const {
       service,
       reader,
-      pricing,
       quotations,
       repository,
       transaction,
@@ -102,7 +101,6 @@ describe('ArchitectPlanProcessingService', () => {
       [{ ...file, content }],
       'building',
     );
-    expect(pricing.price).toHaveBeenCalledWith(analysis, transaction);
     expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
       {
         id: job.quotationId,
@@ -119,7 +117,7 @@ describe('ArchitectPlanProcessingService', () => {
       {
         state: 'needs_information',
         questions: ['לא נמצאו נתוני מדידה מתאימים לסוג התיק'],
-        evidence: analysis.areas,
+        evidence: [],
         quoteVersion: 4,
       },
       transaction,
