@@ -10,6 +10,11 @@ import type { IArchitectAnalysisJob } from '../architect-analysis.repository';
 import { toAuthorizedUser } from '@Modules/auth/utilities/authorized-user.utility';
 import { isAutomaticQuotationProject } from '../constants/architect-quotation.constant';
 
+interface ICommercialDraftsResult {
+  version: number | null;
+  links: { name: string; quotationId: string }[];
+}
+
 const optionKey = (option: ICommercialPricedOption) =>
   option.name.trim().toUpperCase();
 
@@ -26,18 +31,19 @@ export class CommercialDraftsService {
   async apply(
     job: IArchitectAnalysisJob,
     options: ICommercialPricedOption[],
-    building: boolean,
     transaction: Transaction,
-  ) {
+  ): Promise<ICommercialDraftsResult> {
     const snapshot = await this.projects.quotationSnapshot(
       job.projectId,
       transaction,
     );
-    if (
-      building !== Boolean(snapshot.projectType?.canHaveApartments) ||
-      !isAutomaticQuotationProject(snapshot)
-    )
+    const isBuildingProject = snapshot.projectType?.canHaveApartments === true;
+    const isManualProject = !isAutomaticQuotationProject(snapshot);
+
+    if (isBuildingProject || isManualProject) {
       return { version: null, links: [] };
+    }
+
     await this.intakes.register(
       job.projectId,
       snapshot.projectTypeId,
@@ -73,10 +79,9 @@ export class CommercialDraftsService {
         quotationId: job.quotationId,
         version: job.quoteVersion ?? 1,
       };
+      const adoptsCurrentQuotation = !primaryKey && isPrimary;
       const existing =
-        building && isPrimary
-          ? current
-          : (previous.get(key) ?? (!primaryKey && isPrimary ? current : null));
+        previous.get(key) ?? (adoptsCurrentQuotation ? current : null);
       const write = ({
         quotationId,
         version,
@@ -91,14 +96,12 @@ export class CommercialDraftsService {
             actorId: job.actorId,
             expectedVersion: version,
             lines: option.quoteLines,
-            buildingPrototype: building,
+            buildingPrototype: false,
           },
           transaction,
         );
       let quotationId = existing?.quotationId;
       let version = existing ? await write(existing) : null;
-      if (building && isPrimary && version === null)
-        return { version: null, links: [] };
       if (!quotationId || version === null) {
         quotationId = await this.quotations.createDraft(
           { projectId: job.projectId, customerId },

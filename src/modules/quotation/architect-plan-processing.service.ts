@@ -18,6 +18,7 @@ import type { IArchitectAnalysisJob } from './architect-analysis.repository';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { ARCHITECT_PLAN_READ_MODE } from './constants/architect-plan-reader.constant';
 import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
@@ -143,7 +144,9 @@ export class ArchitectPlanProcessingService
     }
 
     const buildingPrototype = project.projectType?.canHaveApartments === true;
-    const mode = buildingPrototype ? 'building' : 'commercial';
+    const mode = buildingPrototype
+      ? ARCHITECT_PLAN_READ_MODE.BUILDING
+      : ARCHITECT_PLAN_READ_MODE.COMMERCIAL;
     const analysis = files.length
       ? await this.reader.read(files, mode)
       : { areas: [], questions: [] };
@@ -171,32 +174,37 @@ export class ArchitectPlanProcessingService
             ),
           )
         : null;
+      const hasFiles = files.length > 0;
+      const isMissingCommercialTakeoff =
+        hasFiles && !takeoff && !buildingPrototype;
+      const buildingPricing =
+        buildingPrototype && hasFiles
+          ? await this.pricing.price(analysis, transaction)
+          : null;
       const allQuestions = [
         ...new Set([
           ...questions,
           ...analysis.questions,
           ...(pricing?.questions ?? []),
-          ...(files.length && !takeoff
+          ...(buildingPricing?.questions ?? []),
+          ...(isMissingCommercialTakeoff
             ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
             : []),
         ]),
       ];
-      if (
-        !pricing?.options.some((option) => option.quoteLines.length) &&
-        !allQuestions.length
-      ) {
+      const hasBuildingLines = (buildingPricing?.lines.length ?? 0) > 0;
+      const hasCommercialLines =
+        pricing?.options.some((option) => option.quoteLines.length > 0) ??
+        false;
+      const hasQuoteLines = hasBuildingLines || hasCommercialLines;
+      if (!hasQuoteLines && !allQuestions.length) {
         allQuestions.push(
           'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
         );
       }
       const commercialResult =
         pricing && !allQuestions.length
-          ? await this.commercialDrafts.apply(
-              job,
-              pricing.options,
-              buildingPrototype,
-              transaction,
-            )
+          ? await this.commercialDrafts.apply(job, pricing.options, transaction)
           : null;
       const version = commercialResult
         ? commercialResult.version
@@ -206,7 +214,7 @@ export class ArchitectPlanProcessingService
               projectId: job.projectId,
               actorId: job.actorId,
               expectedVersion: job.quoteVersion ?? 1,
-              lines: [],
+              lines: buildingPricing?.lines ?? [],
               buildingPrototype,
             },
             transaction,

@@ -15,19 +15,40 @@ export const ESTIMATE_ACCESSORY = {
 const DUCT_ALLOWANCE = 1.3;
 const DUCT_METRES_PER_BEND = 1;
 
+export const ENGINEERING_EQUIPMENT = {
+  MINI_CENTRAL: 'mini-central',
+  VRF_WALL: 'vrf-wall',
+  VRF_CONCEALED: 'vrf-concealed',
+  VRF_CASSETTE: 'vrf-cassette',
+  VRF_OUTDOOR: 'vrf-outdoor',
+  OTHER: 'other',
+} as const;
+
+export type EngineeringEquipmentType =
+  (typeof ENGINEERING_EQUIPMENT)[keyof typeof ENGINEERING_EQUIPMENT];
+
+export const ESTIMATE_DISTRIBUTION_KIND = {
+  NONE: 'none',
+  MANIFOLD: 'manifold',
+  DUCT: 'duct',
+} as const;
+
 interface IEngineeringMeasurements {
   shelterSupply: boolean;
   pipeMetresIncludingRise: number;
-  equipment:
-    | 'mini-central'
-    | 'vrf-wall'
-    | 'vrf-concealed'
-    | 'vrf-cassette'
-    | 'vrf-outdoor'
-    | 'other';
+  equipment: EngineeringEquipmentType;
   distribution:
-    | { kind: 'none' | 'manifold' }
-    | { kind: 'duct'; catalogueCode: string; metres: number; bends: number };
+    | {
+        kind:
+          | typeof ESTIMATE_DISTRIBUTION_KIND.NONE
+          | typeof ESTIMATE_DISTRIBUTION_KIND.MANIFOLD;
+      }
+    | {
+        kind: typeof ESTIMATE_DISTRIBUTION_KIND.DUCT;
+        catalogueCode: string;
+        metres: number;
+        bends: number;
+      };
 }
 
 interface IDerivedQuantity {
@@ -35,22 +56,39 @@ interface IDerivedQuantity {
   catalogueCode: string;
 }
 
-const accessoryCodes: Record<
-  IEngineeringMeasurements['equipment'],
-  readonly string[]
-> = {
-  'mini-central': [ESTIMATE_ACCESSORY.installationControl],
-  'vrf-wall': [ESTIMATE_ACCESSORY.remote],
-  'vrf-concealed': [
+interface IAccessoryInclusions {
+  includesRemote: boolean;
+  includesThermostat: boolean;
+}
+
+const accessoryCodes: Record<EngineeringEquipmentType, readonly string[]> = {
+  [ENGINEERING_EQUIPMENT.MINI_CENTRAL]: [
+    ESTIMATE_ACCESSORY.installationControl,
+  ],
+  [ENGINEERING_EQUIPMENT.VRF_WALL]: [ESTIMATE_ACCESSORY.remote],
+  [ENGINEERING_EQUIPMENT.VRF_CONCEALED]: [
     ESTIMATE_ACCESSORY.thermostat,
     ESTIMATE_ACCESSORY.installationControl,
   ],
-  'vrf-cassette': [
+  [ENGINEERING_EQUIPMENT.VRF_CASSETTE]: [
     ESTIMATE_ACCESSORY.thermostat,
     ESTIMATE_ACCESSORY.installationControl,
   ],
-  'vrf-outdoor': [ESTIMATE_ACCESSORY.branch],
-  other: [],
+  [ENGINEERING_EQUIPMENT.VRF_OUTDOOR]: [ESTIMATE_ACCESSORY.branch],
+  [ENGINEERING_EQUIPMENT.OTHER]: [],
+};
+
+export const isAccessoryIncluded = (
+  catalogueCode: string,
+  equipment: IAccessoryInclusions | null,
+): boolean => {
+  const includesRemote =
+    catalogueCode === ESTIMATE_ACCESSORY.remote &&
+    equipment?.includesRemote === true;
+  const includesThermostat =
+    catalogueCode === ESTIMATE_ACCESSORY.thermostat &&
+    equipment?.includesThermostat === true;
+  return includesRemote || includesThermostat;
 };
 
 const requireMeasurement = (value: number): void => {
@@ -85,14 +123,14 @@ export const deriveEquipmentQuantities = ({
     });
   }
 
-  if (distribution.kind === 'manifold') {
+  if (distribution.kind === ESTIMATE_DISTRIBUTION_KIND.MANIFOLD) {
     quantities.push({
       catalogueCode: ESTIMATE_ACCESSORY.manifold,
       quantity: 1,
     });
   }
 
-  if (distribution.kind === 'duct') {
+  if (distribution.kind === ESTIMATE_DISTRIBUTION_KIND.DUCT) {
     requireMeasurement(distribution.metres);
     if (!Number.isSafeInteger(distribution.bends) || distribution.bends < 0) {
       throw new RangeError('Duct bend count must be a non-negative integer');
