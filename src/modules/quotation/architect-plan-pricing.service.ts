@@ -8,8 +8,8 @@ import {
 } from './constants/quotation.constant';
 
 import {
-  type TArchitectPlanRole,
   ARCHITECT_PLAN_ROLE_LABEL,
+  type ArchitectPlanRoleType,
   ARCHITECT_PLAN_RULE_EQUIPMENT,
 } from './constants/architect-plan-reader.constant';
 
@@ -43,13 +43,7 @@ interface MeasuredItem {
   evidence: Set<string>;
 }
 
-interface IMeasurement {
-  area: string;
-  evidence: string;
-  quantity: Decimal;
-  description: string;
-  item: CatalogueItem;
-}
+type TMeasurement = Omit<MeasuredItem, 'evidence'> & { evidence: string };
 
 const NO_MEASURED_DISTRIBUTION = {
   shelterSupply: false,
@@ -58,9 +52,9 @@ const NO_MEASURED_DISTRIBUTION = {
 } as const;
 
 const ruleAccessories = (
-  role: TArchitectPlanRole,
+  role: ArchitectPlanRoleType,
   equipment: CatalogueItem | null,
-) =>
+): ReturnType<typeof deriveEquipmentQuantities> =>
   deriveEquipmentQuantities({
     ...NO_MEASURED_DISTRIBUTION,
     equipment: ARCHITECT_PLAN_RULE_EQUIPMENT[role],
@@ -70,7 +64,7 @@ const ruleAccessories = (
 
 const measure = (
   measured: Map<string, MeasuredItem>,
-  { area, item, description, quantity, evidence }: IMeasurement,
+  { area, item, description, quantity, evidence }: TMeasurement,
 ): void => {
   const key = JSON.stringify([area, item.sku, description]);
   const group = measured.get(key) ?? {
@@ -224,7 +218,8 @@ export class ArchitectPlanPricingService {
       for (const line of area.lines) {
         const sku = line.sku.trim();
         const label = ARCHITECT_PLAN_ROLE_LABEL[line.role];
-        const reference = sku || label;
+        const unmatchedName = [label, sku].filter(Boolean).join(' ');
+        const reference = sku || line.description.trim() || label;
         const evidence = line.evidence.trim();
         if (
           !evidence ||
@@ -248,7 +243,7 @@ export class ArchitectPlanPricingService {
         }
         if (!priced) {
           questions.add(
-            `${name}: ${label} ${sku ? `(${sku}) ` : ''}לא זוהה בקטלוג עם מחיר. נוסף כפריט כללי במחיר 0 ויש לבחור מק״ט (${evidence})`,
+            `${name}: ${unmatchedName} לא זוהה בקטלוג עם מחיר. נוסף כפריט כללי במחיר 0 ויש לבחור מק״ט (${evidence})`,
           );
         }
         const quantity = new QUOTATION_DECIMAL(line.quantity);
@@ -271,9 +266,9 @@ export class ArchitectPlanPricingService {
           continue;
         }
         citations.set(citation, measuredQuantity.toFixed());
-        const description = priced
-          ? priced.description
-          : `${label}${sku ? ` ${sku}` : ''} · יש לבחור דגם`;
+        const description =
+          priced?.description ??
+          `${unmatchedName} · ${line.description.trim()} · יש לבחור דגם`;
         measure(measured, {
           area: name,
           item,

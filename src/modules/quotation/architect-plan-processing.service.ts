@@ -18,6 +18,7 @@ import type { IArchitectAnalysisJob } from './architect-analysis.repository';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { ARCHITECT_PLAN_READ_MODE } from './constants/architect-plan-reader.constant';
 import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
@@ -143,7 +144,9 @@ export class ArchitectPlanProcessingService
     }
 
     const buildingPrototype = project.projectType?.canHaveApartments === true;
-    const mode = buildingPrototype ? 'building' : 'commercial';
+    const mode = buildingPrototype
+      ? ARCHITECT_PLAN_READ_MODE.BUILDING
+      : ARCHITECT_PLAN_READ_MODE.COMMERCIAL;
     const analysis = files.length
       ? await this.reader.read(files, mode)
       : { areas: [], questions: [] };
@@ -187,8 +190,9 @@ export class ArchitectPlanProcessingService
         ]),
       ];
       const hasQuoteLines =
-        Boolean(building?.lines.length) ||
-        Boolean(pricing?.options.some((option) => option.quoteLines.length));
+        (building?.lines.length ?? 0) > 0 ||
+        (pricing?.options.some((option) => option.quoteLines.length > 0) ??
+          false);
       if (!hasQuoteLines && !allQuestions.length) {
         allQuestions.push(
           'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
@@ -196,12 +200,7 @@ export class ArchitectPlanProcessingService
       }
       const commercialResult =
         pricing && !allQuestions.length
-          ? await this.commercialDrafts.apply(
-              job,
-              pricing.options,
-              buildingPrototype,
-              transaction,
-            )
+          ? await this.commercialDrafts.apply(job, pricing.options, transaction)
           : null;
       const version = commercialResult
         ? commercialResult.version

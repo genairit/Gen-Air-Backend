@@ -26,7 +26,6 @@ export class CommercialDraftsService {
   async apply(
     job: IArchitectAnalysisJob,
     options: ICommercialPricedOption[],
-    building: boolean,
     transaction: Transaction,
   ) {
     const snapshot = await this.projects.quotationSnapshot(
@@ -34,7 +33,7 @@ export class CommercialDraftsService {
       transaction,
     );
     if (
-      building !== Boolean(snapshot.projectType?.canHaveApartments) ||
+      snapshot.projectType?.canHaveApartments === true ||
       !isAutomaticQuotationProject(snapshot)
     )
       return { version: null, links: [] };
@@ -74,9 +73,7 @@ export class CommercialDraftsService {
         version: job.quoteVersion ?? 1,
       };
       const existing =
-        building && isPrimary
-          ? current
-          : (previous.get(key) ?? (!primaryKey && isPrimary ? current : null));
+        previous.get(key) ?? (!primaryKey && isPrimary ? current : null);
       const write = ({
         quotationId,
         version,
@@ -91,14 +88,12 @@ export class CommercialDraftsService {
             actorId: job.actorId,
             expectedVersion: version,
             lines: option.quoteLines,
-            buildingPrototype: building,
+            buildingPrototype: false,
           },
           transaction,
         );
       let quotationId = existing?.quotationId;
       let version = existing ? await write(existing) : null;
-      if (building && isPrimary && version === null)
-        return { version: null, links: [] };
       if (!quotationId || version === null) {
         quotationId = await this.quotations.createDraft(
           { projectId: job.projectId, customerId },

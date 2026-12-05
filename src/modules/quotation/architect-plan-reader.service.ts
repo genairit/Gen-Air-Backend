@@ -17,8 +17,10 @@ import {
 
 import {
   ARCHITECT_PLAN_ROLES,
+  ARCHITECT_PLAN_READ_MODE,
   ARCHITECT_PLAN_INSTRUCTIONS,
   ARCHITECT_PLAN_RESPONSE_FORMAT,
+  type ArchitectPlanReadModeType,
 } from './constants/architect-plan-reader.constant';
 
 import Joi from 'joi';
@@ -89,7 +91,7 @@ async function pageCount(file: IArchitectPlanFile): Promise<number> {
 export class ArchitectPlanReader {
   async read(
     files: IArchitectPlanFile[],
-    mode: 'building' | 'commercial',
+    mode: ArchitectPlanReadModeType,
   ): Promise<IArchitectPlanAnalysis> {
     const sources = new Map(files.map((file) => [file.id, file]));
     if (
@@ -131,7 +133,7 @@ export class ArchitectPlanReader {
       timeout: 2 * TIME_UNITS.MINUTE_MS,
       maxRetries: 0,
     });
-    const commercial = mode === 'commercial';
+    const commercial = mode === ARCHITECT_PLAN_READ_MODE.COMMERCIAL;
     const instructions = commercial
       ? COMMERCIAL_TAKEOFF_INSTRUCTIONS
       : ARCHITECT_PLAN_INSTRUCTIONS;

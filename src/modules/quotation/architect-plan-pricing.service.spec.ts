@@ -209,13 +209,42 @@ describe(ArchitectPlanPricingService.name, () => {
         unitPrice: '0',
         total: '0.00',
         catalogueItemId: BUILDING_GENERIC_ITEM_ID,
-        description: 'מאייד עילי · יש לבחור דגם',
+        description: 'מאייד עילי · פריט · יש לבחור דגם',
       }),
       expect.objectContaining({ sku: 'RC-01', quantity: '7.0000' }),
     ]);
     expect(result.questions).toEqual([
       expect.stringContaining('דירה 23: מאייד עילי לא זוהה בקטלוג'),
     ]);
+  });
+
+  it('asks for a catalogue item instead of drafting a line when no generic item is available', async () => {
+    const apartment = area('דירה 4', 1, '', 2);
+    apartment.lines[0].role = 'outdoor';
+    const result = await price([], [apartment]);
+    expect(result.lines).toEqual([]);
+    expect(result.questions).toEqual([
+      'דירה 4: נדרש מק״ט פעיל וחד־משמעי עם מחיר חיובי עבור פריט (קומה א, גיליון 2)',
+    ]);
+  });
+
+  it('keeps different unmodelled units that cite the same evidence apart', async () => {
+    const generic = item('000', '0');
+    generic.id = BUILDING_GENERIC_ITEM_ID;
+    const apartment = area('דירה 6', 1, '', 1);
+    apartment.lines.push({
+      ...apartment.lines[0],
+      description: 'מפוח',
+      quantity: 2,
+    });
+    const result = await price([], [apartment], [], { generic });
+    expect(
+      result.lines.map((line) => [line.description, line.quantity]),
+    ).toEqual([
+      ['פריט · מפוח · יש לבחור דגם', '2.0000'],
+      ['פריט · פריט · יש לבחור דגם', '1.0000'],
+    ]);
+    expect(result.questions).toHaveLength(1);
   });
 
   it('adds rule accessories for priced units, skipping controllers the unit already includes', async () => {
