@@ -1,3 +1,4 @@
+import type { TArchitectPlanRole } from '../constants/architect-plan-reader.constant';
 import type { IBuildingTakeoff } from '../building-prototype/building-takeoff.interface';
 import type { ICommercialTakeoff } from '../commercial-pricing/commercial-takeoff.interface';
 
@@ -14,6 +15,8 @@ export interface IArchitectPlanLine {
   quantity: number;
   evidence: string;
   sourceId: string;
+  description: string;
+  role: TArchitectPlanRole;
 }
 
 export interface IArchitectPlanArea {

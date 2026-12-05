@@ -84,6 +84,7 @@ const dimension = Joi.number()
   .allow(null)
   .required();
 const sheet = { number: text.max(120), revision: optional };
+const printedSheetNumber = optional.max(120);
 const source = {
   sourceId: text.max(200),
   page: Joi.number().integer().min(1).required(),
@@ -106,6 +107,7 @@ export const commercialTakeoffSchema = Joi.object<ICommercialTakeoff>({
     .items(
       Joi.object({
         ...sheet,
+        number: printedSheetNumber,
         ...source,
         knownDimensionMetres: dimension,
         drawingDimensionMetres: dimension,
@@ -126,7 +128,7 @@ export const commercialTakeoffSchema = Joi.object<ICommercialTakeoff>({
         lines: Joi.array()
           .items(
             Joi.object({
-              sheetNumber: text.max(120),
+              sheetNumber: printedSheetNumber,
               revision: optional,
               location: text.max(250),
               system: text.max(150),

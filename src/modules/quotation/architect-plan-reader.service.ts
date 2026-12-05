@@ -16,6 +16,7 @@ import {
 } from './commercial-pricing/commercial-extraction';
 
 import {
+  ARCHITECT_PLAN_ROLES,
   ARCHITECT_PLAN_INSTRUCTIONS,
   ARCHITECT_PLAN_RESPONSE_FORMAT,
 } from './constants/architect-plan-reader.constant';
@@ -36,7 +37,11 @@ interface IReaderResult {
 const text = Joi.string().trim().required();
 const positiveInteger = Joi.number().integer().positive().required();
 const line = Joi.object({
-  sku: text,
+  sku: Joi.string().trim().allow('').required(),
+  role: Joi.string()
+    .valid(...ARCHITECT_PLAN_ROLES)
+    .required(),
+  description: text,
   evidence: text,
   sourceId: text,
   page: positiveInteger,
@@ -45,11 +50,11 @@ const line = Joi.object({
 const area = Joi.object({
   name: text,
   repeatCount: positiveInteger,
-  lines: Joi.array().items(line).min(1).required(),
+  lines: Joi.array().items(line).required(),
 });
 const analysis = Joi.object<IReaderResult>({
   areas: Joi.array().items(area).required(),
-  questions: Joi.array().items(text.optional()).required(),
+  questions: Joi.array().items(Joi.string().trim().allow('')).required(),
 }).strict();
 
 function inputFor(file: IArchitectPlanFile): ResponseInputContent[] {
@@ -84,7 +89,7 @@ async function pageCount(file: IArchitectPlanFile): Promise<number> {
 export class ArchitectPlanReader {
   async read(
     files: IArchitectPlanFile[],
-    mode?: 'building' | 'commercial',
+    mode: 'building' | 'commercial',
   ): Promise<IArchitectPlanAnalysis> {
     const sources = new Map(files.map((file) => [file.id, file]));
     if (
@@ -126,17 +131,11 @@ export class ArchitectPlanReader {
       timeout: 2 * TIME_UNITS.MINUTE_MS,
       maxRetries: 0,
     });
-    const instructions = mode
-      ? [
-          COMMERCIAL_TAKEOFF_INSTRUCTIONS,
-          mode === 'building'
-            ? 'For multifamily buildings, separate each building, apartment type, floor and shared system. Use documented repetition counts and include the basis for each multiplier. If scope covers public ventilation or smoke extraction only, exclude apartment systems. Check each floor and shaft for smoke elbows and rooftop fans where applicable.'
-            : '',
-        ]
-          .filter(Boolean)
-          .join('\n')
+    const commercial = mode === 'commercial';
+    const instructions = commercial
+      ? COMMERCIAL_TAKEOFF_INSTRUCTIONS
       : ARCHITECT_PLAN_INSTRUCTIONS;
-    const format = mode
+    const format = commercial
       ? COMMERCIAL_TAKEOFF_FORMAT
       : ARCHITECT_PLAN_RESPONSE_FORMAT;
     const response = await client.responses.create({
@@ -157,7 +156,7 @@ export class ArchitectPlanReader {
     } catch {
       throw new Error('Architect plan analysis returned invalid JSON');
     }
-    if (mode) {
+    if (commercial) {
       const parsed = commercialTakeoffSchema.validate(output);
       if (parsed.error)
         throw new Error('Project takeoff returned invalid data');
@@ -182,33 +181,34 @@ export class ArchitectPlanReader {
       };
     }
     const parsed = analysis.validate(output);
-    if (
-      parsed.error ||
-      (!parsed.value.areas.length && !parsed.value.questions.length)
-    ) {
+    if (parsed.error) {
       throw new Error('Architect plan analysis returned invalid data');
     }
-    return {
-      questions: [...questions, ...parsed.value.questions],
-      areas: parsed.value.areas.map((group) => ({
-        ...group,
-        lines: group.lines.map(
-          ({ sourceId, page, evidence, sku, quantity }) => {
-            if (page > (pages.get(sourceId) ?? 0)) {
-              throw new Error(
-                'Architect plan analysis contains an invalid source reference',
-              );
-            }
-            return {
-              sku,
-              quantity,
-              sourceId,
-              page,
-              evidence: `[${sourceId}, עמ׳ ${page}] ${evidence}`,
-            };
-          },
+    const citesExistingPage = (line: IArchitectPlanLine): boolean =>
+      line.page <= (pages.get(line.sourceId) ?? 0);
+    const missingPageQuestions = parsed.value.areas.flatMap((group) =>
+      group.lines
+        .filter((line) => !citesExistingPage(line))
+        .map(
+          (line) =>
+            `${group.name}: העמוד ${line.page} שצוין עבור ${line.sku || line.description} אינו קיים בקובץ המקור`,
         ),
-      })),
+    );
+    return {
+      questions: [
+        ...questions,
+        ...parsed.value.questions.filter(Boolean),
+        ...missingPageQuestions,
+      ],
+      areas: parsed.value.areas
+        .map((group) => ({
+          ...group,
+          lines: group.lines.filter(citesExistingPage).map((line) => ({
+            ...line,
+            evidence: `[${line.sourceId}, עמ׳ ${line.page}] ${line.evidence}`,
+          })),
+        }))
+        .filter((group) => group.lines.length),
     };
   }
 }

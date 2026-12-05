@@ -171,20 +171,25 @@ export class ArchitectPlanProcessingService
             ),
           )
         : null;
+      const building =
+        buildingPrototype && files.length
+          ? await this.pricing.price(analysis, transaction)
+          : null;
       const allQuestions = [
         ...new Set([
           ...questions,
           ...analysis.questions,
           ...(pricing?.questions ?? []),
-          ...(files.length && !takeoff
+          ...(building?.questions ?? []),
+          ...(files.length && !takeoff && !buildingPrototype
             ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
             : []),
         ]),
       ];
-      if (
-        !pricing?.options.some((option) => option.quoteLines.length) &&
-        !allQuestions.length
-      ) {
+      const hasQuoteLines =
+        Boolean(building?.lines.length) ||
+        Boolean(pricing?.options.some((option) => option.quoteLines.length));
+      if (!hasQuoteLines && !allQuestions.length) {
         allQuestions.push(
           'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
         );
@@ -206,7 +211,7 @@ export class ArchitectPlanProcessingService
               projectId: job.projectId,
               actorId: job.actorId,
               expectedVersion: job.quoteVersion ?? 1,
-              lines: [],
+              lines: building?.lines ?? [],
               buildingPrototype,
             },
             transaction,

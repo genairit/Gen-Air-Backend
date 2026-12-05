@@ -16,7 +16,15 @@ const analysis = {
     {
       name: 'טיפוס א׳',
       repeatCount: 4,
-      lines: [{ sku: 'GEN-1', quantity: 2, evidence: 'תוכנית 1, עמוד 2' }],
+      lines: [
+        {
+          sku: 'GEN-1',
+          role: 'wall',
+          description: 'מאייד עילי',
+          quantity: 2,
+          evidence: 'תוכנית 1, עמוד 2',
+        },
+      ],
     },
   ],
   questions: [],
@@ -84,15 +92,17 @@ function setup() {
 }
 
 describe('ArchitectPlanProcessingService', () => {
-  it('reads uploaded bytes and blocks an unstructured building takeoff', async () => {
+  it('reads uploaded bytes and drafts a building quotation priced from the catalogue', async () => {
     const {
       service,
       reader,
+      pricing,
       quotations,
       repository,
       transaction,
       content,
       file,
+      lines,
     } = setup();
 
     await service.processNext();
@@ -101,6 +111,7 @@ describe('ArchitectPlanProcessingService', () => {
       [{ ...file, content }],
       'building',
     );
+    expect(pricing.price).toHaveBeenCalledWith(analysis, transaction);
     expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
       {
         id: job.quotationId,
@@ -108,18 +119,55 @@ describe('ArchitectPlanProcessingService', () => {
         actorId: job.actorId,
         expectedVersion: 3,
         buildingPrototype: true,
-        lines: [],
+        lines,
       },
+      transaction,
+    );
+    expect(repository.complete).toHaveBeenCalledWith(
+      job,
+      { state: 'ready', questions: [], evidence: [], quoteVersion: 4 },
+      transaction,
+    );
+  });
+
+  it('writes a partial building draft and keeps its open questions', async () => {
+    const { service, pricing, quotations, repository, transaction, lines } =
+      setup();
+    pricing.price.mockResolvedValue({
+      lines,
+      questions: ['דירה 3: מאייד עילי לא זוהה בקטלוג עם מחיר'],
+    });
+
+    await service.processNext();
+
+    expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
+      expect.objectContaining({ lines }),
       transaction,
     );
     expect(repository.complete).toHaveBeenCalledWith(
       job,
       {
         state: 'needs_information',
-        questions: ['לא נמצאו נתוני מדידה מתאימים לסוג התיק'],
+        questions: ['דירה 3: מאייד עילי לא זוהה בקטלוג עם מחיר'],
         evidence: [],
         quoteVersion: 4,
       },
+      transaction,
+    );
+  });
+
+  it('asks for plans when a building takeoff yields nothing to price', async () => {
+    const { service, pricing, repository, transaction } = setup();
+    pricing.price.mockResolvedValue({ lines: [], questions: [] });
+
+    await service.processNext();
+
+    expect(repository.complete).toHaveBeenCalledWith(
+      job,
+      expect.objectContaining({
+        state: 'needs_information',
+        questions: ['בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר'],
+      }),
       transaction,
     );
   });

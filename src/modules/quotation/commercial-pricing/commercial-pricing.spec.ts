@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { priceCommercialTakeoff } from './commercial-pricing';
+import { commercialTakeoffSchema } from './commercial-extraction';
 import type { TArchitectCatalogueItem } from '../architect-catalogue';
 import type { ICommercialTakeoff } from './commercial-takeoff.interface';
 import { commercialCostingWorkbook } from './commercial-costing-workbook';
@@ -173,6 +174,18 @@ describe('commercial HVAC pricing', () => {
     expect(priceCommercialTakeoff(margin).questions.join('\n')).toContain(
       'נמוך מהיעד',
     );
+  });
+
+  it('accepts a sheet without a printed number and asks about it instead of failing', () => {
+    const unnumbered = fixture();
+    unnumbered.receivedSheets[0].number = '';
+    unnumbered.options[0].lines[0].sheetNumber = '';
+    expect(commercialTakeoffSchema.validate(unnumbered).error).toBeUndefined();
+    const { questions, options } = priceCommercialTakeoff(unnumbered);
+    expect(questions).toContain(
+      'לא נמצא מספר גיליון מודפס בעמוד 1 של קובץ drive-input.',
+    );
+    expect(options[0].quoteLines).toEqual([]);
   });
 
   it('exports an RTL workbook with source references, prices and formulas', async () => {

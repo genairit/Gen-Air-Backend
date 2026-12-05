@@ -15,16 +15,18 @@ export const ESTIMATE_ACCESSORY = {
 const DUCT_ALLOWANCE = 1.3;
 const DUCT_METRES_PER_BEND = 1;
 
+export type TEngineeringEquipment =
+  | 'mini-central'
+  | 'vrf-wall'
+  | 'vrf-concealed'
+  | 'vrf-cassette'
+  | 'vrf-outdoor'
+  | 'other';
+
 interface IEngineeringMeasurements {
   shelterSupply: boolean;
   pipeMetresIncludingRise: number;
-  equipment:
-    | 'mini-central'
-    | 'vrf-wall'
-    | 'vrf-concealed'
-    | 'vrf-cassette'
-    | 'vrf-outdoor'
-    | 'other';
+  equipment: TEngineeringEquipment;
   distribution:
     | { kind: 'none' | 'manifold' }
     | { kind: 'duct'; catalogueCode: string; metres: number; bends: number };
@@ -35,10 +37,12 @@ interface IDerivedQuantity {
   catalogueCode: string;
 }
 
-const accessoryCodes: Record<
-  IEngineeringMeasurements['equipment'],
-  readonly string[]
-> = {
+interface IAccessoryInclusions {
+  includesRemote: boolean;
+  includesThermostat: boolean;
+}
+
+const accessoryCodes: Record<TEngineeringEquipment, readonly string[]> = {
   'mini-central': [ESTIMATE_ACCESSORY.installationControl],
   'vrf-wall': [ESTIMATE_ACCESSORY.remote],
   'vrf-concealed': [
@@ -51,6 +55,19 @@ const accessoryCodes: Record<
   ],
   'vrf-outdoor': [ESTIMATE_ACCESSORY.branch],
   other: [],
+};
+
+export const isAccessoryIncluded = (
+  catalogueCode: string,
+  equipment: IAccessoryInclusions | null,
+): boolean => {
+  const includesRemote =
+    catalogueCode === ESTIMATE_ACCESSORY.remote &&
+    equipment?.includesRemote === true;
+  const includesThermostat =
+    catalogueCode === ESTIMATE_ACCESSORY.thermostat &&
+    equipment?.includesThermostat === true;
+  return includesRemote || includesThermostat;
 };
 
 const requireMeasurement = (value: number): void => {
