@@ -79,8 +79,9 @@ export class CommercialDraftsService {
         quotationId: job.quotationId,
         version: job.quoteVersion ?? 1,
       };
+      const adoptsCurrentQuotation = !primaryKey && isPrimary;
       const existing =
-        previous.get(key) ?? (!primaryKey && isPrimary ? current : null);
+        previous.get(key) ?? (adoptsCurrentQuotation ? current : null);
       const write = ({
         quotationId,
         version,

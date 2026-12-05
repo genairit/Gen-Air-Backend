@@ -17,6 +17,7 @@ import {
   ESTIMATE_ACCESSORY,
   isAccessoryIncluded,
   deriveEquipmentQuantities,
+  ESTIMATE_DISTRIBUTION_KIND,
   ENGINEERING_QUANTITY_RULES_VERSION,
 } from '@Modules/engineering-estimate/quantity-rules';
 
@@ -48,7 +49,7 @@ type TMeasurement = Omit<MeasuredItem, 'evidence'> & { evidence: string };
 const NO_MEASURED_DISTRIBUTION = {
   shelterSupply: false,
   pipeMetresIncludingRise: 0,
-  distribution: { kind: 'none' },
+  distribution: { kind: ESTIMATE_DISTRIBUTION_KIND.NONE },
 } as const;
 
 const ruleAccessories = (

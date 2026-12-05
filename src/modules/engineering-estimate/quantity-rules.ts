@@ -27,13 +27,28 @@ export const ENGINEERING_EQUIPMENT = {
 export type EngineeringEquipmentType =
   (typeof ENGINEERING_EQUIPMENT)[keyof typeof ENGINEERING_EQUIPMENT];
 
+export const ESTIMATE_DISTRIBUTION_KIND = {
+  NONE: 'none',
+  MANIFOLD: 'manifold',
+  DUCT: 'duct',
+} as const;
+
 interface IEngineeringMeasurements {
   shelterSupply: boolean;
   pipeMetresIncludingRise: number;
   equipment: EngineeringEquipmentType;
   distribution:
-    | { kind: 'none' | 'manifold' }
-    | { kind: 'duct'; catalogueCode: string; metres: number; bends: number };
+    | {
+        kind:
+          | typeof ESTIMATE_DISTRIBUTION_KIND.NONE
+          | typeof ESTIMATE_DISTRIBUTION_KIND.MANIFOLD;
+      }
+    | {
+        kind: typeof ESTIMATE_DISTRIBUTION_KIND.DUCT;
+        catalogueCode: string;
+        metres: number;
+        bends: number;
+      };
 }
 
 interface IDerivedQuantity {
@@ -108,14 +123,14 @@ export const deriveEquipmentQuantities = ({
     });
   }
 
-  if (distribution.kind === 'manifold') {
+  if (distribution.kind === ESTIMATE_DISTRIBUTION_KIND.MANIFOLD) {
     quantities.push({
       catalogueCode: ESTIMATE_ACCESSORY.manifold,
       quantity: 1,
     });
   }
 
-  if (distribution.kind === 'duct') {
+  if (distribution.kind === ESTIMATE_DISTRIBUTION_KIND.DUCT) {
     requireMeasurement(distribution.metres);
     if (!Number.isSafeInteger(distribution.bends) || distribution.bends < 0) {
       throw new RangeError('Duct bend count must be a non-negative integer');

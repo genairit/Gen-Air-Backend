@@ -174,8 +174,11 @@ export class ArchitectPlanProcessingService
             ),
           )
         : null;
+      const hasFiles = files.length > 0;
+      const isMissingCommercialTakeoff =
+        hasFiles && !takeoff && !buildingPrototype;
       const building =
-        buildingPrototype && files.length
+        buildingPrototype && hasFiles
           ? await this.pricing.price(analysis, transaction)
           : null;
       const allQuestions = [
@@ -184,7 +187,7 @@ export class ArchitectPlanProcessingService
           ...analysis.questions,
           ...(pricing?.questions ?? []),
           ...(building?.questions ?? []),
-          ...(files.length && !takeoff && !buildingPrototype
+          ...(isMissingCommercialTakeoff
             ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
             : []),
         ]),
