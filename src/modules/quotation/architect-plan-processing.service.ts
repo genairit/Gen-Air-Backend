@@ -177,7 +177,7 @@ export class ArchitectPlanProcessingService
       const hasFiles = files.length > 0;
       const isMissingCommercialTakeoff =
         hasFiles && !takeoff && !buildingPrototype;
-      const building =
+      const buildingPricing =
         buildingPrototype && hasFiles
           ? await this.pricing.price(analysis, transaction)
           : null;
@@ -186,16 +186,17 @@ export class ArchitectPlanProcessingService
           ...questions,
           ...analysis.questions,
           ...(pricing?.questions ?? []),
-          ...(building?.questions ?? []),
+          ...(buildingPricing?.questions ?? []),
           ...(isMissingCommercialTakeoff
             ? ['לא נמצאו נתוני מדידה מתאימים לסוג התיק']
             : []),
         ]),
       ];
-      const hasQuoteLines =
-        (building?.lines.length ?? 0) > 0 ||
-        (pricing?.options.some((option) => option.quoteLines.length > 0) ??
-          false);
+      const hasBuildingLines = (buildingPricing?.lines.length ?? 0) > 0;
+      const hasCommercialLines =
+        pricing?.options.some((option) => option.quoteLines.length > 0) ??
+        false;
+      const hasQuoteLines = hasBuildingLines || hasCommercialLines;
       if (!hasQuoteLines && !allQuestions.length) {
         allQuestions.push(
           'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
@@ -213,7 +214,7 @@ export class ArchitectPlanProcessingService
               projectId: job.projectId,
               actorId: job.actorId,
               expectedVersion: job.quoteVersion ?? 1,
-              lines: building?.lines ?? [],
+              lines: buildingPricing?.lines ?? [],
               buildingPrototype,
             },
             transaction,
