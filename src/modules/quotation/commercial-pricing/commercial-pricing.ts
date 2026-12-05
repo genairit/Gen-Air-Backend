@@ -67,6 +67,13 @@ function verifySheets(
   }
   if (!takeoff.expectedSheets.length)
     blockers.add('חסר אינדקס גיליונות או רשימת תוכניות צפויה.');
+  for (const sheet of takeoff.receivedSheets) {
+    if (!sheet.number.trim()) {
+      blockers.add(
+        `לא נמצא מספר גיליון מודפס בעמוד ${sheet.page} של קובץ ${sheet.sourceId}.`,
+      );
+    }
+  }
   for (const expected of takeoff.expectedSheets) {
     const key = sheetKey(expected.number, expected.revision);
     const matches = expected.revision.trim()

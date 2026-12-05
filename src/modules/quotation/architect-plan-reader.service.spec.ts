@@ -26,6 +26,8 @@ const detail = {
 };
 const line = {
   sku: 'AHU-18',
+  role: 'concealed',
+  description: 'מאייד נסתר',
   quantity: 2,
   sourceId: plan.id,
   page: 2,
@@ -58,13 +60,15 @@ describe('ArchitectPlanReader', () => {
 
   it('uses the configured vision model with PDF and image bytes and maps physical page citations', async () => {
     respond({ areas: [area], questions: [] });
-    await expect(reader.read([plan, detail])).resolves.toEqual({
+    await expect(reader.read([plan, detail], 'building')).resolves.toEqual({
       areas: [
         {
           ...area,
           lines: [
             {
               sku: line.sku,
+              role: 'concealed',
+              description: 'מאייד נסתר',
               quantity: 2,
               sourceId: plan.id,
               page: 2,
@@ -129,39 +133,70 @@ describe('ArchitectPlanReader', () => {
       questions: ['לא ניתן לקרוא את דגם היחידה בעמוד 1. מהו הדגם?'],
     };
     respond(result);
-    await expect(reader.read([plan])).resolves.toEqual(result);
+    await expect(reader.read([plan], 'building')).resolves.toEqual(result);
   });
 
   it.each([
     { quantity: '2' },
     { quantity: -1 },
     { unitPrice: 500 },
-    { sourceId: 'unrelated' },
     { page: 0 },
+    { role: 'ceiling' },
+    { description: '' },
+  ])('rejects invalid output %p', async (overrides) => {
+    respond({
+      areas: [{ ...area, lines: [{ ...line, ...overrides }] }],
+      questions: [],
+    });
+    await expect(reader.read([plan, detail], 'building')).rejects.toThrow();
+  });
+
+  it.each([
+    { sourceId: 'unrelated' },
     { page: 3 },
     { sourceId: detail.id, page: 2 },
   ])(
-    'rejects invalid output or an unsupported citation %p',
+    'drops a line citing a page that does not exist and asks about it %p',
     async (overrides) => {
       respond({
         areas: [{ ...area, lines: [{ ...line, ...overrides }] }],
         questions: [],
       });
-      await expect(reader.read([plan, detail])).rejects.toThrow();
+      const result = await reader.read([plan, detail], 'building');
+      expect(result.areas).toEqual([]);
+      expect(result.questions).toEqual([
+        expect.stringContaining('אינו קיים בקובץ המקור'),
+      ]);
     },
   );
+
+  it('keeps an unmodelled unit, skips empty areas and ignores blank questions', async () => {
+    respond({
+      areas: [
+        { ...area, lines: [{ ...line, sku: '' }] },
+        { name: 'לובי', repeatCount: 1, lines: [] },
+      ],
+      questions: ['', 'מהו דגם המעבה?'],
+    });
+    const result = await reader.read([plan], 'building');
+    expect(result.areas).toHaveLength(1);
+    expect(result.areas[0]?.lines[0]).toMatchObject({ sku: '', quantity: 2 });
+    expect(result.questions).toEqual(['מהו דגם המעבה?']);
+  });
 
   it('rejects partial provider output even when its text is valid JSON', async () => {
     mockCreate.mockResolvedValue({
       status: 'incomplete',
       output_text: JSON.stringify({ areas: [area], questions: [] }),
     });
-    await expect(reader.read([plan])).rejects.toThrow('did not complete');
+    await expect(reader.read([plan], 'building')).rejects.toThrow(
+      'did not complete',
+    );
   });
 
   it('rejects unsupported input before transmitting it', async () => {
     await expect(
-      reader.read([{ ...detail, mimeType: 'image/svg+xml' }]),
+      reader.read([{ ...detail, mimeType: 'image/svg+xml' }], 'building'),
     ).rejects.toThrow('Unsupported');
     expect(mockCreate).not.toHaveBeenCalled();
   });
