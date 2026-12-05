@@ -1,5 +1,6 @@
 import {
   ESTIMATE_ACCESSORY,
+  isAccessoryIncluded,
   deriveEquipmentQuantities,
 } from './quantity-rules';
 
@@ -123,18 +124,14 @@ export class EstimatePricingService {
                   : { kind: line.measurements.distribution.kind },
             })
               .filter(({ catalogueCode }): boolean => {
-                const catalogueItem = byId.get(line.catalogueItemId);
-                const hasRemote =
-                  catalogueCode === ESTIMATE_ACCESSORY.remote &&
-                  catalogueItem?.includesRemote === true;
-                const hasThermostat =
-                  catalogueCode === ESTIMATE_ACCESSORY.thermostat &&
-                  catalogueItem?.includesThermostat === true;
                 if (scope === ESTIMATE_SCOPE.PUBLIC_SMOKE) return false;
                 if (scope === ESTIMATE_SCOPE.PREPARATION) {
                   return catalogueCode === ESTIMATE_ACCESSORY.pipe;
                 }
-                return !hasRemote && !hasThermostat;
+                return !isAccessoryIncluded(
+                  catalogueCode,
+                  byId.get(line.catalogueItemId) ?? null,
+                );
               })
               .map((result) => ({
                 area,

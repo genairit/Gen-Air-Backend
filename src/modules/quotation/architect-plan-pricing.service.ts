@@ -8,6 +8,20 @@ import {
 } from './constants/quotation.constant';
 
 import {
+  ARCHITECT_PLAN_ROLE_LABEL,
+  type ArchitectPlanRoleType,
+  ARCHITECT_PLAN_RULE_EQUIPMENT,
+} from './constants/architect-plan-reader.constant';
+
+import {
+  ESTIMATE_ACCESSORY,
+  isAccessoryIncluded,
+  deriveEquipmentQuantities,
+  ESTIMATE_DISTRIBUTION_KIND,
+  ENGINEERING_QUANTITY_RULES_VERSION,
+} from '@Modules/engineering-estimate/quantity-rules';
+
+import {
   ESTIMATE_LIMITS,
   ESTIMATE_LINE_SOURCE,
 } from '@Modules/engineering-estimate/constants/engineering-estimate.constant';
@@ -16,6 +30,7 @@ import type Decimal from 'decimal.js';
 import { Injectable } from '@nestjs/common';
 import type { Transaction } from 'sequelize';
 import { planReferenceKey } from './architect-catalogue';
+import { BUILDING_GENERIC_ITEM_ID } from './building-prototype/building-pricing';
 import type { IArchitectPlanAnalysis } from './interfaces/architect-plan.interface';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import type { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
@@ -25,8 +40,45 @@ interface MeasuredItem {
   area: string;
   quantity: Decimal;
   item: CatalogueItem;
+  description: string;
   evidence: Set<string>;
 }
+
+type TMeasurement = Omit<MeasuredItem, 'evidence'> & { evidence: string };
+
+const NO_MEASURED_DISTRIBUTION = {
+  shelterSupply: false,
+  pipeMetresIncludingRise: 0,
+  distribution: { kind: ESTIMATE_DISTRIBUTION_KIND.NONE },
+} as const;
+
+const ruleAccessories = (
+  role: ArchitectPlanRoleType,
+  equipment: CatalogueItem | null,
+): ReturnType<typeof deriveEquipmentQuantities> =>
+  deriveEquipmentQuantities({
+    ...NO_MEASURED_DISTRIBUTION,
+    equipment: ARCHITECT_PLAN_RULE_EQUIPMENT[role],
+  }).filter(
+    ({ catalogueCode }) => !isAccessoryIncluded(catalogueCode, equipment),
+  );
+
+const accumulateMeasurement = (
+  measured: Map<string, MeasuredItem>,
+  { area, item, description, quantity, evidence }: TMeasurement,
+): void => {
+  const key = JSON.stringify([area, item.sku, description]);
+  const group = measured.get(key) ?? {
+    area,
+    item,
+    description,
+    quantity: new QUOTATION_DECIMAL(0),
+    evidence: new Set<string>(),
+  };
+  group.quantity = group.quantity.plus(quantity);
+  group.evidence.add(evidence);
+  measured.set(key, group);
+};
 
 const compareText = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;
@@ -51,7 +103,7 @@ function toSections(
 ): IEstimateLine[][] {
   const sections = new Map<string, IEstimateLine[]>();
   const counts = new Map<string, number>();
-  for (const { area, item, quantity, evidence } of items) {
+  for (const { area, item, description, quantity, evidence } of items) {
     const system = pricingGroup(item);
     const key = JSON.stringify([preserveAreas ? area : null, system]);
     const count = counts.get(key) ?? 0;
@@ -66,7 +118,7 @@ function toSections(
       sku: item.sku,
       unit: item.unit,
       catalogueItemId: item.id,
-      description: item.description,
+      description,
       quantity: quantity.toFixed(4),
       unitPrice: item.price,
       total: quantity.times(item.price).toFixed(2),
@@ -133,10 +185,22 @@ export class ArchitectPlanPricingService {
     );
     const catalogue = await this.catalogueForReferences(
       analysis.areas.flatMap((area) =>
-        area.lines.map((line) => line.sku.trim()),
+        area.lines.map((line) => line.sku.trim()).filter(Boolean),
       ),
       transaction,
     );
+    const accessories = new Map(
+      (
+        await this.catalogue.getActiveBySkus(
+          Object.values(ESTIMATE_ACCESSORY),
+          transaction,
+        )
+      ).map((item) => [item.sku, item]),
+    );
+    const generic =
+      (
+        await this.catalogue.getByIds([BUILDING_GENERIC_ITEM_ID], transaction)
+      ).find((item) => item.id === BUILDING_GENERIC_ITEM_ID) ?? null;
     const citations = new Map<string, string>();
     const measured = new Map<string, MeasuredItem>();
     for (const area of analysis.areas) {
@@ -154,14 +218,10 @@ export class ArchitectPlanPricingService {
       }
       for (const line of area.lines) {
         const sku = line.sku.trim();
+        const label = ARCHITECT_PLAN_ROLE_LABEL[line.role];
+        const unmatchedName = [label, sku].filter(Boolean).join(' ');
+        const reference = sku || line.description.trim() || label;
         const evidence = line.evidence.trim();
-        const item = catalogue.get(sku);
-        if (!item || !positivePrice(item.price)) {
-          questions.add(
-            `${name}: נדרש מק״ט פעיל וחד־משמעי עם מחיר חיובי עבור ${sku || 'פריט ללא מק״ט'} (${evidence || 'ללא אסמכתה'})`,
-          );
-          continue;
-        }
         if (
           !evidence ||
           !Number.isFinite(line.quantity) ||
@@ -169,14 +229,29 @@ export class ArchitectPlanPricingService {
           new QUOTATION_DECIMAL(line.quantity).decimalPlaces() > 4
         ) {
           questions.add(
-            `${name}: יש לאמת את הכמות והאסמכתה עבור ${sku} (${evidence || 'ללא אסמכתה'})`,
+            `${name}: יש לאמת את הכמות והאסמכתה עבור ${reference} (${evidence || 'ללא אסמכתה'})`,
           );
           continue;
+        }
+        const matched = sku ? catalogue.get(sku) : null;
+        const priced = matched && positivePrice(matched.price) ? matched : null;
+        const item = priced ?? generic;
+        if (!item) {
+          questions.add(
+            `${name}: נדרש מק״ט פעיל וחד־משמעי עם מחיר חיובי עבור ${reference} (${evidence})`,
+          );
+          continue;
+        }
+        if (!priced) {
+          questions.add(
+            `${name}: ${unmatchedName} לא זוהה בקטלוג עם מחיר. נוסף כפריט כללי במחיר 0 ויש לבחור מק״ט (${evidence})`,
+          );
         }
         const quantity = new QUOTATION_DECIMAL(line.quantity);
         const citation = JSON.stringify([
           name.toLowerCase(),
           item.sku,
+          reference,
           line.sourceId,
           line.page,
           evidence.toLowerCase().replace(/\s+/g, ' '),
@@ -186,24 +261,38 @@ export class ArchitectPlanPricingService {
         if (existingQuantity !== undefined) {
           if (existingQuantity !== measuredQuantity.toFixed()) {
             questions.add(
-              `${name}: נמצאו כמויות סותרות עבור ${item.sku} באותה אסמכתה (${evidence})`,
+              `${name}: נמצאו כמויות סותרות עבור ${reference} באותה אסמכתה (${evidence})`,
             );
           }
           continue;
         }
         citations.set(citation, measuredQuantity.toFixed());
-        const key = JSON.stringify([name, item.sku]);
-        const group = measured.get(key) ?? {
+        const description =
+          priced?.description ??
+          `${unmatchedName} · ${line.description.trim()} · יש לבחור דגם`;
+        accumulateMeasurement(measured, {
           area: name,
           item,
-          quantity: new QUOTATION_DECIMAL(0),
-          evidence: new Set<string>(),
-        };
-        group.quantity = group.quantity.plus(measuredQuantity);
-        group.evidence.add(
-          `${name} · ${evidence} (${quantity.toFixed()} × ${area.repeatCount})`,
-        );
-        measured.set(key, group);
+          description,
+          quantity: measuredQuantity,
+          evidence: `${name} · ${evidence} (${quantity.toFixed()} × ${area.repeatCount})`,
+        });
+        for (const accessory of ruleAccessories(line.role, priced)) {
+          const accessoryItem = accessories.get(accessory.catalogueCode);
+          if (!accessoryItem || !positivePrice(accessoryItem.price)) {
+            questions.add(
+              `${name}: חסר מחיר חיובי בקטלוג לאביזר ${accessory.catalogueCode}`,
+            );
+            continue;
+          }
+          accumulateMeasurement(measured, {
+            area: name,
+            item: accessoryItem,
+            description: accessoryItem.description,
+            quantity: measuredQuantity.times(accessory.quantity),
+            evidence: `${name} · כללי כמויות ${ENGINEERING_QUANTITY_RULES_VERSION}: ${accessory.catalogueCode} עבור ${description} (${evidence})`,
+          });
+        }
       }
     }
     const valid = [...measured.values()]
@@ -216,7 +305,9 @@ export class ArchitectPlanPricingService {
       })
       .sort(
         (a, b) =>
-          compareText(a.area, b.area) || compareText(a.item.sku, b.item.sku),
+          compareText(a.area, b.area) ||
+          compareText(a.item.sku, b.item.sku) ||
+          compareText(a.description, b.description),
       );
     if (!valid.length && !questions.size)
       questions.add('לא זוהו כמויות מתועדות וניתנות לתמחור בתוכניות.');
