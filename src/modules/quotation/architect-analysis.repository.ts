@@ -17,6 +17,7 @@ export interface IArchitectAnalysisStatus {
   state: string;
   questions: string[];
   quotationId: string;
+  estimateId?: string | null;
   commercialCosting?: boolean;
   commercialLinks?: { name: string; quotationId: string }[];
   commercialSheets?: { expected: number; received: number };
@@ -62,9 +63,14 @@ export class ArchitectAnalysisRepository {
   async status(
     projectId: string,
     transaction?: Transaction,
+    viewer?: { id: string; canReview: boolean },
   ): Promise<IArchitectAnalysisStatus | null> {
     const [row] = await this.db.query<IArchitectAnalysisStatus>(
       `SELECT analysis_state AS state, analysis_questions AS questions, quotation_id AS "quotationId",
+              (SELECT e.id FROM engineering_estimates e WHERE e.id=quotation_id
+                AND e.contents->'architectDraft'->>'quotationId'=quotation_id::text
+                AND e.project_id=building_architect_quotations.project_id
+                AND ($canReview OR e.created_by_id=$actorId::uuid)) AS "estimateId",
               COALESCE(analysis_evidence->0->>'kind' = 'commercial' AND analysis_state IN ('ready','needs_information'),false) AS "commercialCosting",
               CASE WHEN analysis_evidence->0->>'kind'='commercial' THEN jsonb_build_object(
                 'expected', jsonb_array_length(analysis_evidence->0->'takeoff'->'expectedSheets'),
@@ -73,7 +79,15 @@ export class ArchitectAnalysisRepository {
               CASE WHEN analysis_state='ready' AND analysis_evidence->0->>'kind'='commercial'
                 THEN analysis_evidence->0->'links' END AS "commercialLinks"
        FROM building_architect_quotations WHERE project_id=$projectId`,
-      { bind: { projectId }, transaction, type: QueryTypes.SELECT },
+      {
+        bind: {
+          projectId,
+          canReview: viewer?.canReview ?? false,
+          actorId: viewer?.id ?? null,
+        },
+        transaction,
+        type: QueryTypes.SELECT,
+      },
     );
     return row ?? null;
   }

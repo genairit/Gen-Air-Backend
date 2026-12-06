@@ -124,11 +124,9 @@ export class EstimateApprovalService {
         record.areas,
         transaction,
       );
-      const lines = await this.pricing.calculate(
-        record.areas,
-        record.scope,
-        transaction,
-      );
+      const lines =
+        record.architectDraft?.pricing?.lines ??
+        (await this.pricing.calculate(record.areas, record.scope, transaction));
       requirePricedLines(lines);
 
       if (
@@ -234,7 +232,10 @@ export class EstimateApprovalService {
     version: number,
   ): Promise<IEstimateView> {
     await this.transactions.run(async (transaction): Promise<void> => {
-      await this.estimates.lockVersion({ ...request, version }, transaction);
+      const record = await this.estimates.lockVersion(
+        { ...request, version },
+        transaction,
+      );
       const revision = await this.repository.revision(
         request.id,
         version,
@@ -249,6 +250,9 @@ export class EstimateApprovalService {
         version,
         request.actor.id,
         transaction,
+        record.architectDraft?.pricing
+          ? record.architectDraft.quotationId
+          : null,
       );
     });
     return this.estimates.get(request);
