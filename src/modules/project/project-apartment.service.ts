@@ -122,11 +122,15 @@ export class ProjectApartmentService {
       stageId: filter.stageId ?? null,
     };
     const [page, total] = await Promise.all([
-      this.projectRepository.findByFilter(apartmentFilter, {
-        batchCursor: filter.batchCursor ?? null,
-        batchSize: filter.batchSize ?? APARTMENT.PAGE_SIZE,
-        direction: CURSOR_DIRECTIONS.OLDEST_FIRST,
-      }),
+      this.projectRepository.findByFilter(
+        apartmentFilter,
+        {
+          batchCursor: filter.batchCursor ?? null,
+          batchSize: filter.batchSize ?? APARTMENT.PAGE_SIZE,
+          direction: CURSOR_DIRECTIONS.OLDEST_FIRST,
+        },
+        filter.nameSort,
+      ),
       this.projectRepository.countByFilter(apartmentFilter),
     ]);
 

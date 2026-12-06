@@ -29,7 +29,9 @@ describe('engineering estimate project listing on PostgreSQL', () => {
         name text, project_id uuid, created_by_id uuid, updated_at timestamptz, version integer DEFAULT 1,
         contents jsonb NOT NULL DEFAULT '{"scope":"hvac","areas":[]}');
       CREATE TABLE users (id uuid PRIMARY KEY, first_name text, last_name text);
-      CREATE TABLE engineering_estimate_revisions (estimate_id uuid, version integer, approved_at timestamptz, snapshot jsonb);
+      CREATE TABLE engineering_estimate_revisions (estimate_id uuid, version integer, approved_at timestamptz, snapshot jsonb, quotation_id uuid, approved_by_id uuid);
+      CREATE TABLE quotations (id uuid PRIMARY KEY, customer_id uuid, deleted_at timestamptz);
+      CREATE TABLE quotation_projects (quotation_id uuid, project_id uuid, is_primary boolean);
     `);
     await database.query(
       'INSERT INTO projects VALUES ($projectId, NULL), ($otherProjectId, NULL), ($deletedProjectId, now())',
@@ -73,7 +75,7 @@ describe('engineering estimate project listing on PostgreSQL', () => {
   it('returns the creator name and the saved snapshot amount', async () => {
     const database = postgres.database();
     await database.query(
-      `INSERT INTO engineering_estimate_revisions
+      `INSERT INTO engineering_estimate_revisions(estimate_id,version,approved_at,snapshot)
        SELECT id, version, now(), '{"subtotal":"387900.00"}'::jsonb FROM engineering_estimates WHERE name='new'`,
     );
     const repository = new EngineeringEstimateRepository(database);
@@ -93,6 +95,55 @@ describe('engineering estimate project listing on PostgreSQL', () => {
     await database.query('DELETE FROM engineering_estimate_revisions');
   });
 
+  it('links a live generated quotation to one approved revision and never reuses it for a later revision', async () => {
+    const db = postgres.database();
+    const estimateId = randomUUID(),
+      quotationId = randomUUID(),
+      customerId = randomUUID();
+    const bind = {
+      estimateId,
+      quotationId,
+      customerId,
+      projectId,
+      snapshot: JSON.stringify({ projectId, customerId }),
+    };
+    const repository = new EngineeringEstimateRepository(db);
+    await db.transaction(async (tx) => {
+      await db.query(
+        'INSERT INTO quotations VALUES ($quotationId,$customerId,NULL)',
+        { bind, transaction: tx },
+      );
+      await db.query(
+        'INSERT INTO quotation_projects VALUES ($quotationId,$projectId,true)',
+        { bind, transaction: tx },
+      );
+      await db.query(
+        'INSERT INTO engineering_estimate_revisions(estimate_id,version,snapshot) VALUES($estimateId,1,$snapshot::jsonb),($estimateId,2,$snapshot::jsonb)',
+        { bind, transaction: tx },
+      );
+      expect(
+        await repository.liveGeneratedQuotation(quotationId, projectId, tx),
+      ).toBe(true);
+      for (const version of [1, 2])
+        await repository.approve(estimateId, version, actorId, tx, quotationId);
+      expect((await repository.revision(estimateId, 1, tx))?.quotationId).toBe(
+        quotationId,
+      );
+      expect((await repository.revision(estimateId, 2, tx))?.quotationId).toBe(
+        null,
+      );
+      await db.query(
+        'UPDATE quotations SET deleted_at=now() WHERE id=$quotationId',
+        { bind, transaction: tx },
+      );
+      expect(
+        await repository.liveGeneratedQuotation(quotationId, projectId, tx),
+      ).toBe(false);
+      expect(
+        (await repository.revision(estimateId, 1, tx))?.quotationUnavailable,
+      ).toBe(true);
+    });
+  });
   it('honors review and project access in scoped and legacy lists', async () => {
     const repository = new EngineeringEstimateRepository(postgres.database());
     const review = { ...base, batchSize: 10, canReview: true };

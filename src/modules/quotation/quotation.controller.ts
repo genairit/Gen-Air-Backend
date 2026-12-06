@@ -15,7 +15,6 @@ import {
   StreamableFile,
   NotFoundException,
   ForbiddenException,
-  BadRequestException,
 } from '@nestjs/common';
 
 import {
@@ -40,6 +39,7 @@ import {
 import { Query } from '@nestjs/common';
 import { QuotationService } from './quotation.service';
 import { GetQuotationsDto } from './dto/get-quotations.dto';
+import { hasPermission } from '@Utilities/permission.utility';
 import { CloneQuotationDto } from './dto/clone-quotation.dto';
 import { QuotationPdfService } from './quotation-pdf.service';
 import { DeleteQuotationDto } from './dto/delete-quotation.dto';
@@ -100,9 +100,22 @@ export class QuotationController {
   @RequirePermissions(PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ)
   async architectAnalysisStatus(
     @Param('projectId', ParseUUIDPipe) projectId: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ) {
     const [status, intake] = await Promise.all([
-      this.architectAnalysis.status(projectId),
+      this.architectAnalysis.status(
+        projectId,
+        undefined,
+        hasPermission(actor, PERMISSIONS.ENGINEERING_ESTIMATES_READ)
+          ? {
+              id: actor.id,
+              canReview: hasPermission(
+                actor,
+                PERMISSIONS.ENGINEERING_ESTIMATES_APPROVE,
+              ),
+            }
+          : undefined,
+      ),
       this.commercialIntakes.get(projectId),
     ]);
     if (!intake) return status;

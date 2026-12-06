@@ -9,6 +9,7 @@ import { ConflictException } from '@nestjs/common';
 import { Project } from '@Modules/project/entities/project.entity';
 import { PROJECT_STATUS_IDS } from '@Constants/project-status.constant';
 import { PROJECT_NAME } from '@Modules/project/constants/project-name.constant';
+import { createProjectTaskEnvironment } from './project-task-initialization.fixture';
 
 interface IProjectNameRow {
   id: string;
@@ -22,7 +23,10 @@ const readNames = (environment: TProjectNameLightingEnvironment) =>
   );
 
 const projectAttributes = (
-  environment: TProjectNameLightingEnvironment,
+  environment: Pick<
+    TProjectNameLightingEnvironment,
+    'legacyProject' | 'creator' | 'customer'
+  >,
   name: string,
 ) => ({
   ...environment.legacyProject.get({ plain: true }),
@@ -341,4 +345,82 @@ describe('exact project names and lighting against real PostgreSQL', () => {
       (await Project.findByPk(id))?.generalLightingCeilingLoweringHeight,
     ).toBeNull();
   });
+});
+
+it('orders apartment names across filtered PostgreSQL pages with stable numeric and Hebrew order', async () => {
+  const environment = await createProjectTaskEnvironment();
+  try {
+    const building = await environment.createLegacyProject('בניין בדיקה', true);
+    const create = (name: string) =>
+      Project.create({
+        ...projectAttributes(environment, name),
+        parentProjectId: building.id,
+      });
+    const names = [
+      'דירה ב',
+      'דירה 10',
+      'דירה א',
+      'דירה 2',
+      'דירה 02',
+      'דירה 2ב',
+      'דירה 2א',
+    ];
+    for (const name of names) await create(name);
+    await create('משרד 1');
+    const boardNames = ['לוח 11', 'לוח 2', 'לוח א'];
+    for (const name of boardNames) await environment.createLegacyProject(name);
+    const board = await environment.projects.getByFilter({
+      search: 'לוח',
+      nameSort: 'asc',
+    });
+    expect(board.items.map(({ name }) => name)).toEqual([
+      'לוח 2',
+      'לוח 11',
+      'לוח א',
+    ]);
+    const filter = {
+      search: 'דירה',
+      batchSize: 2,
+      stageId: PROJECT_STATUS_IDS.NOT_STARTED,
+    };
+    const readPages = async (
+      sort: 'asc' | 'desc',
+      batchCursor?: string,
+    ): Promise<string[]> => {
+      const page = await environment.projects.getApartments(building.id, {
+        ...filter,
+        nameSort: sort,
+        batchCursor,
+      });
+      expect(page.total).toBe(names.length);
+      return [
+        ...page.items.map((item) => item.name),
+        ...(page.nextCursor ? await readPages(sort, page.nextCursor) : []),
+      ];
+    };
+    const ascending = await readPages('asc');
+    expect(new Set(ascending)).toEqual(new Set(names));
+    expect(ascending.slice(0, 2).sort()).toEqual(['דירה 02', 'דירה 2']);
+    expect(ascending.slice(2)).toEqual([
+      'דירה 2א',
+      'דירה 2ב',
+      'דירה 10',
+      'דירה א',
+      'דירה ב',
+    ]);
+    expect(await readPages('desc')).toEqual([...ascending].reverse());
+    const first = await environment.projects.getApartments(building.id, {
+      ...filter,
+      nameSort: 'asc',
+    });
+    await expect(
+      environment.projects.getApartments(building.id, {
+        ...filter,
+        nameSort: 'desc',
+        batchCursor: first.nextCursor!,
+      }),
+    ).rejects.toThrow('Cursor does not match');
+  } finally {
+    await environment.close();
+  }
 });
