@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import request from 'supertest';
 import { Server } from 'node:http';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
 import { APP_GUARD } from '@nestjs/core';
 import { mock } from 'jest-mock-extended';
 import { AuthGuard } from '@Guards/auth.guard';
@@ -12,15 +13,18 @@ import { authorizedUser } from '../../testing/authorization.fixture';
 import { EstimateApprovalService } from './estimate-approval.service';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { EngineeringEstimateService } from './engineering-estimate.service';
+import { EstimateImportReaderService } from './estimate-import-reader.service';
 import { EngineeringEstimateController } from './engineering-estimate.controller';
+import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 
-describe('Estimate preview HTTP boundary', (): void => {
+describe('Engineering estimate HTTP boundary', (): void => {
   const estimates = mock<EngineeringEstimateService>();
   const state: {
     app: INestApplication<Server> | null;
     permissions: (
       | typeof PERMISSIONS.ENGINEERING_ESTIMATES_READ
       | typeof PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE
+      | typeof PERMISSIONS.PROJECTS_READ
     )[];
   } = { app: null, permissions: [] };
   const server = (): Server => {
@@ -49,6 +53,14 @@ describe('Estimate preview HTTP boundary', (): void => {
             authenticate: (): Promise<ReturnType<typeof authorizedUser>> =>
               Promise.resolve(authorizedUser(state.permissions)),
           },
+        },
+        {
+          provide: EstimateImportReaderService,
+          useValue: mock<EstimateImportReaderService>(),
+        },
+        {
+          provide: CatalogueItemService,
+          useValue: mock<CatalogueItemService>(),
         },
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
@@ -100,6 +112,37 @@ describe('Estimate preview HTTP boundary', (): void => {
       .expect({ lines: [], subtotal: '0.00' });
     expect(estimates.preview.mock.calls).toEqual([
       [{ scope: 'hvac', areas: [] }],
+    ]);
+  });
+
+  it('requires project access before accepting a multipart import', async () => {
+    const projectId = randomUUID();
+    const requestId = randomUUID();
+    const endpoint = `/engineering-estimates/import/${projectId}/${requestId}`;
+    state.permissions = [
+      PERMISSIONS.ENGINEERING_ESTIMATES_READ,
+      PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+    ];
+    await request(server())
+      .post(endpoint)
+      .auth('valid', { type: 'bearer' })
+      .attach('file', Buffer.from('example'), 'rows.xlsx')
+      .expect(403);
+
+    state.permissions.push(PERMISSIONS.PROJECTS_READ);
+    await request(server())
+      .post(endpoint)
+      .auth('valid', { type: 'bearer' })
+      .expect(400);
+    await request(server())
+      .post(endpoint)
+      .auth('valid', { type: 'bearer' })
+      .attach('file', Buffer.from('example'), 'rows.xlsx')
+      .expect(201);
+    expect(estimates.importBill.mock.calls[0]?.slice(0, 3)).toEqual([
+      projectId,
+      requestId,
+      'rows.xlsx',
     ]);
   });
 });
