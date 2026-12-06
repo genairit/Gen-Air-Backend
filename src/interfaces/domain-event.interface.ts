@@ -1,13 +1,12 @@
-import type { IDriveItem } from './google-drive.interface';
 import type { IAuthorizedUser } from './authorized-user.interface';
 
 export interface IProjectCreatedEvent {
   projectId: string;
 }
 
-export interface IProjectFilesUploadedEvent {
+export interface IArchitectGenerationRequested {
   folderId: string;
   projectId: string;
-  files: IDriveItem[];
+  fileIds: string[];
   actor: IAuthorizedUser;
 }

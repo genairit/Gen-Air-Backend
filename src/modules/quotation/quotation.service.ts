@@ -442,7 +442,6 @@ export class QuotationService {
     input: CreateQuotationDto,
     actor: IAuthorizedUser,
     transaction: Transaction,
-    source: 'manual' | 'architect-upload' = 'manual',
   ): Promise<string> {
     await this.validateSalesAgent(
       input.salesAgentId ?? null,
@@ -454,12 +453,7 @@ export class QuotationService {
       transaction,
     );
     const payment = customerPaymentSnapshot(customer);
-    await this.validateProject(
-      input.customerId,
-      input.projectId,
-      transaction,
-      source === 'manual',
-    );
+    await this.validateProject(input.customerId, input.projectId, transaction);
     const id = randomUUID();
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);

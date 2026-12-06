@@ -31,24 +31,6 @@ export class CommercialIntakeRepository {
     );
   }
 
-  async claim(projectTypeId: string): Promise<ICommercialIntake | null> {
-    const [row] = await this.db.query<ICommercialIntake>(
-      `WITH due AS (
-         SELECT i.project_id FROM commercial_architect_intakes i
-         JOIN projects p ON p.id=i.project_id
-         WHERE p.project_type_id=$projectTypeId AND p.deleted_at IS NULL
-           AND p.drive_folder_id IS NOT NULL AND i.next_scan_at<=now()
-         ORDER BY i.next_scan_at, i.project_id LIMIT 1 FOR UPDATE OF i SKIP LOCKED
-       )
-       UPDATE commercial_architect_intakes i SET next_scan_at=now()+interval '2 minutes'
-       FROM due WHERE due.project_id=i.project_id
-       RETURNING i.project_id AS "projectId", i.source_fingerprint AS "sourceFingerprint",
-         i.expected_sheets AS "expectedSheets", i.alternative_quotes AS "alternativeQuotes"`,
-      { bind: { projectTypeId }, type: QueryTypes.SELECT },
-    );
-    return row ?? null;
-  }
-
   async get(
     projectId: string,
     transaction?: Transaction,
@@ -60,16 +42,6 @@ export class CommercialIntakeRepository {
       { bind: { projectId }, transaction, type: QueryTypes.SELECT },
     );
     return row ?? null;
-  }
-
-  async invalidateSourceScan(
-    projectId: string,
-    transaction: Transaction,
-  ): Promise<void> {
-    await this.db.query(
-      "UPDATE commercial_architect_intakes SET source_fingerprint='upload:'||gen_random_uuid()::text WHERE project_id=$projectId",
-      { bind: { projectId }, transaction },
-    );
   }
 
   async rememberSources(

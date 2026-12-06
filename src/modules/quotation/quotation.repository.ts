@@ -144,9 +144,10 @@ export class QuotationRepository {
     const [changed] = await database.query(
       `INSERT INTO building_architect_quotations(project_id, quotation_id, source_file_ids)
         VALUES ($projectId, $quotationId, $fileIds::text[])
-        ON CONFLICT (project_id) DO UPDATE SET quotation_id=EXCLUDED.quotation_id, source_file_ids=ARRAY(
-          SELECT DISTINCT unnest(building_architect_quotations.source_file_ids || EXCLUDED.source_file_ids)
-        ) WHERE building_architect_quotations.quotation_id<>EXCLUDED.quotation_id OR NOT building_architect_quotations.source_file_ids @> EXCLUDED.source_file_ids RETURNING project_id`,
+        ON CONFLICT (project_id) DO UPDATE SET quotation_id=EXCLUDED.quotation_id, source_file_ids=EXCLUDED.source_file_ids
+        WHERE building_architect_quotations.quotation_id<>EXCLUDED.quotation_id
+          OR NOT (building_architect_quotations.source_file_ids @> EXCLUDED.source_file_ids
+                  AND building_architect_quotations.source_file_ids <@ EXCLUDED.source_file_ids) RETURNING project_id`,
       {
         bind: { projectId, quotationId, fileIds },
         transaction,

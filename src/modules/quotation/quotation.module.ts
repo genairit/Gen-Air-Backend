@@ -32,7 +32,6 @@ import { CommercialIntakeRepository } from './commercial-pricing/commercial-inta
 import { PublicationBrokerService } from '@Modules/quotation-publication/publication-broker.service';
 import { CatalogueItemUsageModule } from '@Modules/catalogue-item-usage/catalogue-item-usage.module';
 import { PublicationExecutorService } from '@Modules/quotation-publication/publication-executor.service';
-import { CommercialDriveReconciliation } from './commercial-pricing/commercial-drive-reconciliation.service';
 import { PublicationDestinationModule } from '@Modules/quotation-publication/publication-destination.module';
 import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
@@ -62,7 +61,6 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     ArchitectAnalysisRepository,
     CommercialIntakeRepository,
     CommercialDraftsService,
-    CommercialDriveReconciliation,
     ArchitectPlanReader,
     ArchitectPlanPricingService,
     ArchitectPlanProcessingService,

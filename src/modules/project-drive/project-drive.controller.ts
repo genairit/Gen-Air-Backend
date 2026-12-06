@@ -1,13 +1,10 @@
 import {
   Get,
-  Res,
   Body,
   Post,
   Patch,
   Param,
   Query,
-  Header,
-  Logger,
   Delete,
   HttpCode,
   HttpStatus,
@@ -23,7 +20,6 @@ import {
   UPLOAD_OPTIONS,
 } from './constants/project-drive.constant';
 
-import type { Response } from 'express';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriveFolderDto } from './dto/drive-folder.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
@@ -45,7 +41,7 @@ import { IProjectDriveContents } from './interfaces/project-drive.interface';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { SharedDocumentSelectionDto } from './dto/shared-document-selection.dto';
-import type { IProjectFilesUploadedEvent } from '@Interfaces/domain-event.interface';
+import type { IArchitectGenerationRequested } from '@Interfaces/domain-event.interface';
 import { IApartmentFolderRepair } from './interfaces/apartment-folder-repair.interface';
 import { UploadCleanupInterceptor } from '../../interceptors/upload-cleanup.interceptor';
 import { PreviewDriveFolderDto } from '@Modules/project-drive-link/dto/preview-drive-folder.dto';
@@ -56,8 +52,6 @@ import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/dri
 @ApiBearerAuth()
 @Controller('project-drive')
 export class ProjectDriveController {
-  private readonly logger = new Logger(ProjectDriveController.name);
-
   constructor(
     private readonly projectDriveService: ProjectDriveService,
     private readonly events: EventEmitter2,
@@ -127,7 +121,6 @@ export class ProjectDriveController {
   }
 
   @Post(':projectId/files')
-  @Header('Access-Control-Expose-Headers', 'X-Genair-Architect-Draft')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FilesInterceptor(
@@ -142,61 +135,26 @@ export class ProjectDriveController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Query() folder: DriveFolderDto,
     @UploadedFiles() files: Express.Multer.File[],
-    @AuthenticatedUser() actor: IAuthorizedUser,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<IDriveItem[]> {
-    const uploaded = await this.projectDriveService.upload(
-      projectId,
-      folder,
-      files ?? [],
-    );
-    if (folder.folderId) {
-      const event: IProjectFilesUploadedEvent = {
-        projectId,
-        folderId: folder.folderId,
-        actor,
-        files: uploaded,
-      };
-      try {
-        const results: unknown[] = await this.events.emitAsync(
-          DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
-          event,
-        );
-        if (results.includes(true)) {
-          response.setHeader('X-Genair-Architect-Draft', 'queued');
-        }
-      } catch (error) {
-        response.setHeader('X-Genair-Architect-Draft', 'pending');
-        this.logger.error(
-          `Post-upload processing failed for project ${projectId}`,
-          error instanceof Error ? error.stack : undefined,
-        );
-      }
-    }
-    return uploaded;
+    return this.projectDriveService.upload(projectId, folder, files ?? []);
   }
 
   @Post(':projectId/architect-draft/retry')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @RequirePermissions(PERMISSIONS.DRIVE_UPLOAD)
+  @RequirePermissions(PERMISSIONS.DRIVE_READ, PERMISSIONS.DRIVE_UPLOAD)
   async retryArchitectDraft(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body() input: ArchitectDraftRetryDto,
     @AuthenticatedUser() actor: IAuthorizedUser,
   ): Promise<void> {
-    const files = await this.projectDriveService.existingFilesInFolder(
-      projectId,
-      input.folderId,
-      input.fileIds,
-    );
-    const event: IProjectFilesUploadedEvent = {
+    const event: IArchitectGenerationRequested = {
       projectId,
       folderId: input.folderId,
       actor,
-      files,
+      fileIds: input.fileIds,
     };
     const results: unknown[] = await this.events.emitAsync(
-      DOMAIN_EVENTS.PROJECT_FILES_UPLOADED,
+      DOMAIN_EVENTS.ARCHITECT_GENERATION_REQUESTED,
       event,
     );
     if (!results.includes(true)) {

@@ -118,32 +118,38 @@ it.each([
     try {
       const { repository, service } = conversion(projectId);
       await service.approve({ id, actor }, version);
-      expect(repository.approve).toHaveBeenCalledTimes(1);
-      expect(repository.linkQuotation).not.toHaveBeenCalled();
-      await expect(
-        service.createQuotation({ id, actor }, { version }),
-      ).rejects.toMatchObject({ status: 409 });
+      expect(repository.approve.mock.calls).toHaveLength(1);
+      expect(repository.linkQuotation.mock.calls).toHaveLength(0);
+      expect((await db.query('SELECT id FROM quotations'))[0]).toEqual([]);
+      const fromEstimate = await service.createQuotation(
+        { id, actor },
+        { version },
+      );
+      expect(repository.linkQuotation.mock.calls[0]).toEqual([
+        id,
+        version,
+        fromEstimate.quotationId,
+        expect.anything(),
+      ]);
       const quotations = fixture.service();
-      await expect(
-        quotations.create({ projectId, customerId }, actor),
-      ).rejects.toMatchObject({ status: 409 });
+      const manual = await quotations.create({ projectId, customerId }, actor);
+      expect(manual.id).not.toBe(fromEstimate.quotationId);
       expect(
         (await fixture.links().read(fixture.taskId, actor)).canCreate,
-      ).toBe(false);
-      await expect(
-        quotations.createForTask(fixture.taskId, actor),
-      ).rejects.toMatchObject({ status: 409 });
+      ).toBe(true);
+      const fromTask = await quotations.createForTask(fixture.taskId, actor);
+      expect(fromTask.created).toBe(true);
       const automaticId = await db.transaction((tx) =>
-        quotations.createDraft(
-          { projectId, customerId },
-          actor,
-          tx,
-          'architect-upload',
-        ),
+        quotations.createDraft({ projectId, customerId }, actor, tx),
       );
-      expect((await db.query('SELECT id FROM quotations'))[0]).toEqual([
-        { id: automaticId },
-      ]);
+      expect(
+        new Set([
+          automaticId,
+          fromTask.quotationId,
+          manual.id,
+          fromEstimate.quotationId,
+        ]).size,
+      ).toBe(4);
       await expect(
         quotations.clone(
           automaticId,

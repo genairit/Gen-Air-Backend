@@ -44,34 +44,6 @@ export class ArchitectAnalysisRepository {
     );
   }
 
-  async replaceSources(
-    projectId: string,
-    fileIds: string[],
-    transaction: Transaction,
-  ): Promise<boolean> {
-    const [updated] = await this.db.query(
-      `UPDATE building_architect_quotations SET source_file_ids=$fileIds::text[]
-       WHERE project_id=$projectId AND NOT source_file_ids <@ $fileIds::text[]
-       RETURNING project_id`,
-      { bind: { projectId, fileIds }, transaction, type: QueryTypes.SELECT },
-    );
-    return Boolean(updated);
-  }
-
-  async missingCommercialSources(
-    projectId: string,
-    transaction: Transaction,
-  ): Promise<void> {
-    await this.db.query(
-      `UPDATE building_architect_quotations SET analysis_generation=analysis_generation+1,
-          analysis_state='needs_information', analysis_run_at=NULL, source_file_ids='{}',
-          analysis_questions='["לא נשארו תוכניות בתיקיית האדריכל. העלו את קובצי המקור מחדש."]'::jsonb,
-          analysis_evidence='[]'::jsonb
-        WHERE project_id=$projectId`,
-      { bind: { projectId }, transaction },
-    );
-  }
-
   async retry(
     projectId: string,
     actorId: string,

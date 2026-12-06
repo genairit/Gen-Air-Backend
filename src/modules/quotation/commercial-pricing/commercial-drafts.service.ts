@@ -107,7 +107,6 @@ export class CommercialDraftsService {
           { projectId: job.projectId, customerId },
           actor,
           transaction,
-          'architect-upload',
         );
         version = await write({ quotationId, version: 1 });
         if (version === null)
