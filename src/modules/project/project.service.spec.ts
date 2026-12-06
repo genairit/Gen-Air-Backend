@@ -1420,7 +1420,7 @@ describe('ProjectService.update apartment', () => {
     expect(transitionService.record).not.toHaveBeenCalled();
   });
 
-  it('updates the end customer without asking for building fields', async () => {
+  it('updates the end customer without rewriting the apartment floor or number', async () => {
     const { service, projectRepository } = await createService();
     projectRepository.findById.mockResolvedValue(STORED_APARTMENT);
 
@@ -1431,10 +1431,31 @@ describe('ProjectService.update apartment', () => {
     );
 
     expect(projectRepository.update.mock.calls[0][1]).toMatchObject({
-      customerFloor: 3,
-      customerApartment: '12',
+      customerFloor: undefined,
+      customerApartment: undefined,
       customerName: 'משפחת לוי',
     });
+  });
+
+  it('updates the number and name without rewriting the floor', async () => {
+    const { service, projectRepository } = await createService();
+    projectRepository.findById.mockResolvedValue(STORED_APARTMENT);
+
+    await service.update(
+      STORED_APARTMENT.id,
+      { name: 'דירה 14', customerApartment: '14' },
+      CREATOR,
+    );
+
+    expect(projectRepository.update).toHaveBeenCalledWith(
+      STORED_APARTMENT.id,
+      expect.objectContaining({
+        name: 'דירה 14',
+        customerFloor: undefined,
+        customerApartment: '14',
+      }),
+      TRANSACTION,
+    );
   });
 
   it('rejects clearing the floor', async () => {
