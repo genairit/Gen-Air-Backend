@@ -182,6 +182,7 @@ export class ProjectService {
         projectTypeId: filter.projectTypeId ?? null,
       },
       toCursorBatch(filter),
+      filter.nameSort,
     );
 
     return {
