@@ -24,8 +24,8 @@ import {
 } from './interfaces/project.interface';
 
 import {
-  PROJECT_STATUS_IDS,
   WAITING_REASON_SOURCE_STATUS_IDS,
+  REASON_REQUIRED_PROJECT_STATUS_IDS,
 } from '@Constants/project-status.constant';
 
 import {
@@ -80,6 +80,7 @@ import { GetProjectCountsByFilterDto } from './dto/get-counts-by-filter.dto';
 import { GetApartmentsByFilterDto } from './dto/get-apartments-by-filter.dto';
 import { toProjectStageCounts } from './utilities/project-stage-counts.utility';
 import { ProjectTypeService } from '@Modules/project-type/project-type.service';
+import { EMPTY_COMMERCIAL_SUMMARY } from './constants/project-apartment.constant';
 import { ProjectStageService } from '@Modules/project-stage/project-stage.service';
 import { ProjectMemberService } from '@Modules/project-member/project-member.service';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
@@ -338,7 +339,20 @@ export class ProjectService {
       filter,
     );
 
-    return { ...page, items: await this.withWaitingReasons(page.items) };
+    const [items, commercial] = await Promise.all([
+      this.withWaitingReasons(page.items),
+      this.projectRepository.findCommercialSummaries(
+        page.items.map((apartment) => apartment.id),
+      ),
+    ]);
+
+    return {
+      ...page,
+      items: items.map((apartment) => ({
+        ...apartment,
+        commercial: commercial.get(apartment.id) ?? EMPTY_COMMERCIAL_SUMMARY,
+      })),
+    };
   }
 
   async listBuildingApartments(
@@ -647,9 +661,8 @@ export class ProjectService {
     projects: T[],
   ): Promise<(T & IProjectWaitingReason)[]> {
     const waitingProjectIds = projects
-      .filter(
-        (project) =>
-          project.stageId === PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE,
+      .filter((project) =>
+        REASON_REQUIRED_PROJECT_STATUS_IDS.includes(project.stageId),
       )
       .map((project) => project.id);
     const reasonByProjectId =

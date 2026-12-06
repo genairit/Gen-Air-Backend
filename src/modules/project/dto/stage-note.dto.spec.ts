@@ -4,9 +4,9 @@ import { MoveProjectDto } from './move-project.dto';
 import { UpdateProjectDto } from './update-project.dto';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import { plainToInstance, ClassConstructor } from 'class-transformer';
-import { PROJECT_STATUS_IDS } from '@Constants/project-status.constant';
+import { ARCHIVED_PROJECT_STATUS_IDS } from '@Constants/project-status.constant';
 
-const STAGE_ID = PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE;
+const STAGE_ID = ARCHIVED_PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE;
 const TOO_LONG_NOTE = 'א'.repeat(FIELD_LENGTHS.TRANSITION_NOTE + 1);
 
 const findInvalidFields = async (
