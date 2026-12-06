@@ -79,10 +79,10 @@ export class Customer
   declare name: string;
 
   @Column({
-    allowNull: false,
+    allowNull: true,
     type: DataType.STRING(FIELD_LENGTHS.REGISTRATION_NUMBER),
   })
-  declare taxId: string;
+  declare taxId: string | null;
 
   @Column({
     allowNull: false,

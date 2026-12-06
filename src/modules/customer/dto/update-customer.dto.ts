@@ -53,10 +53,12 @@ export class UpdateCustomerDto {
   @MaxLength(FIELD_LENGTHS.CUSTOMER_NAME)
   declare name?: string;
 
+  @Trim()
+  @NullIfBlank()
   @IsOptional()
   @IsString()
   @IsIsraeliCompanyNumber()
-  declare taxId?: string;
+  declare taxId?: string | null;
 
   @IsOptional()
   @IsNotEmpty()

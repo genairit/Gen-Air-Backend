@@ -219,6 +219,19 @@ describe('CustomerService.update', () => {
     expect(customerRepository.update).not.toHaveBeenCalled();
   });
 
+  it('clears the tax id without checking availability', async () => {
+    const { service, customer, customerRepository, dependencies } =
+      await createService();
+
+    await service.update(CUSTOMER.id, { taxId: null });
+
+    expect(customerRepository.findByTaxId).not.toHaveBeenCalled();
+    expect(jest.spyOn(customer, 'update')).toHaveBeenCalledWith(
+      { taxId: null },
+      { transaction: dependencies.transaction },
+    );
+  });
+
   it('throws when the customer does not exist', async () => {
     const { service } = await createService();
     jest.spyOn(Customer, 'findByPk').mockResolvedValue(null);
@@ -301,6 +314,22 @@ describe('CustomerService.create', () => {
     ).rejects.toMatchObject({ status: 400 });
     expect(customerRepository.create).not.toHaveBeenCalled();
   });
+
+  it.each([null, undefined])(
+    'creates a customer with tax id %p without a duplicate lookup',
+    async (taxId) => {
+      const { service, customerRepository, dependencies } =
+        await createService();
+
+      await service.create({ ...input, taxId }, 'trusted-user');
+
+      expect(customerRepository.findByTaxId).not.toHaveBeenCalled();
+      expect(customerRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ taxId: null }),
+        dependencies.transaction,
+      );
+    },
+  );
 
   it('persists only creation fields with the authenticated creator and returns the stored customer', async () => {
     const { service, customerRepository, dependencies } = await createService();
