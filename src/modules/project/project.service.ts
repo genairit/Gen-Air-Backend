@@ -21,6 +21,7 @@ import {
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
   IProjectStageChangeRequest,
+  IApartmentCommercialSummary,
 } from './interfaces/project.interface';
 
 import {
@@ -37,6 +38,11 @@ import {
   resolveStageNote,
   findChangingStageId,
 } from './utilities/project-stage-note.utility';
+
+import {
+  EMPTY_COMMERCIAL_SUMMARY,
+  EMPTY_APARTMENT_DOCUMENTS,
+} from './constants/project-apartment.constant';
 
 import {
   pickCustomerDetails,
@@ -80,7 +86,6 @@ import { GetProjectCountsByFilterDto } from './dto/get-counts-by-filter.dto';
 import { GetApartmentsByFilterDto } from './dto/get-apartments-by-filter.dto';
 import { toProjectStageCounts } from './utilities/project-stage-counts.utility';
 import { ProjectTypeService } from '@Modules/project-type/project-type.service';
-import { EMPTY_COMMERCIAL_SUMMARY } from './constants/project-apartment.constant';
 import { ProjectStageService } from '@Modules/project-stage/project-stage.service';
 import { ProjectMemberService } from '@Modules/project-member/project-member.service';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
@@ -334,6 +339,7 @@ export class ProjectService {
   async getApartments(
     buildingId: string,
     filter: GetApartmentsByFilterDto,
+    canReadFiles = false,
   ): Promise<TApartmentReadPage> {
     const building = await this.getStoredById(buildingId);
     const page = await this.projectApartmentService.findByBuilding(
@@ -352,9 +358,23 @@ export class ProjectService {
       ...page,
       items: items.map((apartment) => ({
         ...apartment,
-        commercial: commercial.get(apartment.id) ?? EMPTY_COMMERCIAL_SUMMARY,
+        commercial: this.toCommercialRead(
+          commercial.get(apartment.id),
+          canReadFiles,
+        ),
       })),
     };
+  }
+
+  private toCommercialRead(
+    summary: IApartmentCommercialSummary | undefined,
+    canReadFiles: boolean,
+  ): IApartmentCommercialSummary {
+    const commercial = summary ?? EMPTY_COMMERCIAL_SUMMARY;
+
+    return canReadFiles
+      ? commercial
+      : { ...commercial, documents: EMPTY_APARTMENT_DOCUMENTS };
   }
 
   async listBuildingApartments(

@@ -23,6 +23,7 @@ import { MoveProjectDto } from './dto/move-project.dto';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
+import { hasPermission } from '@Utilities/permission.utility';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { CreateApartmentDto } from './dto/create-apartment.dto';
 import { ICursorPage } from '@Interfaces/cursor-page.interface';
@@ -98,8 +99,13 @@ export class ProjectController {
   getApartments(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() filter: GetApartmentsByFilterDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ): Promise<TApartmentReadPage> {
-    return this.projectService.getApartments(id, filter);
+    return this.projectService.getApartments(
+      id,
+      filter,
+      hasPermission(actor, PERMISSIONS.DRIVE_READ),
+    );
   }
 
   @Post(':id/apartments')
