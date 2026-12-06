@@ -213,8 +213,8 @@ export class ProjectApartmentService {
       notes: changes.notes,
       customerName: changes.customerName,
       customerPhone: changes.customerPhone,
-      customerFloor: changes.customerFloor ?? apartment.customerFloor,
-      customerApartment: requestedNumber ?? apartment.customerApartment,
+      customerFloor: changes.customerFloor ?? undefined,
+      customerApartment: changes.customerApartment ?? undefined,
     };
   }
 
