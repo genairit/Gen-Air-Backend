@@ -137,6 +137,19 @@ describe('mergeDraftLines', () => {
     ).toEqual([{ ...line, requiredQuantity: '3.5' }]);
   });
 
+  it('checks counted quantities after merging matching contributions', () => {
+    const counted = { ...line, materialUnit: 'unit', requiredQuantity: '0.5' };
+    const differentSystem = {
+      ...counted,
+      systemTitle: 'קומה 2',
+      requiredQuantity: '1.0001',
+    };
+    expect(mergeDraftLines([counted, counted, differentSystem])).toEqual([
+      { ...counted, requiredQuantity: '1' },
+      { ...differentSystem, requiredQuantity: null },
+    ]);
+  });
+
   it('keeps the quantity empty when any merged part needs a measurement', () => {
     expect(
       mergeDraftLines([line, { ...line, requiredQuantity: null }]),

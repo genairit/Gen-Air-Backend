@@ -5,19 +5,28 @@ import {
 } from '@nestjs/common';
 
 import Decimal from 'decimal.js';
-import { PROJECT_BOQ_EXPORT } from './constants';
 import { ProjectBoqService } from './project-boq.service';
 import { ProjectService } from '@Modules/project/project.service';
 import { buildDriveFileUrl } from '@Utilities/google-drive.utility';
 import { CustomerService } from '@Modules/customer/customer.service';
 import type { IProjectBoqLine } from './interfaces/project-boq.interface';
 import { buildVersionedPdfName } from '@Utilities/drive-file-name.utility';
+import { MATERIAL_UNIT } from '@Modules/material/constants/material.constant';
+import { PROJECT_BOQ_EXPORT, PROJECT_BOQ_WHOLE_COUNT_ERROR } from './constants';
 import type { IProjectBoqExport } from './interfaces/project-boq-jenny.interface';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { isFractionalMaterialCount } from './utilities/project-boq-quantity.utility';
 import { EstimateDocumentService } from '@Modules/engineering-estimate/estimate-document.service';
 
 const toMoney = (value: string | null): string | null =>
   value === null ? null : new Decimal(value).toFixed(2);
+
+const UNIT_LABELS: ReadonlyMap<string, string> = new Map([
+  [MATERIAL_UNIT.UNIT, 'יחידה'],
+  [MATERIAL_UNIT.SET, 'ערכה'],
+  [MATERIAL_UNIT.METRE, 'מ׳'],
+  [MATERIAL_UNIT.SQUARE_METRE, 'מ״ר'],
+]);
 
 const toDocumentLine = (
   line: IProjectBoqLine & { requiredQuantity: string },
@@ -25,8 +34,8 @@ const toDocumentLine = (
   areaName: `${line.systemTitle} · ${line.componentTitle}`,
   sku: line.materialCode,
   description: line.materialName,
-  unit: line.materialUnit,
-  quantity: line.requiredQuantity,
+  unit: UNIT_LABELS.get(line.materialUnit) ?? line.materialUnit,
+  quantity: new Decimal(line.requiredQuantity).toFixed(),
   unitPrice: toMoney(line.estimatedUnitCost),
   total: toMoney(line.estimatedLineCost),
 });
@@ -60,6 +69,14 @@ export class ProjectBoqExportService {
       throw new BadRequestException(
         'יש להוסיף שורות ולהשלים כמויות לפני הייצוא',
       );
+    }
+
+    if (
+      lines.some((line) =>
+        isFractionalMaterialCount(line.materialUnit, line.requiredQuantity),
+      )
+    ) {
+      throw new BadRequestException(PROJECT_BOQ_WHOLE_COUNT_ERROR);
     }
 
     const project = await this.projects.quotationSnapshot(projectId);

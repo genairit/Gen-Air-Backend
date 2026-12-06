@@ -2,6 +2,7 @@ import {
   PROJECT_BOQ_BASIS,
   PROJECT_BOQ_REVIEW,
   PROJECT_BOQ_SOURCE_KEY_PREFIX,
+  PROJECT_BOQ_WHOLE_COUNT_ERROR,
 } from './constants';
 
 import {
@@ -41,6 +42,7 @@ import { QuotationService } from '@Modules/quotation/quotation.service';
 import type { ProjectBoqLine } from './entities/project-boq-line.entity';
 import type { MaterialQueryDto } from '@Modules/material/dto/material.dto';
 import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constant';
+import { isFractionalMaterialCount } from './utilities/project-boq-quantity.utility';
 import { CatalogueMaterialService } from '@Modules/material/catalogue-material.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import type { IQuotationDocument } from '@Modules/quotation/interfaces/quotation-document.interface';
@@ -259,6 +261,7 @@ export class ProjectBoqService {
         throw new NotFoundException('שורת חומר לא נמצאה בתיק');
       }
       this.validateEdit(input);
+      this.validateMaterialCount(line.materialUnit, input.requiredQuantity);
       await this.validatePurchaseAllocations(
         projectId,
         lines.map((candidate) =>
@@ -315,6 +318,7 @@ export class ProjectBoqService {
       throw new BadRequestException('יש לציין כמות, מערכת ורכיב לחומר נוסף');
     }
     const material = await this.materials.get(input.materialId);
+    this.validateMaterialCount(material.unit, input.requiredQuantity);
     if (material.status !== MATERIAL_STATUS.ACTIVE) {
       throw new BadRequestException('אפשר להוסיף רק חומר מאושר ופעיל');
     }
@@ -528,11 +532,17 @@ export class ProjectBoqService {
               prior.proposedQuantity !== proposedQuantity ||
               priorStatus !== material.status
             : false;
-          const requiredQuantity = prior?.quantityOverridden
+          const selectedQuantity = prior?.quantityOverridden
             ? prior.requiredQuantity
             : needsReview
               ? null
               : proposedQuantity;
+          const requiredQuantity = isFractionalMaterialCount(
+            material.unit,
+            selectedQuantity,
+          )
+            ? null
+            : selectedQuantity;
           const mustReview =
             requiredQuantity === null || (needsReview && sourceChanged);
           rows.push({
@@ -631,6 +641,10 @@ export class ProjectBoqService {
     }
 
     const base = keepsSource && previous ? this.lineData(previous) : null;
+    this.validateMaterialCount(
+      base?.materialUnit ?? material.unit,
+      draft.requiredQuantity,
+    );
     return {
       id: base?.id ?? randomUUID(),
       materialId: material.id,
@@ -675,6 +689,12 @@ export class ProjectBoqService {
       throw new ConflictException('כתב הרכש השתנה; יש לטעון מחדש');
     }
     return boq;
+  }
+
+  private validateMaterialCount(unit: string, quantity: string | null): void {
+    if (isFractionalMaterialCount(unit, quantity)) {
+      throw new BadRequestException(PROJECT_BOQ_WHOLE_COUNT_ERROR);
+    }
   }
 
   private validateEdit(input: UpdateProjectBoqLineDto): void {
