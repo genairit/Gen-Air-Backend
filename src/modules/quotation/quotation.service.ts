@@ -533,6 +533,12 @@ export class QuotationService {
           Boolean(project.projectType?.canHaveApartments))
     )
       return null;
+    await this.transactions.lockKey(
+      `engineering-estimate:${input.id}`,
+      transaction,
+    );
+    if (await this.repository.hasProtectedEstimate(input.id, transaction))
+      return null;
     const draft = await this.repository.findById(input.id, transaction);
     if (
       !draft ||

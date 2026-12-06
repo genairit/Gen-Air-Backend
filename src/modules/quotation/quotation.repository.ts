@@ -15,6 +15,15 @@ import { IQuotationCloneCommand } from './interfaces/quotation-clone-command.int
 import type { IQuotationListFilter } from './interfaces/quotation-list-filter.interface';
 import type { IQuotationStatusCounts } from './interfaces/quotation-status-counts.interface';
 
+const protectedEstimate = (
+  quoteColumn: 'a.quotation_id' | '$quotationId',
+): string => `(
+  EXISTS (SELECT 1 FROM engineering_estimate_revisions r WHERE r.quotation_id=${quoteColumn})
+  OR EXISTS (SELECT 1 FROM engineering_estimates e WHERE e.id=${quoteColumn}
+    AND (e.contents->'architectDraft'->>'version' IS DISTINCT FROM e.version::text
+      OR EXISTS (SELECT 1 FROM engineering_estimate_revisions r WHERE r.estimate_id=e.id AND r.version=e.version)))
+)`;
+
 @Injectable()
 export class QuotationRepository {
   async appendLifecycleEvent(
@@ -87,12 +96,24 @@ export class QuotationRepository {
     if (!database) throw new Error('Quotation database unavailable');
     const [link] = await database.query<{ quotationId: string }>(
       `SELECT a.quotation_id AS "quotationId" FROM building_architect_quotations a
-       WHERE a.project_id=$projectId AND NOT EXISTS (
-         SELECT 1 FROM engineering_estimate_revisions r WHERE r.quotation_id=a.quotation_id
-       )`,
+       JOIN quotations q ON q.id=a.quotation_id AND q.deleted_at IS NULL
+       WHERE a.project_id=$projectId AND NOT ${protectedEstimate('a.quotation_id')}`,
       { bind: { projectId }, transaction, type: QueryTypes.SELECT },
     );
     return link?.quotationId ?? null;
+  }
+
+  async hasProtectedEstimate(
+    quotationId: string,
+    transaction: Transaction,
+  ): Promise<boolean> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    const [row] = await database.query(
+      `SELECT 1 WHERE ${protectedEstimate('$quotationId')}`,
+      { bind: { quotationId }, transaction, type: QueryTypes.SELECT },
+    );
+    return Boolean(row);
   }
 
   async architectAnalysisBlocksReview(
@@ -144,7 +165,9 @@ export class QuotationRepository {
     const [changed] = await database.query(
       `INSERT INTO building_architect_quotations(project_id, quotation_id, source_file_ids)
         VALUES ($projectId, $quotationId, $fileIds::text[])
-        ON CONFLICT (project_id) DO UPDATE SET quotation_id=EXCLUDED.quotation_id, source_file_ids=EXCLUDED.source_file_ids
+        ON CONFLICT (project_id) DO UPDATE SET quotation_id=EXCLUDED.quotation_id, source_file_ids=EXCLUDED.source_file_ids,
+          generated_quote_version=CASE WHEN building_architect_quotations.quotation_id=EXCLUDED.quotation_id
+            THEN building_architect_quotations.generated_quote_version ELSE NULL END
         WHERE building_architect_quotations.quotation_id<>EXCLUDED.quotation_id
           OR NOT (building_architect_quotations.source_file_ids @> EXCLUDED.source_file_ids
                   AND building_architect_quotations.source_file_ids <@ EXCLUDED.source_file_ids) RETURNING project_id`,
