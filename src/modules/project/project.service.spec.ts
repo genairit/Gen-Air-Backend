@@ -1342,6 +1342,7 @@ describe('ProjectService.getApartments', () => {
         batchSize: 25,
         direction: CURSOR_DIRECTIONS.OLDEST_FIRST,
       },
+      undefined,
     );
   });
 });
