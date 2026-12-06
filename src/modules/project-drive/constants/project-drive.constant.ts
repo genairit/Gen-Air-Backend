@@ -8,6 +8,11 @@ export const APARTMENTS_FOLDER_NAME = 'דיירים';
 
 export const MAX_FOLDER_DEPTH = 10;
 
+export const APARTMENT_DOCUMENTS = {
+  CACHE_TTL_MS: 5 * 60 * 1000,
+  CONCURRENCY: 5,
+} as const;
+
 export const UPLOAD_LIMITS = {
   FIELD_NAME: 'files',
   MAX_FILES: 20,

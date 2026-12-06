@@ -1688,3 +1688,65 @@ describe('ProjectDriveService linked legacy roots', () => {
     expect(googleDriveService.ensureFolder).not.toHaveBeenCalled();
   });
 });
+
+describe('ProjectDriveService.listApartmentDocuments', () => {
+  const BUILDING = 'building-1';
+  const APARTMENT = {
+    ...PROJECT,
+    id: 'apartment-1',
+    parentProjectId: BUILDING,
+    driveFolderId: 'apartment-folder',
+  };
+  const pdf = (id: string, name: string, folderPath: string) => ({
+    id,
+    name,
+    folderPath,
+    isFolder: false,
+    size: 1,
+    md5Checksum: null,
+    webViewLink: null,
+    mimeType: 'application/pdf',
+    modifiedTime: new Date('2026-01-01'),
+  });
+
+  it('groups each apartment folder by quotation, order and plan, and caches the listing', async () => {
+    const { service, projectService, googleDriveService } =
+      await createService();
+    projectService.getById.mockResolvedValue(APARTMENT);
+    googleDriveService.listDescendantFiles.mockResolvedValue([
+      pdf('q', 'הצעה.pdf', 'הצעות מחיר'),
+      pdf('p', 'תוכנית.pdf', 'PDF'),
+    ]);
+
+    const first = await service.listApartmentDocuments(BUILDING, [
+      APARTMENT.id,
+    ]);
+    await service.listApartmentDocuments(BUILDING, [APARTMENT.id]);
+
+    expect(first[0]?.documents.quotations).toEqual([
+      { label: 'הצעה', url: 'https://drive.google.com/open?id=q' },
+    ]);
+    expect(first[0]?.documents.plans).toHaveLength(1);
+    expect(googleDriveService.listDescendantFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects apartments from another building and reports none when Drive fails', async () => {
+    const { service, projectService, googleDriveService } =
+      await createService();
+    projectService.getById.mockResolvedValue(APARTMENT);
+
+    await expect(
+      service.listApartmentDocuments('other-building', [APARTMENT.id]),
+    ).rejects.toThrow(BadRequestException);
+
+    googleDriveService.listDescendantFiles.mockRejectedValue(new Error('down'));
+    const result = await service.listApartmentDocuments(BUILDING, [
+      APARTMENT.id,
+    ]);
+    expect(result[0]?.documents).toEqual({
+      plans: [],
+      orders: [],
+      quotations: [],
+    });
+  });
+});
