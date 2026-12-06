@@ -3,6 +3,7 @@ import { QuotationRepository } from './quotation.repository';
 import { getHttpErrorResponse } from '@Utilities/http-error.utility';
 import { HTTP_ERROR_CODES } from '@Constants/http-error-code.constant';
 import { TaskQuotationFixture } from './testing/task-quotation.fixture';
+import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 
 const fixture = new TaskQuotationFixture();
 const { projectId, customerId, actor } = fixture;
@@ -139,5 +140,31 @@ it('preserves an edited bill and resets the quotation version when Jenny starts 
         )
       )[0],
     ).toEqual([{ generated_quote_version: null, source_file_ids: ['second'] }]);
+  });
+});
+
+it('keeps the previous quotation review decision when Jenny changes to estimate-only analysis', async () => {
+  const db = fixture.database();
+  await db.transaction(async (tx) => {
+    await db.query('UPDATE projects SET deleted_at=NULL WHERE id=$projectId', {
+      bind: { projectId },
+      transaction: tx,
+    });
+    const quote = await service().createDraft(
+      { projectId, customerId },
+      actor,
+      tx,
+    );
+    const repo = new QuotationRepository(),
+      analysis = new ArchitectAnalysisRepository(db);
+    await db.query(
+      "INSERT INTO building_architect_quotations(project_id,quotation_id,source_file_ids,analysis_state,generated_quote_version) VALUES($projectId,$quote,ARRAY['old'],'needs_information',2)",
+      { bind: { projectId, quote }, transaction: tx },
+    );
+    expect(await repo.architectAnalysisBlocksReview(quote, 2, tx)).toBe(true);
+    await analysis.selectSources(projectId, ['new'], tx);
+    await analysis.queueNewFiles(projectId, actor.id, tx);
+    expect(await repo.architectAnalysisBlocksReview(quote, 2, tx)).toBe(true);
+    expect(await repo.architectAnalysisBlocksReview(quote, 3, tx)).toBe(false);
   });
 });

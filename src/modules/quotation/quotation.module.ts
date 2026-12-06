@@ -25,7 +25,6 @@ import { QuotationItemModule } from '@Modules/quotation-item/quotation-item.modu
 import { ArchitectPlanProcessingService } from './architect-plan-processing.service';
 import { RolePermissionModule } from '@Modules/role-permission/role-permission.module';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
-import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationProjectModule } from '@Modules/quotation-project/quotation-project.module';
 import { QuotationSectionModule } from '@Modules/quotation-section/quotation-section.module';
@@ -64,7 +63,6 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     ArchitectQuotationService,
     ArchitectAnalysisRepository,
     CommercialIntakeRepository,
-    CommercialDraftsService,
     ArchitectPlanReader,
     ArchitectPlanPricingService,
     ArchitectPlanProcessingService,

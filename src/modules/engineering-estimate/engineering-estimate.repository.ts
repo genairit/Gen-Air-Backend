@@ -283,6 +283,27 @@ export class EngineeringEstimateRepository {
     );
   }
 
+  async addApprovedPlanRevision(
+    record: {
+      id: string;
+      version: number;
+      approverId: string;
+      quotationId: string;
+      snapshot: IEstimateReviewSnapshot;
+    },
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.sequelize.query(
+      `INSERT INTO engineering_estimate_revisions
+        (estimate_id, version, snapshot, approved_at, approved_by_id, quotation_id)
+        VALUES ($id,$version,$snapshot::jsonb,now(),$approverId,$quotationId)`,
+      {
+        bind: { ...record, snapshot: JSON.stringify(record.snapshot) },
+        transaction,
+      },
+    );
+  }
+
   async getSketch(
     id: string,
     version: number,
