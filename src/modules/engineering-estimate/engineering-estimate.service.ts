@@ -152,7 +152,7 @@ export class EngineeringEstimateService {
     actor: IAuthorizedUser,
   ): Promise<IEstimateView> {
     const projectId = input.projectId ?? null;
-    await this.requireProject(projectId, actor);
+    await this.requireProject(projectId, actor, undefined, true);
     const record: IEstimateRecord = {
       id: input.requestId ?? randomUUID(),
       name: input.name.trim(),
@@ -200,7 +200,7 @@ export class EngineeringEstimateService {
     actor: IAuthorizedUser,
     extract: () => Promise<IExtractedEstimateRow[]>,
   ): Promise<IEstimateView> {
-    await this.requireProject(projectId, actor);
+    await this.requireProject(projectId, actor, undefined, true);
     const assertSameImport = (record: IEstimateRecord): void => {
       if (
         record.projectId !== projectId ||
@@ -226,7 +226,7 @@ export class EngineeringEstimateService {
         assertSameImport(previous);
         return;
       }
-      await this.requireProject(projectId, actor, transaction);
+      await this.requireProject(projectId, actor, transaction, true);
       const area: IEstimateArea = {
         id: randomUUID(),
         name: 'שורות מהקובץ',
@@ -377,7 +377,12 @@ export class EngineeringEstimateService {
         );
       }
 
-      await this.requireProject(projectId, request.actor, transaction);
+      await this.requireProject(
+        projectId,
+        request.actor,
+        transaction,
+        reassigningProject,
+      );
       const areas = input.areas ?? record.areas;
       const questions = input.questions ?? record.questions;
       this.validateContents({ areas, questions });
@@ -642,13 +647,22 @@ export class EngineeringEstimateService {
     projectId: string | null,
     actor: IAuthorizedUser,
     transaction?: Transaction,
+    largeOnly = false,
   ): Promise<void> {
     if (projectId === null) {
       return;
     }
 
     assertPermissions(actor, PERMISSIONS.PROJECTS_READ);
-    await this.projects.quotationSnapshot(projectId, transaction);
+    const project = await this.projects.quotationSnapshot(
+      projectId,
+      transaction,
+    );
+    if (largeOnly && !isAutomaticQuotationProject(project)) {
+      throw new BadRequestException(
+        'כתב כמויות זמין רק בפרויקטים גדולים (בנייה רוויה ומסחרי)',
+      );
+    }
   }
 
   private view(
