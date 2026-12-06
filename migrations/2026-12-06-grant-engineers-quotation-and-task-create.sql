@@ -4,7 +4,7 @@
 BEGIN;
 
 INSERT INTO role_permissions (role, permission_key)
-SELECT role, permission_key
+SELECT role::user_role, permission_key
 FROM (VALUES ('engineer'), ('engineering_lead')) AS roles(role)
 CROSS JOIN (VALUES ('quotations.create'), ('tasks.create')) AS keys(permission_key)
 ON CONFLICT (role, permission_key) DO NOTHING;
