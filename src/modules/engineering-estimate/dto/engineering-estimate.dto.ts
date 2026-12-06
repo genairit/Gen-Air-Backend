@@ -49,6 +49,17 @@ export class EstimateVersionDto {
   version!: number;
 }
 
+export class ReviewImportedEstimateRowDto extends EstimateVersionDto {
+  @IsDefined()
+  @IsUUID()
+  declare catalogueItemId: string;
+
+  @IsString()
+  @Matches(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,4})?$/)
+  @IsDefined()
+  declare quantity: string;
+}
+
 export class EstimatePreparationDto extends EstimateVersionDto {
   @IsInt()
   @Min(2)

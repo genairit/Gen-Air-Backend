@@ -9,6 +9,7 @@ import { QuotationModule } from '@Modules/quotation/quotation.module';
 import { EstimateApprovalService } from './estimate-approval.service';
 import { EstimateDocumentService } from './estimate-document.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
+import { EstimateImportReaderService } from './estimate-import-reader.service';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { EngineeringEstimateController } from './engineering-estimate.controller';
@@ -32,6 +33,7 @@ import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.modu
     EstimateApprovalService,
     EstimateDocumentService,
     EstimateExportService,
+    EstimateImportReaderService,
   ],
   exports: [EstimateDocumentService],
 })

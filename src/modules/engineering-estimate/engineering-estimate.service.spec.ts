@@ -392,3 +392,58 @@ describe('generated estimate edits', () => {
     });
   });
 });
+
+it('keeps existing estimates intact and reuses the imported draft on request retry', async () => {
+  const projectId = randomUUID();
+  const { actor, repository, service, pricing } = setup(projectId, false);
+  const estimates = new Map<string, IEstimateRecord>();
+  repository.find.mockImplementation((id) =>
+    Promise.resolve(estimates.get(id) ?? null),
+  );
+  repository.insert.mockImplementation((record) => {
+    estimates.set(record.id, record);
+    return Promise.resolve();
+  });
+  pricing.matchImportedRows.mockImplementation((rows) => Promise.resolve(rows));
+  pricing.priceImportedRows.mockResolvedValue([]);
+  const extract = jest.fn().mockResolvedValue([
+    {
+      sku: null,
+      description: 'מפזר אוויר',
+      unit: 'יחידה',
+      quantity: '12',
+      filePrice: '100',
+      location: 'row 1',
+    },
+  ]);
+  const requestId = randomUUID();
+  const first = await service.importBill(
+    projectId,
+    requestId,
+    'א.xlsx',
+    actor,
+    extract,
+  );
+  const second = await service.importBill(
+    projectId,
+    randomUUID(),
+    'ב.pdf',
+    actor,
+    extract,
+  );
+  const retry = await service.importBill(
+    projectId,
+    requestId,
+    'א.xlsx',
+    actor,
+    extract,
+  );
+
+  expect(first.importedRows?.[0]?.filePrice).toBe('100');
+  expect(first.quotationId).toBeNull();
+  expect(first.id).not.toBe(second.id);
+  expect(retry.id).toBe(first.id);
+  expect(repository.insert.mock.calls).toHaveLength(2);
+  expect(repository.update.mock.calls).toHaveLength(0);
+  expect(extract).toHaveBeenCalledTimes(2);
+});
