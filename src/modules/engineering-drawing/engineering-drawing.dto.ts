@@ -2,7 +2,6 @@ import {
   Min,
   IsIn,
   IsInt,
-  IsUUID,
   IsArray,
   IsString,
   MaxLength,
@@ -22,9 +21,6 @@ export class SubmitDrawingDto {
   @MinLength(1)
   @MaxLength(255)
   driveFileId!: string;
-  @IsOptional()
-  @IsUUID()
-  quotationId?: string;
   @IsInt()
   @Min(0)
   previousVersion!: number;

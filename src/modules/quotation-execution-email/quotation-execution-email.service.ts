@@ -26,12 +26,12 @@ import { TASK_STATUSES } from '@Modules/task/constants/task-status.constant';
 import { resolveTaskCustomerId } from '@Modules/task/utilities/task-link.utility';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { QuotationExecutionEmail } from './entities/quotation-execution-email.entity';
-import { ExecutionPlanService } from '@Modules/execution-plan/execution-plan.service';
 import { SendQuotationExecutionEmailDto } from './dto/send-quotation-execution-email.dto';
 import { QuotationExecutionEmailRepository } from './quotation-execution-email.repository';
 import { CustomerContactService } from '@Modules/customer-contact/customer-contact.service';
 import { renderQuotationExecutionEmail } from './utilities/quotation-email-template.utility';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import { EngineeringDrawingService } from '@Modules/engineering-drawing/engineering-drawing.service';
 
 @Injectable()
 export class QuotationExecutionEmailService {
@@ -48,7 +48,7 @@ export class QuotationExecutionEmailService {
     private readonly transactions: DatabaseTransactionService,
     private readonly records: QuotationExecutionEmailRepository,
     private readonly transport: QuotationEmailTransport,
-    private readonly plans: ExecutionPlanService,
+    private readonly plans: EngineeringDrawingService,
   ) {}
 
   async getContext(taskId: string) {
@@ -163,13 +163,9 @@ export class QuotationExecutionEmailService {
       );
     }
     const approvedPlan = await this.plans.assertApprovedForFile(
-      input.quotationId,
       context.projectId,
       input.planFileId,
     );
-    if (approvedPlan.planVersion !== version) {
-      throw new ConflictException('Select the approved plan version');
-    }
     const template = renderQuotationExecutionEmail({
       projectName: context.projectName,
       apartmentNumber: context.apartmentNumber,
@@ -278,7 +274,6 @@ export class QuotationExecutionEmailService {
 
     try {
       const currentApproval = await this.plans.assertApprovedForFile(
-        input.quotationId,
         context.projectId,
         input.planFileId,
       );

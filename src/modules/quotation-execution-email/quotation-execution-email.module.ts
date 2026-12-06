@@ -9,7 +9,7 @@ import { QuotationExecutionEmailService } from './quotation-execution-email.serv
 import { CustomerContactModule } from '@Modules/customer-contact/customer-contact.module';
 import { QuotationExecutionEmailController } from './quotation-execution-email.controller';
 import { QuotationExecutionEmailRepository } from './quotation-execution-email.repository';
-import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.module';
+import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineering-drawing.module';
 
 @Module({
   imports: [
@@ -18,7 +18,7 @@ import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.modu
     ProjectModule,
     CustomerContactModule,
     ProjectDriveModule,
-    ExecutionPlanModule,
+    EngineeringDrawingModule,
     DatabaseModule,
   ],
   controllers: [QuotationExecutionEmailController],
