@@ -74,8 +74,8 @@ describe('ProjectBoqExportService', () => {
           areaName: 'קומה 1 · מזגן',
           sku: 'PIPE-14',
           description: 'צנרת',
-          unit: 'm',
-          quantity: '12.50000000',
+          unit: 'מ׳',
+          quantity: '12.5',
           unitPrice: '42.00',
           total: '525.00',
         },
@@ -92,6 +92,18 @@ describe('ProjectBoqExportService', () => {
     await expect(service.exportToDrive(projectId, 3)).rejects.toThrow(
       'כתב הרכש השתנה',
     );
+  });
+
+  it('rejects exporting a previously saved fractional equipment count', async () => {
+    boqs.get.mockResolvedValue(
+      view({
+        lines: [{ ...line, materialUnit: 'unit', requiredQuantity: '1.0001' }],
+      }),
+    );
+    await expect(service.exportToDrive(projectId, 3)).rejects.toThrow(
+      'מספר שלם',
+    );
+    expect(documents.renderPurchase).not.toHaveBeenCalled();
   });
 
   it('rejects lines without a quantity', async () => {
