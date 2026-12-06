@@ -13,6 +13,7 @@ import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { ArchitectQuotationService } from './architect-quotation.service';
 import { QuotationSelectionService } from './quotation-selection.service';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
+import { ArchitectEstimateWriter } from './architect-estimate-writer.service';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
@@ -32,8 +33,8 @@ import { CommercialIntakeRepository } from './commercial-pricing/commercial-inta
 import { PublicationBrokerService } from '@Modules/quotation-publication/publication-broker.service';
 import { CatalogueItemUsageModule } from '@Modules/catalogue-item-usage/catalogue-item-usage.module';
 import { PublicationExecutorService } from '@Modules/quotation-publication/publication-executor.service';
-import { CommercialDriveReconciliation } from './commercial-pricing/commercial-drive-reconciliation.service';
 import { PublicationDestinationModule } from '@Modules/quotation-publication/publication-destination.module';
+import { EngineeringEstimateRepository } from '@Modules/engineering-estimate/engineering-estimate.repository';
 import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
 @Module({
@@ -57,12 +58,13 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
   ],
   controllers: [QuotationController],
   providers: [
+    ArchitectEstimateWriter,
+    EngineeringEstimateRepository,
     QuotationService,
     ArchitectQuotationService,
     ArchitectAnalysisRepository,
     CommercialIntakeRepository,
     CommercialDraftsService,
-    CommercialDriveReconciliation,
     ArchitectPlanReader,
     ArchitectPlanPricingService,
     ArchitectPlanProcessingService,

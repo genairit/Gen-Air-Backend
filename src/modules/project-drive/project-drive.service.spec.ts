@@ -1161,6 +1161,54 @@ describe('ProjectDriveService folder scope', () => {
   });
 });
 
+describe('Jenny plan selection', () => {
+  it('reads selected files from the project root or an ordinary nested folder', async () => {
+    const { service, projectService, googleDriveService } =
+      await createService();
+    projectService.getById.mockResolvedValue({
+      ...PROJECT,
+      driveFolderId: PROJECT_FOLDER_ID,
+    });
+    googleDriveService.findParentIds.mockResolvedValue([PROJECT_FOLDER_ID]);
+    const plan = { id: 'plan', isFolder: false };
+    googleDriveService.listChildren.mockResolvedValue([
+      plan,
+      { id: 'other', isFolder: false },
+    ]);
+    for (const folder of [PROJECT_FOLDER_ID, 'arbitrary-folder']) {
+      await expect(
+        service.existingFilesInFolder(PROJECT.id, folder, ['plan']),
+      ).resolves.toEqual([plan]);
+    }
+    await expect(
+      service.existingFilesInFolder(PROJECT.id, PROJECT_FOLDER_ID, [
+        'plan',
+        'missing',
+      ]),
+    ).rejects.toThrow(NotFoundException);
+  });
+  it('does not use another linked project nested under the selected project', async () => {
+    const { service, projectService, googleDriveService } =
+      await createService();
+    projectService.getById.mockResolvedValue({
+      ...PROJECT,
+      driveFolderId: PROJECT_FOLDER_ID,
+    });
+    projectService.getOtherProjectDriveRoots.mockResolvedValue(
+      new Set(['other-project']),
+    );
+    googleDriveService.findParentIds.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === 'nested' ? ['other-project'] : [PROJECT_FOLDER_ID],
+      ),
+    );
+    await expect(
+      service.existingFilesInFolder(PROJECT.id, 'nested', ['plan']),
+    ).rejects.toThrow(BadRequestException);
+    expect(googleDriveService.listChildren).not.toHaveBeenCalled();
+  });
+});
+
 describe('ProjectDriveService.upload', () => {
   it('uploads with the decoded Hebrew name and deletes the temp file', async () => {
     const { service, projectService, googleDriveService } =

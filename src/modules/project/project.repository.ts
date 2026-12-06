@@ -21,6 +21,12 @@ import {
   CURSOR_ORDER_BY_DIRECTION,
 } from '@Utilities/cursor-pagination.utility';
 
+import {
+  toProjectNamePage,
+  type ProjectNameSort,
+  projectNamePageOptions,
+} from './utilities/project-name-page.utility';
+
 import { QueryTypes } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { Literal } from 'sequelize/types/utils';
@@ -194,7 +200,11 @@ export class ProjectRepository {
   async findByFilter(
     filter: IProjectFilter,
     batch: ICursorBatch,
+    nameSort?: ProjectNameSort,
   ): Promise<ICursorPage<IProject>> {
+    const byName = nameSort
+      ? projectNamePageOptions(nameSort, batch.batchCursor)
+      : null;
     const direction = batch.direction ?? CURSOR_DIRECTIONS.NEWEST_FIRST;
     const customerInclude: Includeable = filter.parentProjectId
       ? {
@@ -207,7 +217,7 @@ export class ProjectRepository {
       where: {
         [Op.and]: [
           ...this.buildFilterWhere(filter),
-          ...buildCursorWhere(batch.batchCursor, direction),
+          ...(byName?.where ?? buildCursorWhere(batch.batchCursor, direction)),
         ],
       },
       include: [...this.buildCardIncludes(), customerInclude],
@@ -217,14 +227,15 @@ export class ProjectRepository {
           [Sequelize.col('customer.name'), 'linkedCustomerName'],
         ],
       },
-      order: CURSOR_ORDER_BY_DIRECTION[direction],
+      order: byName?.order ?? CURSOR_ORDER_BY_DIRECTION[direction],
+      ...(byName && { replacements: byName.replacements }),
       limit: batch.batchSize + 1,
     });
 
-    return toCursorPage(
-      rows.map((row) => row.get({ plain: true })),
-      batch.batchSize,
-    );
+    const items = rows.map((row) => row.get({ plain: true }));
+    return nameSort
+      ? toProjectNamePage(items, batch.batchSize, nameSort)
+      : toCursorPage(items, batch.batchSize);
   }
 
   async isCodeTaken(code: string): Promise<boolean> {

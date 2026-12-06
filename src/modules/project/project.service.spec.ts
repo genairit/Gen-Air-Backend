@@ -1342,21 +1342,26 @@ describe('ProjectService.getApartments', () => {
         batchSize: 25,
         direction: CURSOR_DIRECTIONS.OLDEST_FIRST,
       },
+      undefined,
     );
   });
 });
 
 describe('ProjectService.getByFilter', () => {
-  it('lists buildings and standalone projects only', async () => {
-    const { service, projectRepository } = await createService();
+  it.each([undefined, 'asc', 'desc'] as const)(
+    'lists buildings and standalone projects with sort %s',
+    async (nameSort) => {
+      const { service, projectRepository } = await createService();
 
-    await service.getByFilter({});
+      await service.getByFilter({ nameSort });
 
-    expect(projectRepository.findByFilter).toHaveBeenCalledWith(
-      expect.objectContaining({ parentProjectId: null }),
-      expect.anything(),
-    );
-  });
+      expect(projectRepository.findByFilter).toHaveBeenCalledWith(
+        expect.objectContaining({ parentProjectId: null }),
+        expect.anything(),
+        nameSort,
+      );
+    },
+  );
 });
 
 describe('ProjectService.update apartment', () => {

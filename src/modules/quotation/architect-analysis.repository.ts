@@ -17,6 +17,7 @@ export interface IArchitectAnalysisStatus {
   state: string;
   questions: string[];
   quotationId: string;
+  estimateId?: string | null;
   commercialCosting?: boolean;
   commercialLinks?: { name: string; quotationId: string }[];
   commercialSheets?: { expected: number; received: number };
@@ -44,34 +45,6 @@ export class ArchitectAnalysisRepository {
     );
   }
 
-  async replaceSources(
-    projectId: string,
-    fileIds: string[],
-    transaction: Transaction,
-  ): Promise<boolean> {
-    const [updated] = await this.db.query(
-      `UPDATE building_architect_quotations SET source_file_ids=$fileIds::text[]
-       WHERE project_id=$projectId AND NOT source_file_ids <@ $fileIds::text[]
-       RETURNING project_id`,
-      { bind: { projectId, fileIds }, transaction, type: QueryTypes.SELECT },
-    );
-    return Boolean(updated);
-  }
-
-  async missingCommercialSources(
-    projectId: string,
-    transaction: Transaction,
-  ): Promise<void> {
-    await this.db.query(
-      `UPDATE building_architect_quotations SET analysis_generation=analysis_generation+1,
-          analysis_state='needs_information', analysis_run_at=NULL, source_file_ids='{}',
-          analysis_questions='["לא נשארו תוכניות בתיקיית האדריכל. העלו את קובצי המקור מחדש."]'::jsonb,
-          analysis_evidence='[]'::jsonb
-        WHERE project_id=$projectId`,
-      { bind: { projectId }, transaction },
-    );
-  }
-
   async retry(
     projectId: string,
     actorId: string,
@@ -90,9 +63,14 @@ export class ArchitectAnalysisRepository {
   async status(
     projectId: string,
     transaction?: Transaction,
+    viewer?: { id: string; canReview: boolean },
   ): Promise<IArchitectAnalysisStatus | null> {
     const [row] = await this.db.query<IArchitectAnalysisStatus>(
       `SELECT analysis_state AS state, analysis_questions AS questions, quotation_id AS "quotationId",
+              (SELECT e.id FROM engineering_estimates e WHERE e.id=quotation_id
+                AND e.contents->'architectDraft'->>'quotationId'=quotation_id::text
+                AND e.project_id=building_architect_quotations.project_id
+                AND ($canReview OR e.created_by_id=$actorId::uuid)) AS "estimateId",
               COALESCE(analysis_evidence->0->>'kind' = 'commercial' AND analysis_state IN ('ready','needs_information'),false) AS "commercialCosting",
               CASE WHEN analysis_evidence->0->>'kind'='commercial' THEN jsonb_build_object(
                 'expected', jsonb_array_length(analysis_evidence->0->'takeoff'->'expectedSheets'),
@@ -101,7 +79,15 @@ export class ArchitectAnalysisRepository {
               CASE WHEN analysis_state='ready' AND analysis_evidence->0->>'kind'='commercial'
                 THEN analysis_evidence->0->'links' END AS "commercialLinks"
        FROM building_architect_quotations WHERE project_id=$projectId`,
-      { bind: { projectId }, transaction, type: QueryTypes.SELECT },
+      {
+        bind: {
+          projectId,
+          canReview: viewer?.canReview ?? false,
+          actorId: viewer?.id ?? null,
+        },
+        transaction,
+        type: QueryTypes.SELECT,
+      },
     );
     return row ?? null;
   }

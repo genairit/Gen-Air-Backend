@@ -66,7 +66,7 @@ export class EngineeringEstimateRepository {
       `SELECT e.id, e.name, e.project_id AS "projectId", e.updated_at AS "updatedAt",
         e.updated_at AS "createdAt", e.contents,
         NULLIF(concat_ws(' ', u.first_name, u.last_name), '') AS "createdByName",
-        r.snapshot->>'subtotal' AS "snapshotSubtotal",
+        COALESCE(r.snapshot->>'subtotal', e.contents->'architectDraft'->'pricing'->>'subtotal') AS "snapshotSubtotal",
         CASE WHEN r.approved_at IS NOT NULL THEN 'approved'
              WHEN r.version IS NOT NULL THEN 'sketch' ELSE 'draft' END status
         FROM engineering_estimates e
@@ -250,6 +250,22 @@ export class EngineeringEstimateRepository {
     return rows[0] ?? null;
   }
 
+  async liveGeneratedQuotation(
+    quotationId: string,
+    projectId: string | null,
+    transaction: Transaction,
+  ): Promise<boolean> {
+    const rows = await this.sequelize.query(
+      'SELECT q.id FROM quotations q JOIN quotation_projects qp ON qp.quotation_id=q.id AND qp.is_primary WHERE q.id=$quotationId AND qp.project_id=$projectId AND q.deleted_at IS NULL',
+      {
+        bind: { quotationId, projectId },
+        transaction,
+        type: QueryTypes.SELECT,
+      },
+    );
+    return rows.length > 0;
+  }
+
   async addSketch(
     id: string,
     version: number,
@@ -284,11 +300,18 @@ export class EngineeringEstimateRepository {
     version: number,
     actorId: string,
     transaction: Transaction,
+    generatedQuotationId: string | null = null,
   ): Promise<void> {
     await this.sequelize.query(
-      `UPDATE engineering_estimate_revisions SET approved_at=now(), approved_by_id=$actorId
-        WHERE estimate_id=$id AND version=$version AND approved_at IS NULL`,
-      { bind: { id, version, actorId }, transaction },
+      `UPDATE engineering_estimate_revisions r SET approved_at=now(), approved_by_id=$actorId,
+        quotation_id=(SELECT q.id FROM quotations q
+          JOIN quotation_projects qp ON qp.quotation_id=q.id AND qp.is_primary
+          WHERE q.id=$generatedQuotationId::uuid AND q.deleted_at IS NULL
+            AND qp.project_id=(r.snapshot->>'projectId')::uuid
+            AND q.customer_id=(r.snapshot->>'customerId')::uuid
+            AND NOT EXISTS (SELECT 1 FROM engineering_estimate_revisions prior WHERE prior.quotation_id=q.id))
+        WHERE r.estimate_id=$id AND r.version=$version AND r.approved_at IS NULL`,
+      { bind: { id, version, actorId, generatedQuotationId }, transaction },
     );
   }
 

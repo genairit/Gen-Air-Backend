@@ -15,6 +15,7 @@ import { ProjectService } from '@Modules/project/project.service';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
 import type { IArchitectAnalysisJob } from './architect-analysis.repository';
+import { ArchitectEstimateWriter } from './architect-estimate-writer.service';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
@@ -47,6 +48,7 @@ export class ArchitectPlanProcessingService
     private readonly projects: ProjectService,
     private readonly commercialDrafts: CommercialDraftsService,
     private readonly commercialIntakes: CommercialIntakeRepository,
+    private readonly estimates: ArchitectEstimateWriter,
   ) {}
 
   onModuleInit(): void {
@@ -219,6 +221,27 @@ export class ArchitectPlanProcessingService
             },
             transaction,
           );
+      if (version !== null) {
+        const options = pricing?.options ?? [];
+        const drafts = commercialResult?.links.length
+          ? commercialResult.links.map((link) => ({
+              id: link.quotationId,
+              name: link.name,
+              lines:
+                options.find((option) => option.name === link.name)
+                  ?.quoteLines ?? [],
+            }))
+          : [
+              {
+                id: job.quotationId,
+                name: '',
+                lines: buildingPricing?.lines ?? options[0]?.quoteLines ?? [],
+              },
+            ];
+        for (const draft of drafts) {
+          await this.estimates.save(job, draft, allQuestions, transaction);
+        }
+      }
       await this.repository.complete(
         job,
         {

@@ -342,3 +342,53 @@ describe('estimate launch and preparation', () => {
     });
   });
 });
+
+describe('generated estimate edits', () => {
+  function generated() {
+    const ctx = setup(randomUUID(), false);
+    ctx.record.architectDraft = {
+      version: 1,
+      quotationId: randomUUID(),
+      pricing: { lines: [], subtotal: '0.00' },
+    };
+    ctx.repository.liveGeneratedQuotation.mockResolvedValue(true);
+    ctx.repository.update.mockImplementation((record) => {
+      ctx.repository.find.mockResolvedValue(record);
+      return Promise.resolve();
+    });
+    return ctx;
+  }
+  it('retains quoted prices and the originating quote after a metadata edit', async () => {
+    const { service, record, actor, pricing } = generated();
+    const view = await service.update(
+      { id: record.id, actor },
+      { version: 1, name: 'renamed' },
+    );
+    expect(view.quotationId).toBe(record.architectDraft!.quotationId);
+    expect(view.quotationUnavailable).toBe(false);
+    expect(pricing.calculate.mock.calls).toHaveLength(0);
+  });
+  it('recalculates scope changes and retains the live quote for navigation', async () => {
+    const { service, record, actor, pricing } = generated();
+    const view = await service.update(
+      { id: record.id, actor },
+      { version: 1, scope: 'installation_only' },
+    );
+    expect(view.quotationId).toBe(record.architectDraft!.quotationId);
+    expect(pricing.calculate.mock.calls.length).toBeGreaterThan(0);
+  });
+  it('hides a deleted quote and allows a fresh revision to clear its stale link', async () => {
+    const { service, record, actor, repository } = generated();
+    repository.liveGeneratedQuotation.mockResolvedValue(false);
+    await expect(service.get({ id: record.id, actor })).resolves.toMatchObject({
+      quotationId: null,
+      quotationUnavailable: true,
+    });
+    await expect(
+      service.update({ id: record.id, actor }, { version: 1 }),
+    ).resolves.toMatchObject({
+      quotationId: null,
+      quotationUnavailable: false,
+    });
+  });
+});

@@ -80,8 +80,7 @@ export class CommercialDraftsService {
         version: job.quoteVersion ?? 1,
       };
       const adoptsCurrentQuotation = !primaryKey && isPrimary;
-      const existing =
-        previous.get(key) ?? (adoptsCurrentQuotation ? current : null);
+      const existing = adoptsCurrentQuotation ? current : previous.get(key);
       const write = ({
         quotationId,
         version,
@@ -107,7 +106,6 @@ export class CommercialDraftsService {
           { projectId: job.projectId, customerId },
           actor,
           transaction,
-          'architect-upload',
         );
         version = await write({ quotationId, version: 1 });
         if (version === null)

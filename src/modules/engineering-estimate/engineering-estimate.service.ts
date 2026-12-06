@@ -50,6 +50,7 @@ import type {
 
 import { Transaction } from 'sequelize';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { TIME_UNITS } from '@Constants/time.constant';
 import { PAGINATION } from '@Constants/pagination.constant';
 import { PERMISSIONS } from '@Constants/authorization.constant';
@@ -239,10 +240,33 @@ export class EngineeringEstimateService {
       this.validateContents({ areas, questions });
 
       const scope = input.scope ?? record.scope;
-      await this.pricing.calculate(areas, scope, transaction);
+      const architectDraft =
+        record.architectDraft && !reassigningProject
+          ? { ...record.architectDraft }
+          : undefined;
+      if (
+        architectDraft &&
+        (scope !== record.scope ||
+          (input.areas &&
+            !isDeepStrictEqual(structuredClone(areas), record.areas)))
+      ) {
+        delete architectDraft.pricing;
+      }
+      if (
+        architectDraft?.quotationId &&
+        !(await this.repository.liveGeneratedQuotation(
+          architectDraft.quotationId,
+          projectId,
+          transaction,
+        ))
+      )
+        architectDraft.quotationId = null;
+      if (!architectDraft?.pricing)
+        await this.pricing.calculate(areas, scope, transaction);
       await this.repository.update(
         {
           ...record,
+          architectDraft,
           preparationStep: reassigningProject ? 1 : record.preparationStep,
           projectId,
           scope,
@@ -501,8 +525,20 @@ export class EngineeringEstimateService {
           transaction,
           canReadDrive,
         );
+        const { architectDraft, createdById, ...view } = record;
+        const generatedQuotation =
+          revision?.status !== ESTIMATE_STATUS.APPROVED &&
+          architectDraft?.quotationId &&
+          (await this.repository.liveGeneratedQuotation(
+            architectDraft.quotationId,
+            record.projectId,
+            transaction,
+          ))
+            ? architectDraft.quotationId
+            : null;
         const lines =
           revision?.snapshot.lines ??
+          architectDraft?.pricing?.lines ??
           (await this.pricing.calculate(
             record.areas,
             record.scope,
@@ -518,7 +554,6 @@ export class EngineeringEstimateService {
                 transaction,
               )
             : null;
-        const { createdById, ...view } = record;
         void createdById;
         return {
           ...view,
@@ -530,8 +565,13 @@ export class EngineeringEstimateService {
             status === ESTIMATE_STATUS.APPROVED ? record.version : null,
           quotationId: revision?.quotationUnavailable
             ? null
-            : (revision?.quotationId ?? null),
-          quotationUnavailable: revision?.quotationUnavailable ?? false,
+            : (revision?.quotationId ?? generatedQuotation),
+          quotationUnavailable: Boolean(
+            revision?.quotationUnavailable ||
+            (revision?.status !== ESTIMATE_STATUS.APPROVED &&
+              architectDraft?.quotationId &&
+              !generatedQuotation),
+          ),
           automaticQuotation: Boolean(
             quotationProject && isAutomaticQuotationProject(quotationProject),
           ),

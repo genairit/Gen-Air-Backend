@@ -72,6 +72,12 @@ export interface IEstimateRecord extends IEstimateContents {
   updatedAt: Date;
   createdById: string;
   projectId: string | null;
+  architectDraft?: {
+    version: number;
+    quotationId: string | null;
+    // Pricing survives metadata and plan changes until the estimate inputs change.
+    pricing?: { lines: IEstimateLine[]; subtotal: string };
+  };
 }
 
 export interface IEstimateRevision {
@@ -123,7 +129,10 @@ export interface IStoredEstimatePlan extends IEstimatePlan {
   source: IEstimatePlanSource | null;
 }
 
-export interface IEstimateView extends Omit<IEstimateRecord, 'createdById'> {
+export interface IEstimateView extends Omit<
+  IEstimateRecord,
+  'createdById' | 'architectDraft'
+> {
   subtotal: string;
   lines: IEstimateLine[];
   plans: IEstimatePlan[];
