@@ -11,6 +11,8 @@ export const APARTMENT_EDITABLE_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'apartmentOwnership',
   'apartmentCredit',
   'name',
+  'contacts',
+  'customerId',
   'notes',
   'stageId',
   'stageNote',
