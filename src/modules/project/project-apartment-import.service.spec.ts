@@ -35,7 +35,7 @@ const setup = async () => {
   };
   const projects = {
     findById: jest.fn().mockResolvedValue(building),
-    lockForImport: jest.fn().mockResolvedValue(building),
+    lockForUpdate: jest.fn().mockResolvedValue(building),
     findLiveApartmentByNumber: jest.fn().mockResolvedValue(null),
     create: jest.fn().mockResolvedValue({ id: 'created' }),
   };
@@ -197,7 +197,7 @@ describe('transactional apartment importer orchestration', () => {
 
   it('rejects a building deleted while the upload was being validated', async () => {
     const state = await setup();
-    state.projects.lockForImport.mockResolvedValue(null);
+    state.projects.lockForUpdate.mockResolvedValue(null);
     const result = await state.service.import(
       'building',
       await makeImportFile([IMPORT_ROW]),

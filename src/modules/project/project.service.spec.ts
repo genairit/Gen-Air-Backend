@@ -1375,11 +1375,44 @@ describe('ProjectService.update apartment', () => {
         {
           addressPlaceId: TEL_AVIV_PLACE_ID,
           projectTypeId: PRIVATE_TYPE_ID,
-          customerId: 'customer-1',
         },
         CREATOR,
       ),
-    ).rejects.toThrow('addressPlaceId, projectTypeId, customerId');
+    ).rejects.toThrow('addressPlaceId, projectTypeId');
+    expect(projectRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('relinks an apartment to a valid customer', async () => {
+    const { service, projectRepository, customerService } =
+      await createService();
+    projectRepository.findById.mockResolvedValue(STORED_APARTMENT);
+
+    await service.update(
+      STORED_APARTMENT.id,
+      { customerId: CUSTOMER_ID },
+      CREATOR,
+    );
+
+    expect(customerService.findById).toHaveBeenCalledWith(CUSTOMER_ID);
+    expect(projectRepository.update).toHaveBeenCalledWith(
+      STORED_APARTMENT.id,
+      expect.objectContaining({ customerId: CUSTOMER_ID }),
+      TRANSACTION,
+    );
+  });
+
+  it('rejects a failed customer before changing an apartment', async () => {
+    const { service, projectRepository, customerService } =
+      await createService();
+    projectRepository.findById.mockResolvedValue(STORED_APARTMENT);
+    customerService.findById.mockResolvedValue({
+      ...LINKED_CUSTOMER,
+      prioritySyncStatus: 'failed',
+    });
+
+    await expect(
+      service.update(STORED_APARTMENT.id, { customerId: CUSTOMER_ID }, CREATOR),
+    ).rejects.toThrow('has not reached Priority');
     expect(projectRepository.update).not.toHaveBeenCalled();
   });
 

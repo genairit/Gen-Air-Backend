@@ -144,7 +144,7 @@ export class ProjectRepository {
     return project?.get({ plain: true }) ?? null;
   }
 
-  lockForImport(id: string, transaction: Transaction): Promise<Project | null> {
+  lockForUpdate(id: string, transaction: Transaction): Promise<Project | null> {
     return Project.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
   }
 
