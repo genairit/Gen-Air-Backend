@@ -558,6 +558,7 @@ export class EngineeringEstimateService {
         return {
           ...view,
           plans,
+          generatedFromPlans: architectDraft?.quotationOnApproval === true,
           lines,
           subtotal: estimateSubtotal(lines),
           status,

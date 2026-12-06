@@ -11,10 +11,7 @@ import {
 } from './constants/architect-quotation.constant';
 
 import { createHash } from 'node:crypto';
-import type { Transaction } from 'sequelize';
 import { OnEvent } from '@nestjs/event-emitter';
-import { QuotationService } from './quotation.service';
-import { QuotationRepository } from './quotation.repository';
 import { ProjectService } from '@Modules/project/project.service';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -35,8 +32,6 @@ export class ArchitectQuotationService {
   constructor(
     private readonly projectDrive: ProjectDriveService,
     private readonly projects: ProjectService,
-    private readonly quotations: QuotationService,
-    private readonly repository: QuotationRepository,
     private readonly transactions: DatabaseTransactionService,
     private readonly analysis: ArchitectAnalysisRepository,
     private readonly intakes: CommercialIntakeRepository,
@@ -48,16 +43,14 @@ export class ArchitectQuotationService {
         architectQuotationLock(projectId),
         transaction,
       );
-      const { customerId } = await this.projects.quotationContext(
-        projectId,
-        transaction,
-      );
       const project = await this.projects.quotationSnapshot(
         projectId,
         transaction,
       );
-      if (!isAutomaticQuotationProject(project) || !customerId) {
-        throw new ConflictException('התיק אינו מיועד להצעת מחיר אוטומטית');
+      if (!isAutomaticQuotationProject(project)) {
+        throw new ConflictException(
+          'יצירת כתב כמויות מתוכניות אינה זמינה בתיק זה',
+        );
       }
       const status = await this.analysis.status(projectId, transaction);
       if (
@@ -65,22 +58,6 @@ export class ArchitectQuotationService {
         !['idle', 'failed', 'needs_information'].includes(status.state)
       )
         return;
-      const existing = await this.repository.architectDraft(
-        projectId,
-        transaction,
-      );
-      if (!existing) {
-        const replacement = await this.quotations.createDraft(
-          { customerId, projectId },
-          actor,
-          transaction,
-        );
-        await this.repository.replaceArchitectDraft(
-          projectId,
-          replacement,
-          transaction,
-        );
-      }
       await this.analysis.retry(projectId, actor.id, transaction);
     });
   }
@@ -118,32 +95,6 @@ export class ArchitectQuotationService {
     });
   }
 
-  private async attachFiles(
-    projectId: string,
-    customerId: string,
-    actor: IAuthorizedUser,
-    fileIds: string[],
-    transaction: Transaction,
-  ): Promise<boolean> {
-    const existing = await this.repository.architectDraft(
-      projectId,
-      transaction,
-    );
-    const quotationId =
-      existing ??
-      (await this.quotations.createDraft(
-        { customerId, projectId },
-        actor,
-        transaction,
-      ));
-    return this.repository.linkArchitectDraft(
-      projectId,
-      quotationId,
-      fileIds,
-      transaction,
-    );
-  }
-
   @OnEvent(DOMAIN_EVENTS.ARCHITECT_GENERATION_REQUESTED, {
     suppressErrors: false,
   })
@@ -154,8 +105,7 @@ export class ArchitectQuotationService {
     if (!canProcessArchitectUpload(actor)) throw new ForbiddenException();
 
     const project = await this.projects.quotationSnapshot(projectId);
-    if (!isAutomaticQuotationProject(project) || !project.customerId)
-      return false;
+    if (!isAutomaticQuotationProject(project)) return false;
     const files = await this.projectDrive.existingFilesInFolder(
       projectId,
       folderId,
@@ -182,16 +132,11 @@ export class ArchitectQuotationService {
         architectQuotationLock(projectId),
         transaction,
       );
-      const { customerId } = await this.projects.quotationContext(
-        projectId,
-        transaction,
-      );
       const current = await this.projects.quotationSnapshot(
         projectId,
         transaction,
       );
       if (
-        !customerId ||
         !isAutomaticQuotationProject(current) ||
         current.driveFolderId !== project.driveFolderId
       )
@@ -202,10 +147,8 @@ export class ArchitectQuotationService {
         current.projectTypeId,
         transaction,
       );
-      const changed = await this.attachFiles(
+      const changed = await this.analysis.selectSources(
         projectId,
-        customerId,
-        actor,
         fileIds,
         transaction,
       );

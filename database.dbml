@@ -1048,7 +1048,7 @@ Table engineering_estimate_revisions {
   estimate_id uuid [not null, ref: > engineering_estimates.id]
   version integer [not null]
   snapshot jsonb [not null, note: 'Immutable verified measurement, catalogue price, and sample plan snapshot']
-  sketch_pdf bytea [not null]
+  sketch_pdf bytea [note: 'Optional for direct approval of a Jenny estimate']
   approved_at timestamptz
   approved_by_id uuid [ref: > users.id]
   quotation_id uuid [unique, ref: > quotations.id]
@@ -1110,4 +1110,21 @@ Table commercial_architect_intakes {
   indexes {
     next_scan_at [name: 'commercial_architect_intakes_due']
   }
+}
+
+Table building_architect_quotations {
+  project_id uuid [pk, ref: > projects.id]
+  quotation_id uuid [unique, ref: > quotations.id, note: 'Historical quotation-backed analysis']
+  estimate_id uuid [note: 'Primary estimate reserved for generation']
+  option_estimate_ids jsonb [not null]
+  source_file_ids text[] [not null]
+  created_at timestamptz [not null]
+  analysis_state text [not null]
+  analysis_actor_id uuid [ref: > users.id]
+  analysis_generation integer [not null]
+  analysis_attempt integer [not null]
+  analysis_run_at timestamptz
+  generated_quote_version integer
+  analysis_questions jsonb [not null]
+  analysis_evidence jsonb [not null]
 }

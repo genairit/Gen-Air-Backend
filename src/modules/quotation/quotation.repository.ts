@@ -126,16 +126,20 @@ export class QuotationRepository {
     const [row] = await database.query(
       `SELECT 1 FROM building_architect_quotations a
         LEFT JOIN commercial_architect_intakes i USING(project_id)
-        WHERE (a.analysis_state IN ('queued','running','failed','needs_information')
+        CROSS JOIN LATERAL (SELECT CASE WHEN a.estimate_id IS NULL THEN a.analysis_state
+          ELSE jsonb_path_query_first(a.analysis_evidence, '$[*] ? (@.kind == "legacy-review")')->>'state' END AS state,
+          CASE WHEN a.estimate_id IS NULL THEN a.analysis_evidence->0->'links'
+          ELSE jsonb_path_query_first(a.analysis_evidence, '$[*] ? (@.kind == "legacy-review")')->'links' END AS links) legacy
+        WHERE legacy.state IS NOT NULL AND ((legacy.state IN ('queued','running','failed','needs_information')
             AND a.quotation_id=$quotationId AND COALESCE(a.generated_quote_version,1)=$version)
-          OR ((a.analysis_state <> 'ready' OR NOT COALESCE(
-                (a.analysis_evidence->0->'links') @> jsonb_build_array(jsonb_build_object('quotationId', $quotationId::text)),
+          OR ((legacy.state <> 'ready' OR NOT COALESCE(
+                legacy.links @> jsonb_build_array(jsonb_build_object('quotationId', $quotationId::text)),
                 false
               )) AND EXISTS (
               SELECT 1 FROM jsonb_each(COALESCE(i.alternative_quotes, '{}'::jsonb)) option
               WHERE option.value->>'quotationId'=$quotationId::text
                 AND (option.value->>'version')::integer=$version
-            ))`,
+            )))`,
       { bind: { quotationId, version }, transaction, type: QueryTypes.SELECT },
     );
     return Boolean(row);
