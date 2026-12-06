@@ -23,6 +23,7 @@ import {
   EstimateUploadPlanDto,
   EstimatePreparationDto,
   ListEngineeringEstimatesDto,
+  ReviewImportedEstimateRowDto,
   CreateEngineeringEstimateDto,
   UpdateEngineeringEstimateDto,
   PreviewEngineeringEstimateDto,
@@ -43,10 +44,13 @@ import { EngineeringEstimateService } from './engineering-estimate.service';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { EstimateImportReaderService } from './estimate-import-reader.service';
 import type { IEstimateView } from './interfaces/engineering-estimate.interface';
 import type { IEstimateExport } from './interfaces/engineering-estimate.interface';
+import { CatalogueQueryDto } from '@Modules/catalogue-item/dto/catalogue-query.dto';
 import type { IEstimatePreview } from './interfaces/engineering-estimate.interface';
 import type { IEstimateSummary } from './interfaces/engineering-estimate.interface';
+import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 
 const attachment = (
   content: Buffer,
@@ -64,6 +68,8 @@ export class EngineeringEstimateController {
     private readonly estimates: EngineeringEstimateService,
     private readonly approval: EstimateApprovalService,
     private readonly exports: EstimateExportService,
+    private readonly importReader: EstimateImportReaderService,
+    private readonly catalogue: CatalogueItemService,
   ) {}
 
   @Get()
@@ -87,6 +93,46 @@ export class EngineeringEstimateController {
     return this.estimates.create(input, actor);
   }
 
+  @Post('import/:projectId/:requestId')
+  @RequirePermissions(
+    PERMISSIONS.ENGINEERING_ESTIMATES_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+    PERMISSIONS.PROJECTS_READ,
+  )
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: ESTIMATE_LIMITS.PLAN_BYTES, files: 1, fields: 0 },
+    }),
+  )
+  importBill(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @UploadedFile() file: Express.Multer.File | null,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<IEstimateView> {
+    if (!file?.buffer.length)
+      throw new BadRequestException('יש לבחור קובץ להעלאה');
+    const name = decodeUploadedFileName(file.originalname);
+    return this.estimates.importBill(projectId, requestId, name, actor, () =>
+      this.importReader.read(name, file.buffer),
+    );
+  }
+
+  @Patch(':id/imported-rows/:rowId')
+  @HttpCode(204)
+  @RequirePermissions(
+    PERMISSIONS.ENGINEERING_ESTIMATES_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+  )
+  reviewImportedRow(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('rowId', ParseUUIDPipe) rowId: string,
+    @Body() input: ReviewImportedEstimateRowDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<void> {
+    return this.estimates.reviewImportedRow({ id, actor }, rowId, input);
+  }
+
   @Post('preview')
   @HttpCode(200)
   @RequirePermissions(
@@ -97,6 +143,20 @@ export class EngineeringEstimateController {
     @Body() input: PreviewEngineeringEstimateDto,
   ): Promise<IEstimatePreview> {
     return this.estimates.preview(input);
+  }
+
+  @Get('import-catalogue')
+  @RequirePermissions(
+    PERMISSIONS.ENGINEERING_ESTIMATES_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+    PERMISSIONS.PROJECTS_READ,
+  )
+  async importCatalogue(
+    @Query() query: CatalogueQueryDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ): Promise<{ id: string; sku: string; description: string }[]> {
+    const items = await this.catalogue.search(query, actor.id);
+    return items.map(({ id, sku, description }) => ({ id, sku, description }));
   }
 
   @Get(':id')
