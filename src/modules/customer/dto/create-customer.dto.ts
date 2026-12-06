@@ -60,10 +60,11 @@ export class CreateCustomerDto {
   declare name: string;
 
   @Trim()
-  @IsNotEmpty()
+  @NullIfBlank()
+  @IsOptional()
   @IsString()
   @IsIsraeliCompanyNumber()
-  declare taxId: string;
+  declare taxId?: string | null;
 
   @Trim()
   @IsNotEmpty()
