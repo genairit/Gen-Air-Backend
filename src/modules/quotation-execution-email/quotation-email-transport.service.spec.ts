@@ -96,5 +96,13 @@ describe('QuotationEmailTransport', () => {
         ],
       }),
     );
+    await expect(
+      transport.send({ ...message, purpose: 'customer-quotation' }),
+    ).rejects.toMatchObject({
+      acceptedCount: 1,
+      rejectedCount: 1,
+    });
+    expect(transport.sent?.bcc).toEqual(message.to);
+    expect(transport.sent?.to).toBeUndefined();
   });
 });

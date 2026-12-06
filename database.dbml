@@ -1081,7 +1081,7 @@ Table quotation_customer_deliveries {
   quotation_id uuid [not null, ref: > quotations.id]
   source_version integer [not null]
   publication_operation_id uuid [not null, unique, ref: > quotation_publication_operations.id]
-  recipient text [not null]
+  recipient text [not null, note: 'Manual recipient label or comma-separated email addresses, max 5118 characters']
   sent_at timestamptz [not null]
   sent_by uuid [not null, ref: > users.id]
   follow_up_at timestamptz [not null]

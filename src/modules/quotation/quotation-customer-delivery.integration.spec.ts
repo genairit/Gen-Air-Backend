@@ -11,10 +11,26 @@ import {
 } from '@Modules/quotation-publication/testing/publication-integration.fixture';
 
 import { mock } from 'jest-mock-extended';
+import { readFile } from 'node:fs/promises';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
-beforeAll(startPublicationFixture);
+beforeAll(async () => {
+  await startPublicationFixture();
+  await fixture
+    .database()
+    .query(
+      await readFile(
+        'migrations/2026-12-06-quotation-delivery-recipients.sql',
+        'utf8',
+      ),
+    );
+  await fixture.database().query(`
+    ALTER TABLE customers ADD COLUMN primary_contact_id uuid, ADD COLUMN email text;
+    CREATE TABLE customer_contacts(id uuid PRIMARY KEY, name text, email text, deleted_at timestamptz);
+    CREATE TABLE project_contact_links(project_id uuid, contact_id uuid, PRIMARY KEY(project_id, contact_id));
+  `);
+});
 afterAll(closePublicationFixture);
 
 async function approvedQuotation() {
@@ -113,4 +129,75 @@ it('sends exact published bytes once and allows explicit reconciliation after un
   expect(transport.send.mock.calls).toHaveLength(2);
   expect((await service.download(id, 3)).pdf).toEqual(orderPdf);
   expect((await service.history(id))[0].recipient).toBe(recipient);
+});
+
+it('lists the customer and primary project contacts and sends only to the selection once', async () => {
+  const { id, cycle, service, transport } = await approvedQuotation();
+  await accept(cycle, orderPdf);
+  await context().executor.execute(id);
+  const { actor, customerId, projectId } = fixture;
+  const domain = `@${'a'.repeat(55)}.${'b'.repeat(55)}.example.com`;
+  const clientEmail = `client${domain}`;
+  const architectEmail = `architect${domain}`;
+  const unselected = 'manager@example.com';
+  await fixture.database().query(
+    `
+    WITH inserted AS (
+      INSERT INTO customer_contacts VALUES (gen_random_uuid(), 'Client', upper($clientEmail), NULL)
+      RETURNING id
+    )
+    UPDATE customers SET primary_contact_id = inserted.id FROM inserted WHERE customers.id = $customerId
+  `,
+    { bind: { clientEmail, customerId } },
+  );
+  await fixture.database().query(
+    `
+    WITH inserted AS (
+      INSERT INTO customer_contacts VALUES
+        (gen_random_uuid(), 'Architect', $architectEmail, NULL),
+        (gen_random_uuid(), 'Client duplicate', $clientEmail, NULL),
+        (gen_random_uuid(), 'Manager', $unselected, NULL),
+        (gen_random_uuid(), 'Deleted', 'deleted@example.com', now()),
+        (gen_random_uuid(), 'Phone only', NULL, NULL)
+      RETURNING id
+    )
+    INSERT INTO project_contact_links SELECT $projectId, id FROM inserted
+  `,
+    { bind: { architectEmail, clientEmail, projectId, unselected } },
+  );
+  expect(await service.recipients(id)).toEqual([
+    { name: 'Client', email: clientEmail, isCustomer: true },
+    { name: 'Architect', email: architectEmail, isCustomer: false },
+    { name: 'Manager', email: unselected, isCustomer: false },
+  ]);
+  await expect(
+    service.send(id, 3, ['unlinked@example.com'], actor),
+  ).rejects.toThrow('רשימת אנשי הקשר השתנתה');
+  expect(transport.send).not.toHaveBeenCalled();
+  transport.send.mockResolvedValue('message-id');
+  const [delivery] = await service.send(
+    id,
+    3,
+    [clientEmail, architectEmail],
+    actor,
+  );
+  await service.send(id, 3, [architectEmail, clientEmail, clientEmail], actor);
+  expect(transport.send).toHaveBeenCalledTimes(1);
+  expect(transport.send.mock.calls[0][0].to).toEqual([
+    architectEmail,
+    clientEmail,
+  ]);
+  expect(delivery.recipient.length).toBeGreaterThan(254);
+  expect(delivery.recipient).toBe(`${architectEmail}, ${clientEmail}`);
+  await fixture
+    .database()
+    .query(
+      "UPDATE customers SET primary_contact_id = NULL, email = 'old@example.com' WHERE id = $customerId",
+      { bind: { customerId } },
+    );
+  expect(await service.recipients(id)).toEqual([
+    { name: 'Architect', email: architectEmail, isCustomer: false },
+    { name: 'Client duplicate', email: clientEmail, isCustomer: false },
+    { name: 'Manager', email: unselected, isCustomer: false },
+  ]);
 });
