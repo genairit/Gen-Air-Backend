@@ -250,6 +250,7 @@ export class TaskQuotationFixture {
       CREATE TABLE projects(id uuid PRIMARY KEY,customer_id uuid,deleted_at timestamptz,name text,code text,parent_project_id uuid,project_type_id uuid,customer_apartment text,customer_floor integer,customer_name text);
       CREATE TABLE tasks(id uuid PRIMARY KEY,title text,task_type text,project_id uuid,customer_id uuid,deleted_at timestamptz);
       CREATE TABLE fixture_users(id uuid PRIMARY KEY);
+      CREATE TABLE engineering_estimate_revisions(estimate_id uuid,version integer,quotation_id uuid,approved_at timestamptz,sketch_pdf bytea NOT NULL);
       INSERT INTO customers(id,payment_terms) VALUES ('${this.customerId}','${PAYMENT_TERMS.PREPAID}');
       INSERT INTO projects(id,customer_id,name,code) VALUES ('${this.projectId}','${this.customerId}','Exact project','P-1');
       INSERT INTO tasks VALUES ('${this.taskId}','Quotation task','quotation','${this.projectId}',NULL,NULL);
@@ -280,6 +281,7 @@ export class TaskQuotationFixture {
       '20261203141422_building_architect_quotation.sql',
       '20261203184000_architect_plan_analysis.sql',
       '20261203210000_commercial_architect_intake.sql',
+      '20261206100000_jenny_estimate_approval.sql',
     ]) {
       await this.database().query(
         await readFile(resolve(process.cwd(), 'migrations', migration), 'utf8'),

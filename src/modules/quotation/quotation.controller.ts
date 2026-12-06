@@ -97,25 +97,27 @@ export class QuotationController {
     return this.service.listByProject(projectId, query);
   }
   @Get('project/:projectId/architect-analysis')
-  @RequirePermissions(PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ)
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ)
   async architectAnalysisStatus(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @AuthenticatedUser() actor: IAuthorizedUser,
   ) {
+    const canReadEstimate = hasPermission(
+      actor,
+      PERMISSIONS.ENGINEERING_ESTIMATES_READ,
+    );
+    const canReadQuote = hasPermission(actor, PERMISSIONS.QUOTATIONS_READ);
+    if (!canReadEstimate && !canReadQuote) throw new ForbiddenException();
     const [status, intake] = await Promise.all([
-      this.architectAnalysis.status(
-        projectId,
-        undefined,
-        hasPermission(actor, PERMISSIONS.ENGINEERING_ESTIMATES_READ)
-          ? {
-              id: actor.id,
-              canReview: hasPermission(
-                actor,
-                PERMISSIONS.ENGINEERING_ESTIMATES_APPROVE,
-              ),
-            }
-          : undefined,
-      ),
+      this.architectAnalysis.status(projectId, undefined, {
+        id: actor.id,
+        canReadEstimate,
+        canReadQuote,
+        canReview: hasPermission(
+          actor,
+          PERMISSIONS.ENGINEERING_ESTIMATES_APPROVE,
+        ),
+      }),
       this.commercialIntakes.get(projectId),
     ]);
     if (!intake) return status;
@@ -134,7 +136,7 @@ export class QuotationController {
   @RequirePermissions(
     PERMISSIONS.PROJECTS_READ,
     PERMISSIONS.PROJECTS_UPDATE,
-    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_READ,
     PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
   )
   async updateExpectedSheets(
@@ -152,7 +154,7 @@ export class QuotationController {
   @Get('project/:projectId/architect-analysis/commercial-costing')
   @RequirePermissions(
     PERMISSIONS.PROJECTS_READ,
-    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_READ,
     PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
   )
   async downloadCommercialCosting(

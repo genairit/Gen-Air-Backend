@@ -24,6 +24,7 @@ import {
 import type {
   IEstimateLine,
   IEstimateView,
+  IEstimateRecord,
   IEstimateRevision,
   IEstimateReviewSnapshot,
 } from './interfaces/engineering-estimate.interface';
@@ -56,14 +57,21 @@ interface IPairedSamples {
   }[];
 }
 
-const requirePricedLines = (lines: IEstimateLine[]): void => {
+const requirePricedLines = (
+  lines: IEstimateLine[],
+  message = 'יש להוסיף שורות ולהשלים את כל המחירים לפני הפקת הסקיצה',
+): void => {
   const hasMissingPrice = lines.some(
-    (line): boolean => line.unitPrice === null || line.catalogueItemId === null,
+    ({ unitPrice, catalogueItemId, quantity }): boolean =>
+      unitPrice === null ||
+      !Number.isFinite(Number(unitPrice)) ||
+      Number(unitPrice) < 0 ||
+      catalogueItemId === null ||
+      !Number.isFinite(Number(quantity)) ||
+      Number(quantity) <= 0,
   );
   if (lines.length === 0 || hasMissingPrice) {
-    throw new BadRequestException(
-      'יש להוסיף שורות ולהשלים את כל המחירים לפני הפקת הסקיצה',
-    );
+    throw new BadRequestException(message);
   }
 };
 
@@ -241,6 +249,17 @@ export class EstimateApprovalService {
         version,
         transaction,
       );
+      if (record.architectDraft?.quotationOnApproval) {
+        if (revision?.status !== ESTIMATE_STATUS.APPROVED) {
+          await this.approveGeneratedEstimate(
+            request,
+            record,
+            revision,
+            transaction,
+          );
+        }
+        return;
+      }
       if (!revision) {
         throw new ConflictException('יש להפיק סקיצה לפני האישור');
       }
@@ -256,6 +275,98 @@ export class EstimateApprovalService {
       );
     });
     return this.estimates.get(request);
+  }
+
+  private async approveGeneratedEstimate(
+    request: IEstimateActor,
+    record: IEstimateRecord,
+    revision: IEstimateRevision | null,
+    transaction: Transaction,
+  ): Promise<void> {
+    const projectId = record.projectId;
+    const project = projectId
+      ? await this.projects.quotationSnapshot(projectId, transaction)
+      : null;
+    if (!projectId || !project?.customerId) {
+      throw new ConflictException('יש לשייך לקוח לתיק לפני אישור כתב הכמויות');
+    }
+    if (record.questions.some((question) => question.answer === null)) {
+      throw new ConflictException('יש להשלים את השאלות לבירור לפני האישור');
+    }
+
+    if (revision) {
+      if (revision.snapshot.projectId !== projectId) {
+        throw new ConflictException('התיק השתנה. יש ליצור מהדורה לאישור מחדש');
+      }
+      requirePricedLines(
+        revision.snapshot.lines,
+        'יש להוסיף שורות ולהשלים את כל המחירים לפני האישור',
+      );
+      const customerId = await this.quotationCustomer(
+        revision.snapshot,
+        projectId,
+        transaction,
+      );
+      await this.repository.approve(
+        record.id,
+        record.version,
+        request.actor.id,
+        transaction,
+      );
+      await this.createLinkedDraft(
+        request,
+        revision,
+        { projectId, customerId },
+        transaction,
+      );
+      return;
+    }
+
+    const lines =
+      record.architectDraft?.pricing?.lines ??
+      (await this.pricing.calculate(record.areas, record.scope, transaction));
+    requirePricedLines(
+      lines,
+      'יש להוסיף שורות ולהשלים את כל המחירים לפני האישור',
+    );
+    const plans = await this.repository.plans(record.id, transaction);
+    const customer = await this.customers.getById(
+      project.customerId,
+      transaction,
+    );
+    const quotationId = await this.quotations.createEngineeringEstimateDraft(
+      { projectId, customerId: customer.id, lines },
+      request.actor,
+      transaction,
+    );
+    await this.repository.addApprovedPlanRevision(
+      {
+        id: record.id,
+        version: record.version,
+        approverId: request.actor.id,
+        quotationId,
+        snapshot: {
+          name: record.name,
+          areaIds: [...new Set(lines.map((line) => line.areaId))],
+          samples: [],
+          projectId,
+          projectName: project.name,
+          customerId: customer.id,
+          customerName: customer.name,
+          lines,
+          subtotal: estimateSubtotal(lines),
+          rulesVersion: ENGINEERING_QUANTITY_RULES_VERSION,
+          planIds: plans.map((plan) => plan.id),
+          contents: {
+            areas: record.areas,
+            questions: record.questions,
+            scope: record.scope,
+            setupStep: record.setupStep,
+          },
+        },
+      },
+      transaction,
+    );
   }
 
   async createQuotation(

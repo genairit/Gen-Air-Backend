@@ -3,11 +3,12 @@ import { ArchitectPlanProcessingService } from './architect-plan-processing.serv
 
 const job: IArchitectAnalysisJob = {
   projectId: 'project',
-  quotationId: 'quotation',
+  estimateId: 'estimate',
+  optionEstimateIds: {},
   actorId: 'uploader',
   generation: 2,
   attempt: 1,
-  quoteVersion: 3,
+
   fileIds: ['plan'],
 };
 
@@ -56,26 +57,26 @@ function setup() {
     downloadProjectFile: jest.fn().mockResolvedValue(content),
   };
   const reader = { read: jest.fn().mockResolvedValue(analysis) };
+  const intakes = { get: jest.fn().mockResolvedValue(null) };
   const pricing = {
+    catalogueForReferences: jest.fn().mockResolvedValue(new Map()),
     price: jest.fn().mockResolvedValue({ lines, questions: [] }),
   };
-  const quotations = { applyArchitectAnalysis: jest.fn().mockResolvedValue(4) };
+
   const projects = {
     quotationSnapshot: jest
       .fn()
       .mockResolvedValue({ projectType: { canHaveApartments: true } }),
   };
-  const estimates = { save: jest.fn() };
+  const estimates = { save: jest.fn().mockResolvedValue(job.estimateId) };
   const service = new ArchitectPlanProcessingService(
     mock(repository),
     mock(transactions),
     mock(drive),
     mock(reader),
     mock(pricing),
-    mock(quotations),
     mock(projects),
-    mock({}),
-    mock({}),
+    mock(intakes),
     mock(estimates),
   );
   return {
@@ -86,7 +87,6 @@ function setup() {
     projects,
     reader,
     pricing,
-    quotations,
     transaction,
     content,
     file,
@@ -95,13 +95,12 @@ function setup() {
 }
 
 describe('ArchitectPlanProcessingService', () => {
-  it('reads uploaded bytes and drafts a building quotation priced from the catalogue', async () => {
+  it('reads uploaded bytes and saves a priced building estimate without a quotation', async () => {
     const {
       service,
       reader,
       pricing,
       estimates,
-      quotations,
       repository,
       transaction,
       content,
@@ -118,30 +117,70 @@ describe('ArchitectPlanProcessingService', () => {
     expect(pricing.price).toHaveBeenCalledWith(analysis, transaction);
     expect(estimates.save).toHaveBeenCalledWith(
       job,
-      { id: job.quotationId, name: '', lines },
+      { id: job.estimateId, name: '', lines },
       [],
-      transaction,
-    );
-    expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
-      {
-        id: job.quotationId,
-        projectId: job.projectId,
-        actorId: job.actorId,
-        expectedVersion: 3,
-        buildingPrototype: true,
-        lines,
-      },
       transaction,
     );
     expect(repository.complete).toHaveBeenCalledWith(
       job,
-      { state: 'ready', questions: [], evidence: [], quoteVersion: 4 },
+      {
+        state: 'ready',
+        questions: [],
+        evidence: [],
+        estimateId: job.estimateId,
+        optionEstimateIds: {},
+      },
       transaction,
     );
   });
 
+  it('saves each commercial alternative as its own editable estimate before approval', async () => {
+    const { service, reader, projects, estimates, repository } = setup();
+    projects.quotationSnapshot.mockResolvedValue({
+      projectType: { canHaveApartments: false, detailFieldSet: 'company' },
+    });
+    const option = { generalExpenses: 0, lines: [] };
+    reader.read.mockResolvedValue({
+      ...analysis,
+      commercial: {
+        expectedSheets: [],
+        receivedSheets: [],
+        inclusions: [],
+        exclusions: [],
+        manufacturer: '',
+        targetMargin: null,
+        questions: [],
+        options: [
+          { ...option, name: 'A' },
+          { ...option, name: 'B' },
+        ],
+      },
+    });
+    estimates.save
+      .mockResolvedValueOnce('estimate-a')
+      .mockResolvedValueOnce('estimate-b');
+    await service.processNext();
+    expect(estimates.save.mock.calls.map((call: unknown[]) => call[1])).toEqual(
+      [
+        expect.objectContaining({ id: job.estimateId, name: 'A' }),
+        expect.objectContaining({
+          id: expect.any(String) as unknown,
+          name: 'B',
+        }),
+      ],
+    );
+    expect(repository.complete).toHaveBeenCalledWith(
+      job,
+      expect.objectContaining({
+        estimateId: 'estimate-a',
+        optionEstimateIds: { A: 'estimate-a', B: 'estimate-b' },
+      }),
+      expect.anything(),
+    );
+  });
+
   it('writes a partial building draft and keeps its open questions', async () => {
-    const { service, pricing, quotations, repository, transaction, lines } =
+    const { service, pricing, estimates, repository, transaction, lines } =
       setup();
     pricing.price.mockResolvedValue({
       lines,
@@ -150,8 +189,10 @@ describe('ArchitectPlanProcessingService', () => {
 
     await service.processNext();
 
-    expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
+    expect(estimates.save).toHaveBeenCalledWith(
+      job,
       expect.objectContaining({ lines }),
+      expect.any(Array),
       transaction,
     );
     expect(repository.complete).toHaveBeenCalledWith(
@@ -160,7 +201,8 @@ describe('ArchitectPlanProcessingService', () => {
         state: 'needs_information',
         questions: ['דירה 3: מאייד עילי לא זוהה בקטלוג עם מחיר'],
         evidence: [],
-        quoteVersion: 4,
+        estimateId: job.estimateId,
+        optionEstimateIds: {},
       },
       transaction,
     );
@@ -182,37 +224,24 @@ describe('ArchitectPlanProcessingService', () => {
     );
   });
 
-  it('leaves the quotation untouched if a newer upload supersedes the job', async () => {
-    const { service, repository, quotations } = setup();
+  it('skips estimate writes when a newer selection supersedes the job', async () => {
+    const { service, repository, estimates } = setup();
     repository.owns.mockResolvedValue(false);
 
     await service.processNext();
 
-    expect(quotations.applyArchitectAnalysis).not.toHaveBeenCalled();
+    expect(estimates.save).not.toHaveBeenCalled();
     expect(repository.complete).not.toHaveBeenCalled();
   });
 
-  it('shows the draft as edited when the quotation version changed', async () => {
-    const { service, repository, quotations, transaction } = setup();
-    quotations.applyArchitectAnalysis.mockResolvedValue(null);
-
-    await service.processNext();
-
-    expect(repository.complete).toHaveBeenCalledWith(
-      job,
-      expect.objectContaining({ state: 'edited', quoteVersion: 3 }),
-      transaction,
-    );
-  });
-
   it('records a retryable failure when the plan reader is unavailable', async () => {
-    const { service, repository, reader, quotations } = setup();
+    const { service, repository, reader, estimates } = setup();
     reader.read.mockRejectedValue(new Error('Provider unavailable'));
 
     await service.processNext();
 
     expect(repository.fail).toHaveBeenCalledWith(job);
-    expect(quotations.applyArchitectAnalysis).not.toHaveBeenCalled();
+    expect(estimates.save).not.toHaveBeenCalled();
   });
 
   it('discards a queued job if the project is no longer eligible', async () => {

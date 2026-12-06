@@ -10,8 +10,6 @@ import {
 
 import { mock } from 'jest-mock-extended';
 import type { Transaction } from 'sequelize';
-import { QuotationService } from './quotation.service';
-import { QuotationRepository } from './quotation.repository';
 import { ProjectService } from '@Modules/project/project.service';
 import type { IDriveItem } from '@Interfaces/google-drive.interface';
 import { ArchitectQuotationService } from './architect-quotation.service';
@@ -27,8 +25,6 @@ function setup() {
   transactions.run.mockImplementation((work) => work(tx));
   const files = mock<ProjectDriveService>();
   const projects = mock<ProjectService>();
-  const quotations = mock<QuotationService>();
-  const links = mock<QuotationRepository>();
   const analysis = mock<ArchitectAnalysisRepository>();
   const intakes = mock<CommercialIntakeRepository>();
   const event = {
@@ -65,31 +61,26 @@ function setup() {
       size: 13,
     }),
   ]);
-  quotations.createDraft.mockResolvedValue('draft');
-  links.linkArchitectDraft.mockResolvedValue(true);
+  analysis.selectSources.mockResolvedValue(true);
   const service = new ArchitectQuotationService(
     files,
     projects,
-    quotations,
-    links,
     transactions,
     analysis,
     intakes,
   );
-  return { service, event, files, quotations, links, analysis, tx, intakes };
+  return { service, event, files, analysis, tx, intakes };
 }
 it('starts analysis for the explicit selection in a project folder and deduplicates a repeated request', async () => {
-  const { service, event, files, quotations, links, analysis, tx, intakes } =
-    setup();
+  const { service, event, files, analysis, tx, intakes } = setup();
   await expect(service.generateFromPlans(event)).resolves.toBe(true);
   expect(files.existingFilesInFolder.mock.calls[0]).toEqual([
     'p',
     'custom-folder',
     ['pdf', 'png'],
   ]);
-  expect(links.linkArchitectDraft.mock.calls[0]).toEqual([
+  expect(analysis.selectSources.mock.calls[0]).toEqual([
     'p',
-    'draft',
     ['pdf', 'png'],
     tx,
   ]);
@@ -102,11 +93,9 @@ it('starts analysis for the explicit selection in a project folder and deduplica
   intakes.get.mockResolvedValue(
     mock<ICommercialIntake>({ sourceFingerprint: fingerprint }),
   );
-  links.architectDraft.mockResolvedValue('draft');
-  links.linkArchitectDraft.mockResolvedValue(false);
+  analysis.selectSources.mockResolvedValue(false);
   await expect(service.generateFromPlans(event)).resolves.toBe(true);
   expect(analysis.queueNewFiles.mock.calls).toHaveLength(1);
-  expect(quotations.createDraft.mock.calls).toHaveLength(1);
 });
 it('requires generation permission before reading source files', async () => {
   const { service, event, files } = setup();
@@ -116,10 +105,10 @@ it('requires generation permission before reading source files', async () => {
   expect(files.existingFilesInFolder.mock.calls).toHaveLength(0);
 });
 it('rejects a selection containing an unsupported file before creating a draft', async () => {
-  const { service, event, files, quotations } = setup();
+  const { service, event, files, analysis } = setup();
   files.existingFilesInFolder.mockResolvedValue([
     mock<IDriveItem>({ mimeType: 'text/plain' }),
   ]);
   await expect(service.generateFromPlans(event)).resolves.toBe(false);
-  expect(quotations.createDraft.mock.calls).toHaveLength(0);
+  expect(analysis.selectSources.mock.calls).toHaveLength(0);
 });

@@ -75,6 +75,7 @@ export interface IEstimateRecord extends IEstimateContents {
   architectDraft?: {
     version: number;
     quotationId: string | null;
+    quotationOnApproval?: boolean;
     // Pricing survives metadata and plan changes until the estimate inputs change.
     pricing?: { lines: IEstimateLine[]; subtotal: string };
   };
@@ -138,6 +139,7 @@ export interface IEstimateView extends Omit<
   plans: IEstimatePlan[];
   status: TEstimateStatus;
   quotationId: string | null;
+  generatedFromPlans: boolean;
   automaticQuotation?: boolean;
   quotationUnavailable: boolean;
   approvedVersion: number | null;

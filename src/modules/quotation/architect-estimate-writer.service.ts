@@ -23,25 +23,29 @@ export class ArchitectEstimateWriter {
     draft: { id: string; name: string; lines: IEstimateLine[] },
     questions: string[],
     transaction: Transaction,
-  ): Promise<void> {
-    // One editable estimate per generated quotation. Never overwrite an engineer's revision.
+  ): Promise<string> {
+    // Keep reviewed or edited estimates intact when updated plans are processed.
     await this.transactions.lockKey(
       `engineering-estimate:${draft.id}`,
       transaction,
     );
-    const existing = await this.estimates.find(draft.id, transaction);
+    let id = draft.id;
+    let existing = await this.estimates.find(draft.id, transaction);
     if (
       existing &&
       (existing.projectId !== job.projectId ||
         existing.architectDraft?.version !== existing.version ||
-        existing.architectDraft.quotationId !== draft.id ||
+        !existing.architectDraft.quotationOnApproval ||
+        existing.createdById !== job.actorId ||
         (await this.estimates.revision(
           draft.id,
           existing.version,
           transaction,
         )))
-    )
-      return;
+    ) {
+      id = randomUUID();
+      existing = null;
+    }
     const areas = new Map<string, IEstimateArea>();
     const lines = draft.lines.map((line) => {
       const area = areas.get(line.areaId) ?? {
@@ -62,7 +66,7 @@ export class ArchitectEstimateWriter {
     });
     const version = (existing?.version ?? 0) + 1;
     const record = {
-      id: draft.id,
+      id,
       projectId: job.projectId,
       createdById: existing?.createdById ?? job.actorId,
       version,
@@ -83,11 +87,13 @@ export class ArchitectEstimateWriter {
       })),
       architectDraft: {
         version,
-        quotationId: draft.id,
+        quotationId: null,
+        quotationOnApproval: true,
         pricing: { lines, subtotal: estimateSubtotal(lines) },
       },
     };
     if (existing) await this.estimates.update(record, transaction);
     else await this.estimates.insert(record, transaction);
+    return id;
   }
 }
