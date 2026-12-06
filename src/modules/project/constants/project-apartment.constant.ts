@@ -1,4 +1,5 @@
 import { UpdateProjectDto } from '../dto/update-project.dto';
+import type { IApartmentCommercialSummary } from '../interfaces/project.interface';
 
 export const APARTMENT = {
   PAGE_SIZE: 25,
@@ -32,3 +33,9 @@ export const APARTMENT_REQUIRED_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'customerFloor',
   'customerApartment',
 ];
+
+export const EMPTY_COMMERCIAL_SUMMARY: IApartmentCommercialSummary = {
+  plan: null,
+  quotation: null,
+  hasOrder: false,
+};
