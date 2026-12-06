@@ -8,12 +8,12 @@ export const architectQuotationLock = (projectId: string): string =>
 
 export const canProcessArchitectUpload = (actor: IAuthorizedUser): boolean =>
   [
+    PERMISSIONS.DRIVE_READ,
     PERMISSIONS.DRIVE_UPLOAD,
     PERMISSIONS.PROJECTS_READ,
-    PERMISSIONS.QUOTATIONS_READ,
-  ].every((permission) => hasPermission(actor, permission)) &&
-  (hasPermission(actor, PERMISSIONS.QUOTATIONS_CREATE) ||
-    hasPermission(actor, PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE));
+    PERMISSIONS.ENGINEERING_ESTIMATES_READ,
+    PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE,
+  ].every((permission) => hasPermission(actor, permission));
 
 export const AUTOMATIC_QUOTATION_MESSAGE =
   'בתיק זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.';

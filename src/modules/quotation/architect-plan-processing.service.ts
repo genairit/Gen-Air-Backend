@@ -8,9 +8,8 @@ import {
   isAutomaticQuotationProject,
 } from './constants/architect-quotation.constant';
 
-import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { QuotationService } from './quotation.service';
+import { createHash, randomUUID } from 'node:crypto';
 import { ProjectService } from '@Modules/project/project.service';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
@@ -20,7 +19,6 @@ import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { ARCHITECT_PLAN_READ_MODE } from './constants/architect-plan-reader.constant';
-import { CommercialDraftsService } from './commercial-pricing/commercial-drafts.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
 
@@ -44,9 +42,7 @@ export class ArchitectPlanProcessingService
     private readonly drive: ProjectDriveService,
     private readonly reader: ArchitectPlanReader,
     private readonly pricing: ArchitectPlanPricingService,
-    private readonly quotations: QuotationService,
     private readonly projects: ProjectService,
-    private readonly commercialDrafts: CommercialDraftsService,
     private readonly commercialIntakes: CommercialIntakeRepository,
     private readonly estimates: ArchitectEstimateWriter,
   ) {}
@@ -96,7 +92,8 @@ export class ArchitectPlanProcessingService
             state: 'edited',
             questions: [],
             evidence: [],
-            quoteVersion: job.quoteVersion,
+            estimateId: job.estimateId,
+            optionEstimateIds: job.optionEstimateIds,
           },
           transaction,
         );
@@ -204,53 +201,44 @@ export class ArchitectPlanProcessingService
           'בתוכניות לא נמצאו כמויות ופריטים מזוהים שניתן לתמחר',
         );
       }
-      const commercialResult =
-        pricing && !allQuestions.length
-          ? await this.commercialDrafts.apply(job, pricing.options, transaction)
-          : null;
-      const version = commercialResult
-        ? commercialResult.version
-        : await this.quotations.applyArchitectAnalysis(
-            {
-              id: job.quotationId,
-              projectId: job.projectId,
-              actorId: job.actorId,
-              expectedVersion: job.quoteVersion ?? 1,
-              lines: buildingPricing?.lines ?? [],
-              buildingPrototype,
-            },
+      let estimateId = job.estimateId;
+      const idsByOption = new Map<string, string>();
+      const options = pricing?.options ?? [];
+      if (options.length) {
+        for (const [index, option] of options.entries()) {
+          let name = option.name;
+          for (let suffix = 2; idsByOption.has(name); suffix++)
+            name = `${option.name} (${suffix})`;
+          const previous = Object.hasOwn(job.optionEstimateIds, name)
+            ? job.optionEstimateIds[name]
+            : undefined;
+          const id =
+            previous ??
+            (index === 0 &&
+            !Object.values(job.optionEstimateIds).includes(job.estimateId)
+              ? job.estimateId
+              : randomUUID());
+          const savedId = await this.estimates.save(
+            job,
+            { id, name, lines: option.quoteLines },
+            allQuestions,
             transaction,
           );
-      if (version !== null) {
-        const options = pricing?.options ?? [];
-        const drafts = commercialResult?.links.length
-          ? commercialResult.links.map((link) => ({
-              id: link.quotationId,
-              name: link.name,
-              lines:
-                options.find((option) => option.name === link.name)
-                  ?.quoteLines ?? [],
-            }))
-          : [
-              {
-                id: job.quotationId,
-                name: '',
-                lines: buildingPricing?.lines ?? options[0]?.quoteLines ?? [],
-              },
-            ];
-        for (const draft of drafts) {
-          await this.estimates.save(job, draft, allQuestions, transaction);
+          idsByOption.set(name, savedId);
+          if (!index) estimateId = savedId;
         }
+      } else {
+        estimateId = await this.estimates.save(
+          job,
+          { id: job.estimateId, name: '', lines: buildingPricing?.lines ?? [] },
+          allQuestions,
+          transaction,
+        );
       }
       await this.repository.complete(
         job,
         {
-          state:
-            version === null
-              ? 'edited'
-              : allQuestions.length
-                ? 'needs_information'
-                : 'ready',
+          state: allQuestions.length ? 'needs_information' : 'ready',
           questions: allQuestions.slice(0, 50),
           evidence:
             takeoff && pricing
@@ -260,11 +248,11 @@ export class ArchitectPlanProcessingService
                     questions: allQuestions.slice(0, 50),
                     takeoff,
                     options: pricing.options,
-                    links: commercialResult?.links ?? [],
                   },
                 ]
               : [],
-          quoteVersion: version ?? job.quoteVersion,
+          estimateId,
+          optionEstimateIds: Object.fromEntries(idsByOption),
         },
         transaction,
       );

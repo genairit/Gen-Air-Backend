@@ -37,7 +37,8 @@ it('persists the generated prices and protects both manual changes and a same-ve
   await writer.save(job, draft, ['Question'], tx);
   const [record] = repo.insert.mock.calls[0];
   expect(record.architectDraft).toMatchObject({
-    quotationId: 'q',
+    quotationId: null,
+    quotationOnApproval: true,
     version: 1,
     pricing: {
       subtotal: '12.90',
@@ -52,4 +53,7 @@ it('persists the generated prices and protects both manual changes and a same-ve
   );
   await writer.save(job, draft, [], tx);
   expect(repo.update.mock.calls).toHaveLength(0);
+  const ids = repo.insert.mock.calls.map(([saved]) => saved.id);
+  expect(new Set(ids).size).toBe(3);
+  expect(ids[0]).toBe(draft.id);
 });
