@@ -37,13 +37,14 @@ const createService = async () => {
   return { service: module.get(ProjectStageService), repository };
 };
 describe('Fixed project status catalog', () => {
-  it('reads the four engineering statuses in their fixed order', async () => {
+  it('reads the five AC-approval statuses in their fixed order', async () => {
     const { service } = await createService();
     expect((await service.getAll()).map((stage) => stage.name)).toEqual([
-      'טרם בעבודה',
-      'בעבודה',
-      'מחכה לתשובה',
-      'הושלם',
+      'טרם פנינו',
+      'בטיפול',
+      'מאושר – שדרוג',
+      'מאושר – סטנדרט',
+      'לא לוקח מיזוג',
     ]);
   });
   it.each([
