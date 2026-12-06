@@ -1,3 +1,6 @@
+export const PROJECT_BOQ_WHOLE_COUNT_ERROR =
+  'יש להזין מספר שלם ליחידות ולערכות';
+
 export const PROJECT_BOQ_BASIS = {
   FIXED: 'fixed',
   CONDITIONAL: 'conditional',
