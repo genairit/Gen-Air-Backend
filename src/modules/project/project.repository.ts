@@ -13,6 +13,7 @@ import {
   IProjectQuotationContext,
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
+  IApartmentCommercialSummary,
 } from './interfaces/project.interface';
 
 import {
@@ -58,6 +59,64 @@ export class ProjectRepository {
       transaction,
     });
     return projects.map((project) => project.get({ plain: true }));
+  }
+
+  async findCommercialSummaries(
+    projectIds: string[],
+  ): Promise<Map<string, IApartmentCommercialSummary>> {
+    const summaries = new Map<string, IApartmentCommercialSummary>();
+    const database = Project.sequelize;
+    if (!database) {
+      throw new InternalServerErrorException('Project database is unavailable');
+    }
+    if (projectIds.length === 0) {
+      return summaries;
+    }
+
+    const [quotations, orders, plans] = await Promise.all([
+      database.query<{ projectId: string; status: string; number: string }>(
+        `SELECT DISTINCT ON (qp.project_id) qp.project_id AS "projectId", q.status, q.number
+        FROM quotation_projects qp
+        JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL
+        WHERE qp.project_id = ANY($projectIds::uuid[])
+        ORDER BY qp.project_id, q.created_at DESC`,
+        { type: QueryTypes.SELECT, bind: { projectIds } },
+      ),
+      database.query<{ projectId: string }>(
+        `SELECT DISTINCT qp.project_id AS "projectId"
+        FROM quotation_projects qp
+        JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL AND q.status = 'approved'
+        JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version AND d.accepted_at IS NOT NULL
+        WHERE qp.project_id = ANY($projectIds::uuid[])`,
+        { type: QueryTypes.SELECT, bind: { projectIds } },
+      ),
+      database.query<{ projectId: string; status: string; version: number }>(
+        `SELECT DISTINCT ON (project_id) project_id AS "projectId", status, version
+        FROM engineering_drawings
+        WHERE project_id = ANY($projectIds::uuid[])
+        ORDER BY project_id, version DESC`,
+        { type: QueryTypes.SELECT, bind: { projectIds } },
+      ),
+    ]);
+    const orderedIds = new Set(orders.map((row) => row.projectId));
+    const quotationById = new Map(
+      quotations.map((row) => [row.projectId, row]),
+    );
+    const planById = new Map(plans.map((row) => [row.projectId, row]));
+
+    for (const id of projectIds) {
+      const quotation = quotationById.get(id);
+      const plan = planById.get(id);
+      summaries.set(id, {
+        hasOrder: orderedIds.has(id),
+        plan: plan ? { status: plan.status, version: plan.version } : null,
+        quotation: quotation
+          ? { status: quotation.status, number: quotation.number }
+          : null,
+      });
+    }
+
+    return summaries;
   }
 
   async findOtherProjectDriveRoots(projectId: string): Promise<string[]> {

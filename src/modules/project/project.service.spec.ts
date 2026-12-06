@@ -236,6 +236,7 @@ const createService = async () => {
     findLiveApartmentByNumber: jest.fn().mockResolvedValue(null),
     countApartmentsEverCreated: jest.fn().mockResolvedValue(0),
     findByFilter: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    findCommercialSummaries: jest.fn().mockResolvedValue(new Map()),
   };
   const customerService = {
     findById: jest.fn().mockResolvedValue(LINKED_CUSTOMER),
@@ -2320,5 +2321,40 @@ describe('ProjectService existing Drive folder creation', () => {
     expect(projectRepository.create.mock.invocationCallOrder[0]).toBeLessThan(
       eventEmitter.emitAsync.mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe('ProjectService.getApartments commercial summary', () => {
+  it('attaches the quotation, order and plan summary and defaults to empty', async () => {
+    const { service, projectRepository } = await createService();
+    const summarized = { ...STORED_APARTMENT, id: 'apartment-summarized' };
+    const bare = { ...STORED_APARTMENT, id: 'apartment-bare' };
+    const commercial = {
+      hasOrder: true,
+      plan: { status: 'review', version: 2 },
+      quotation: { status: 'approved', number: 'Q-1' },
+    };
+    projectRepository.findById.mockResolvedValueOnce({
+      ...BUILDING,
+      ...BUILDING_INHERITANCE,
+    });
+    projectRepository.findByFilter.mockResolvedValue({
+      items: [summarized, bare],
+      nextCursor: null,
+    });
+    projectRepository.findCommercialSummaries.mockResolvedValue(
+      new Map([[summarized.id, commercial]]),
+    );
+
+    const page = await service.getApartments(BUILDING_ID, {});
+
+    expect(projectRepository.findCommercialSummaries).toHaveBeenCalledWith([
+      summarized.id,
+      bare.id,
+    ]);
+    expect(page.items.map((item) => item.commercial)).toEqual([
+      commercial,
+      { hasOrder: false, plan: null, quotation: null },
+    ]);
   });
 });
