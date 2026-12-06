@@ -32,7 +32,6 @@ import { HTTP_ERROR_CODES } from '@Constants/http-error-code.constant';
 import { TASK_TYPES } from '@Modules/task/constants/task-type.constant';
 import { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { getHttpErrorPayload } from '@Utilities/http-error-payload.utility';
-import { isAutomaticQuotationProject } from './constants/architect-quotation.constant';
 
 @Injectable()
 export class TaskQuotationLinksService {
@@ -119,7 +118,6 @@ export class TaskQuotationLinksService {
       unavailableReason,
       canCreate:
         !unavailableReason &&
-        !isAutomaticQuotationProject(task) &&
         canReadCustomer &&
         canReadProject &&
         hasPermission(actor, PERMISSIONS.QUOTATIONS_CREATE),

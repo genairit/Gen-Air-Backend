@@ -59,11 +59,13 @@ export class EstimateExportService {
           );
         }
 
-        const lines = await this.pricing.calculate(
-          record.areas,
-          record.scope,
-          transaction,
-        );
+        const lines =
+          record.architectDraft?.pricing?.lines ??
+          (await this.pricing.calculate(
+            record.areas,
+            record.scope,
+            transaction,
+          ));
         const hasMissingPrice = lines.some(
           (line): boolean => line.unitPrice === null || line.total === null,
         );

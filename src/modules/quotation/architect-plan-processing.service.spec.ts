@@ -65,6 +65,7 @@ function setup() {
       .fn()
       .mockResolvedValue({ projectType: { canHaveApartments: true } }),
   };
+  const estimates = { save: jest.fn() };
   const service = new ArchitectPlanProcessingService(
     mock(repository),
     mock(transactions),
@@ -75,9 +76,11 @@ function setup() {
     mock(projects),
     mock({}),
     mock({}),
+    mock(estimates),
   );
   return {
     service,
+    estimates,
     repository,
     drive,
     projects,
@@ -97,6 +100,7 @@ describe('ArchitectPlanProcessingService', () => {
       service,
       reader,
       pricing,
+      estimates,
       quotations,
       repository,
       transaction,
@@ -112,6 +116,12 @@ describe('ArchitectPlanProcessingService', () => {
       'building',
     );
     expect(pricing.price).toHaveBeenCalledWith(analysis, transaction);
+    expect(estimates.save).toHaveBeenCalledWith(
+      job,
+      { id: job.quotationId, name: '', lines },
+      [],
+      transaction,
+    );
     expect(quotations.applyArchitectAnalysis).toHaveBeenCalledWith(
       {
         id: job.quotationId,

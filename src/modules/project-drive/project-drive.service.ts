@@ -546,7 +546,9 @@ export class ProjectDriveService {
     folderId: string,
     fileIds: string[],
   ): Promise<IDriveItem[]> {
-    await this.resolveProjectFolder(projectId, { folderId });
+    const excludedRoots =
+      await this.projectService.getOtherProjectDriveRoots(projectId);
+    await this.resolveProjectFolder(projectId, { folderId }, excludedRoots);
     const files = await this.callDrive(() =>
       this.googleDriveService.listChildren(folderId),
     );
@@ -558,41 +560,6 @@ export class ProjectDriveService {
       throw new NotFoundException('הקבצים לא נמצאו בתיקיית התיק');
     }
     return matching;
-  }
-
-  async isArchitectUploadFolder(
-    project: IProject,
-    folderId: string,
-  ): Promise<boolean> {
-    const rootId = project.driveFolderId;
-    if (!rootId || rootId === folderId) return false;
-    const architectNames = new Set(['מהאדריכל', 'חומר מהאדריכל']);
-    const folders = await this.callDrive(() =>
-      this.googleDriveService.listChildren(rootId),
-    );
-    const architectFolders = folders.filter(
-      (entry) =>
-        entry.isFolder &&
-        architectNames.has(entry.name.trim().replace(/^\d+\s+/, '')),
-    );
-    if (!architectFolders.length) return false;
-
-    const excludedRoots = await this.projectService.getOtherProjectDriveRoots(
-      project.id,
-    );
-    const matches = await this.callDrive(() =>
-      Promise.all(
-        architectFolders.map((entry) =>
-          this.isWithinFolder(
-            folderId,
-            entry.id,
-            MAX_FOLDER_DEPTH,
-            excludedRoots,
-          ),
-        ),
-      ),
-    );
-    return matches.some(Boolean);
   }
 
   async moveFile(
@@ -1005,6 +972,7 @@ export class ProjectDriveService {
   private async resolveProjectFolder(
     projectId: string,
     folder: DriveFolderDto,
+    excludedRoots: ReadonlySet<string> = new Set(),
   ): Promise<string> {
     this.assertDriveConfigured();
 
@@ -1025,7 +993,12 @@ export class ProjectDriveService {
     }
 
     const isWithinProject = await this.callDrive(() =>
-      this.isWithinFolder(folderId, projectFolderId),
+      this.isWithinFolder(
+        folderId,
+        projectFolderId,
+        MAX_FOLDER_DEPTH,
+        excludedRoots,
+      ),
     );
 
     if (!isWithinProject) {

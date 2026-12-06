@@ -1,21 +1,26 @@
 import {
+  Injectable,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+
+import {
   architectQuotationLock,
   canProcessArchitectUpload,
   isAutomaticQuotationProject,
 } from './constants/architect-quotation.constant';
 
+import { createHash } from 'node:crypto';
 import type { Transaction } from 'sequelize';
 import { OnEvent } from '@nestjs/event-emitter';
 import { QuotationService } from './quotation.service';
 import { QuotationRepository } from './quotation.repository';
-import { ConflictException, Injectable } from '@nestjs/common';
 import { ProjectService } from '@Modules/project/project.service';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
-import { EnvironmentManager } from '@Utilities/environment-manager.utility';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
-import type { IProjectFilesUploadedEvent } from '@Interfaces/domain-event.interface';
+import type { IArchitectGenerationRequested } from '@Interfaces/domain-event.interface';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
 
@@ -69,7 +74,6 @@ export class ArchitectQuotationService {
           { customerId, projectId },
           actor,
           transaction,
-          'architect-upload',
         );
         await this.repository.replaceArchitectDraft(
           projectId,
@@ -114,71 +118,6 @@ export class ArchitectQuotationService {
     });
   }
 
-  async reconcileCommercialFiles(input: {
-    projectId: string;
-    rootId: string;
-    actor: IAuthorizedUser;
-    fileIds: string[];
-    fingerprint: string;
-    previousFingerprint: string | null;
-  }): Promise<void> {
-    const { projectId, rootId, actor, fileIds, fingerprint } = input;
-    if (!canProcessArchitectUpload(actor)) return;
-    await this.transactions.run(async (transaction) => {
-      await this.transactions.lockKey(
-        architectQuotationLock(projectId),
-        transaction,
-      );
-      const intake = await this.intakes.get(projectId, transaction);
-      if (
-        !intake ||
-        intake.sourceFingerprint !== input.previousFingerprint ||
-        intake.sourceFingerprint === fingerprint
-      )
-        return;
-      const { customerId } = await this.projects.quotationContext(
-        projectId,
-        transaction,
-      );
-      const current = await this.projects.quotationSnapshot(
-        projectId,
-        transaction,
-      );
-      if (
-        !customerId ||
-        current.driveFolderId !== rootId ||
-        current.parentProjectId ||
-        current.projectTypeId !==
-          EnvironmentManager.get('COMMERCIAL_PROJECT_TYPE_ID')
-      )
-        return;
-
-      if (fileIds.length) {
-        const changed = await this.attachFiles(
-          projectId,
-          customerId,
-          actor,
-          fileIds,
-          transaction,
-        );
-        const membershipChanged = await this.analysis.replaceSources(
-          projectId,
-          fileIds,
-          transaction,
-        );
-        const revisedInDrive =
-          intake.sourceFingerprint !== null &&
-          !intake.sourceFingerprint.startsWith('upload:');
-        if (changed || membershipChanged || revisedInDrive) {
-          await this.analysis.queueNewFiles(projectId, actor.id, transaction);
-        }
-      } else {
-        await this.analysis.missingCommercialSources(projectId, transaction);
-      }
-      await this.intakes.rememberSources(projectId, fingerprint, transaction);
-    });
-  }
-
   private async attachFiles(
     projectId: string,
     customerId: string,
@@ -196,7 +135,6 @@ export class ArchitectQuotationService {
         { customerId, projectId },
         actor,
         transaction,
-        'architect-upload',
       ));
     return this.repository.linkArchitectDraft(
       projectId,
@@ -206,29 +144,39 @@ export class ArchitectQuotationService {
     );
   }
 
-  @OnEvent(DOMAIN_EVENTS.PROJECT_FILES_UPLOADED, { suppressErrors: false })
-  async createForArchitectUpload(
-    event: IProjectFilesUploadedEvent,
+  @OnEvent(DOMAIN_EVENTS.ARCHITECT_GENERATION_REQUESTED, {
+    suppressErrors: false,
+  })
+  async generateFromPlans(
+    event: IArchitectGenerationRequested,
   ): Promise<boolean> {
-    const { projectId, folderId, actor, files } = event;
-    if (!canProcessArchitectUpload(actor)) return false;
-
-    const fileIds = files
-      .filter(
-        (file) => !file.isFolder && ARCHITECT_IMAGE_TYPES.has(file.mimeType),
-      )
-      .map((file) => file.id);
-    if (!fileIds.length) return false;
+    const { projectId, folderId, actor, fileIds } = event;
+    if (!canProcessArchitectUpload(actor)) throw new ForbiddenException();
 
     const project = await this.projects.quotationSnapshot(projectId);
     if (!isAutomaticQuotationProject(project) || !project.customerId)
       return false;
-    if (!(await this.projectDrive.isArchitectUploadFolder(project, folderId)))
-      return false;
-
-    const commercialTypeId = EnvironmentManager.get(
-      'COMMERCIAL_PROJECT_TYPE_ID',
+    const files = await this.projectDrive.existingFilesInFolder(
+      projectId,
+      folderId,
+      fileIds,
     );
+    if (
+      !files.length ||
+      files.some((file) => !ARCHITECT_IMAGE_TYPES.has(file.mimeType))
+    )
+      return false;
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify(
+          files
+            .map((file) => [file.id, file.name, file.size, file.modifiedTime])
+            .sort(([left], [right]) =>
+              String(left).localeCompare(String(right)),
+            ),
+        ),
+      )
+      .digest('hex');
     return this.transactions.run(async (transaction) => {
       await this.transactions.lockKey(
         architectQuotationLock(projectId),
@@ -261,11 +209,13 @@ export class ArchitectQuotationService {
         fileIds,
         transaction,
       );
-      if (changed) {
-        if (commercialTypeId && current.projectTypeId === commercialTypeId) {
-          await this.intakes.invalidateSourceScan(projectId, transaction);
-        }
+      const intake = await this.intakes.get(projectId, transaction);
+      if (changed || intake?.sourceFingerprint !== fingerprint) {
+        await this.intakes.rememberSources(projectId, fingerprint, transaction);
         await this.analysis.queueNewFiles(projectId, actor.id, transaction);
+      } else {
+        // A repeated request only restarts work that needs another attempt.
+        await this.analysis.retry(projectId, actor.id, transaction);
       }
       return true;
     });

@@ -21,12 +21,13 @@ const endpoint = `/project-drive/${projectId}/files`;
 const pdf = Buffer.from('%PDF-1.7\nexample\n%%EOF');
 describe('Drive multipart upload enforcement', () => {
   const application: { app: INestApplication<Server> | null } = { app: null };
+  const emitAsync = jest.fn().mockResolvedValue([true]);
   const uploadFile = jest.fn().mockResolvedValue({ id: 'uploaded' });
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [ProjectDriveController],
       providers: [
-        { provide: EventEmitter2, useValue: { emitAsync: jest.fn() } },
+        { provide: EventEmitter2, useValue: { emitAsync } },
         ProjectDriveService,
         { provide: PublicationDestinationService, useValue: {} },
         {
@@ -117,6 +118,34 @@ describe('Drive multipart upload enforcement', () => {
       expect.objectContaining({
         name: 'plan.pdf',
         mimeType: 'application/pdf',
+      }),
+    );
+  });
+  it('stores multiple plans in a chosen folder without requesting generation', async () => {
+    const response = await request(application.app!.getHttpServer())
+      .post(endpoint)
+      .query({ folderId: 'project-folder' })
+      .auth('fixture', { type: 'bearer' })
+      .attach('files', pdf, 'sheet-1.pdf')
+      .attach('files', pdf, 'sheet-2.pdf')
+      .expect(201);
+    expect(response.body).toHaveLength(2);
+    expect(response.headers['x-genair-architect-draft']).toBeUndefined();
+    expect(emitAsync).not.toHaveBeenCalled();
+  });
+  it('emits one explicit Jenny request with both selected file IDs', async () => {
+    const fileIds = ['plan_a', 'plan_b'];
+    await request(application.app!.getHttpServer())
+      .post(`/project-drive/${projectId}/architect-draft/retry`)
+      .auth('fixture', { type: 'bearer' })
+      .send({ folderId: 'project-folder', fileIds })
+      .expect(204);
+    expect(emitAsync).toHaveBeenCalledWith(
+      'project.architect-generation-requested',
+      expect.objectContaining({
+        projectId,
+        fileIds,
+        folderId: 'project-folder',
       }),
     );
   });
