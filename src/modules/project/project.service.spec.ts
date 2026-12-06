@@ -2377,6 +2377,7 @@ describe('ProjectService.getApartments commercial summary', () => {
     const bare = { ...STORED_APARTMENT, id: 'apartment-bare' };
     const commercial = {
       hasOrder: true,
+      orderTotal: '1170.00',
       plan: { status: 'review', version: 2 },
       quotation: { status: 'approved', number: 'Q-1' },
     };
@@ -2400,7 +2401,7 @@ describe('ProjectService.getApartments commercial summary', () => {
     ]);
     expect(page.items.map((item) => item.commercial)).toEqual([
       commercial,
-      { hasOrder: false, plan: null, quotation: null },
+      { hasOrder: false, orderTotal: null, plan: null, quotation: null },
     ]);
   });
 });
