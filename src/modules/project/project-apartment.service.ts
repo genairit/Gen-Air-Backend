@@ -211,6 +211,7 @@ export class ProjectApartmentService {
       apartmentOwnership: changes.apartmentOwnership,
       apartmentCredit: changes.apartmentCredit,
       notes: changes.notes,
+      customerId: changes.customerId,
       customerName: changes.customerName,
       customerPhone: changes.customerPhone,
       customerFloor: changes.customerFloor ?? undefined,

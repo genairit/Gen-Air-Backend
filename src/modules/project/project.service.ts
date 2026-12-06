@@ -396,6 +396,18 @@ export class ProjectService {
       changes.members !== undefined;
 
     await this.databaseTransactionService.run(async (transaction) => {
+      if (changes.contacts) {
+        const locked = await this.projectRepository.lockForUpdate(
+          id,
+          transaction,
+        );
+        if (!locked) {
+          throw new NotFoundException(`Project ${id} was not found`);
+        }
+
+        await this.validateProjectContacts(changes.contacts, transaction);
+      }
+
       if (removeEngineerBeforeTypeChange) {
         await this.replaceMembersWhenProvided(
           id,
@@ -407,6 +419,13 @@ export class ProjectService {
 
       if (project.parentProjectId) {
         await this.updateApartmentMembers(id, changes, transaction);
+        if (changes.contacts) {
+          await ProjectContactLink.destroy({
+            where: { projectId: id },
+            transaction,
+          });
+          await this.insertProjectContacts(id, changes.contacts, transaction);
+        }
       } else if (!removeEngineerBeforeTypeChange) {
         await this.replaceMembersWhenProvided(
           id,
@@ -711,37 +730,8 @@ export class ProjectService {
         transaction,
       );
 
-      if (contacts.length > 0) {
-        assertUniqueProjectContactRoles(contacts);
-        const uniqueIds = new Set(contacts.map((contact) => contact.contactId));
-        const primaryCount = contacts.filter(
-          (contact) => contact.isPrimary,
-        ).length;
-        const existingContacts = await CustomerContact.findAll({
-          attributes: ['id'],
-          order: [['id', 'ASC']],
-          lock: transaction.LOCK.KEY_SHARE,
-          where: { id: [...uniqueIds] },
-          transaction,
-        });
-        if (
-          uniqueIds.size !== contacts.length ||
-          primaryCount > 1 ||
-          existingContacts.length !== contacts.length
-        ) {
-          throw new BadRequestException('Invalid project contacts');
-        }
-
-        await ProjectContactLink.bulkCreate(
-          contacts.map((contact) => ({
-            projectId: created.id,
-            contactId: contact.contactId,
-            role: contact.role ?? null,
-            isPrimary: contact.isPrimary ?? false,
-          })),
-          { transaction },
-        );
-      }
+      await this.validateProjectContacts(contacts, transaction);
+      await this.insertProjectContacts(created.id, contacts, transaction);
 
       await this.projectMemberService.replaceForProject(
         created.id,
@@ -764,16 +754,71 @@ export class ProjectService {
     });
   }
 
-  private resolveUpdateAttributes(
+  private async validateProjectContacts(
+    contacts: LinkProjectContactDto[],
+    transaction: Transaction,
+  ): Promise<void> {
+    if (contacts.length === 0) {
+      return;
+    }
+
+    assertUniqueProjectContactRoles(contacts);
+    const uniqueIds = new Set(contacts.map((contact) => contact.contactId));
+    const primaryCount = contacts.filter((contact) => contact.isPrimary).length;
+    const existingContacts = await CustomerContact.findAll({
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+      lock: transaction.LOCK.KEY_SHARE,
+      where: { id: [...uniqueIds] },
+      transaction,
+    });
+
+    if (
+      uniqueIds.size !== contacts.length ||
+      primaryCount > 1 ||
+      existingContacts.length !== contacts.length
+    ) {
+      throw new BadRequestException('Invalid project contacts');
+    }
+  }
+
+  private async insertProjectContacts(
+    projectId: string,
+    contacts: LinkProjectContactDto[],
+    transaction: Transaction,
+  ): Promise<void> {
+    if (contacts.length === 0) {
+      return;
+    }
+
+    await ProjectContactLink.bulkCreate(
+      contacts.map((contact) => ({
+        projectId,
+        contactId: contact.contactId,
+        role: contact.role ?? null,
+        isPrimary: contact.isPrimary ?? false,
+      })),
+      { transaction },
+    );
+  }
+
+  private async resolveUpdateAttributes(
     project: IProject,
     changes: UpdateProjectDto,
   ): Promise<TProjectUpdateAttributes> {
     if (project.parentProjectId) {
+      await this.assertLinkableCustomer(changes.customerId ?? null);
       return this.projectApartmentService.resolveChanges({
         changes,
         apartment: project,
         buildingId: project.parentProjectId,
       });
+    }
+
+    if ('contacts' in changes) {
+      throw new BadRequestException(
+        'Only apartments can update contacts with project fields',
+      );
     }
 
     if ('hasOwnLighting' in changes) {
