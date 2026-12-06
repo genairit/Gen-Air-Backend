@@ -186,9 +186,21 @@ export interface IApartmentPage extends ICursorPage<TResolvedApartment> {
   total: number;
 }
 
+export interface IApartmentDocumentLink {
+  url: string;
+  label: string;
+}
+
+export interface IApartmentDocuments {
+  plans: IApartmentDocumentLink[];
+  orders: IApartmentDocumentLink[];
+  quotations: IApartmentDocumentLink[];
+}
+
 export interface IApartmentCommercialSummary {
   hasOrder: boolean;
   orderTotal: string | null;
+  documents: IApartmentDocuments;
   plan: { status: string; version: number } | null;
   quotation: { status: string; number: string } | null;
 }

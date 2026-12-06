@@ -63,7 +63,8 @@ describe('project repository commercial order total', () => {
       .mockResolvedValueOnce([
         { quotationId: 'quotation-1', quantity: '2.0000', quotedPrice: '300' },
         { quotationId: 'quotation-1', quantity: '1.0000', quotedPrice: '400' },
-      ]);
+      ])
+      .mockResolvedValue([]);
     stubDatabase(query);
 
     const summaries = await new ProjectRepository().findCommercialSummaries([
@@ -88,6 +89,68 @@ describe('project repository commercial order total', () => {
       hasOrder: false,
       orderTotal: null,
     });
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('project repository apartment document links', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Project, 'sequelize');
+    jest.restoreAllMocks();
+  });
+
+  it('lists published quotation, order and plan Drive files per apartment', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          projectId: PROJECT_ID,
+          kind: 'quotation',
+          number: '261201',
+          fileId: 'file a',
+          sourceVersion: 2,
+        },
+        {
+          projectId: PROJECT_ID,
+          kind: 'order',
+          number: '261201',
+          fileId: 'file-b',
+          sourceVersion: 3,
+        },
+      ])
+      .mockResolvedValueOnce([
+        { projectId: PROJECT_ID, version: 4, driveId: 'plan-1' },
+        { projectId: PROJECT_ID, version: 3, driveId: 'plan-0' },
+      ]);
+    Object.defineProperty(Project, 'sequelize', {
+      value: { query },
+      configurable: true,
+    });
+
+    const summaries = await new ProjectRepository().findCommercialSummaries([
+      PROJECT_ID,
+    ]);
+
+    expect(summaries.get(PROJECT_ID)?.documents).toEqual({
+      quotations: [
+        {
+          label: '261201 · גרסה 2',
+          url: 'https://drive.google.com/open?id=file%20a',
+        },
+      ],
+      orders: [
+        {
+          label: '261201 · גרסה 3',
+          url: 'https://drive.google.com/open?id=file-b',
+        },
+      ],
+      plans: [
+        { label: 'גרסה 4', url: 'https://drive.google.com/open?id=plan-1' },
+        { label: 'גרסה 3', url: 'https://drive.google.com/open?id=plan-0' },
+      ],
+    });
   });
 });

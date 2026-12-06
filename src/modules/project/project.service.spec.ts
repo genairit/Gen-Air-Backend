@@ -2377,11 +2377,16 @@ describe('ProjectService.getApartments commercial summary', () => {
     const bare = { ...STORED_APARTMENT, id: 'apartment-bare' };
     const commercial = {
       hasOrder: true,
+      documents: {
+        plans: [{ label: 'גרסה 2', url: 'https://drive.google.com/open?id=p' }],
+        orders: [],
+        quotations: [],
+      },
       orderTotal: '1170.00',
       plan: { status: 'review', version: 2 },
       quotation: { status: 'approved', number: 'Q-1' },
     };
-    projectRepository.findById.mockResolvedValueOnce({
+    projectRepository.findById.mockResolvedValue({
       ...BUILDING,
       ...BUILDING_INHERITANCE,
     });
@@ -2393,15 +2398,24 @@ describe('ProjectService.getApartments commercial summary', () => {
       new Map([[summarized.id, commercial]]),
     );
 
-    const page = await service.getApartments(BUILDING_ID, {});
+    const page = await service.getApartments(BUILDING_ID, {}, true);
+    const withoutFileAccess = await service.getApartments(BUILDING_ID, {});
 
     expect(projectRepository.findCommercialSummaries).toHaveBeenCalledWith([
       summarized.id,
       bare.id,
     ]);
+    const empty = { plans: [], orders: [], quotations: [] };
     expect(page.items.map((item) => item.commercial)).toEqual([
       commercial,
-      { hasOrder: false, orderTotal: null, plan: null, quotation: null },
+      {
+        hasOrder: false,
+        documents: empty,
+        orderTotal: null,
+        plan: null,
+        quotation: null,
+      },
     ]);
+    expect(withoutFileAccess.items[0]?.commercial.documents).toEqual(empty);
   });
 });
