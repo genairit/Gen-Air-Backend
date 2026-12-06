@@ -285,9 +285,21 @@ export class QuotationController {
     return this.delivery.send(
       id,
       input.version,
-      input.recipient.trim().toLowerCase(),
+      input.recipients ?? input.recipient ?? '',
       actor,
     );
+  }
+
+  @Get(':id/customer-deliveries/recipients')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_UPDATE,
+    PERMISSIONS.QUOTATIONS_EXPORT,
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.DRIVE_READ,
+  )
+  customerDeliveryRecipients(@Param('id', ParseUUIDPipe) id: string) {
+    return this.delivery.recipients(id);
   }
 
   @Post(':id/verify-nondelivery')

@@ -2,8 +2,10 @@ import {
   Injectable,
   ConflictException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 
+import isEmail from 'validator/lib/isEmail';
 import type { Transaction } from 'sequelize';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -32,6 +34,12 @@ interface PublishedRevision {
   revisionId: string | null;
 }
 
+export interface ICustomerDeliveryRecipient {
+  name: string;
+  email: string;
+  isCustomer: boolean;
+}
+
 const deliveryColumns =
   'source_version AS "sourceVersion",recipient,sent_at AS "sentAt",sent_by AS "sentBy",follow_up_at AS "followUpAt",accepted_at AS "acceptedAt",accepted_by AS "acceptedBy"';
 
@@ -43,6 +51,38 @@ export class QuotationCustomerDeliveryService {
     private readonly drive: GoogleDriveService,
     private readonly transport: QuotationEmailTransport,
   ) {}
+
+  async recipients(id: string, transaction?: Transaction) {
+    const contacts = await this.records.select<ICustomerDeliveryRecipient>(
+      `WITH quotation AS (
+         SELECT q.customer_id, qp.project_id
+         FROM quotations q
+         LEFT JOIN quotation_projects qp ON qp.quotation_id = q.id AND qp.is_primary
+         WHERE q.id = $id AND q.deleted_at IS NULL
+       ), contacts AS (
+         SELECT cc.name, cc.email, true AS "isCustomer"
+         FROM quotation q
+         JOIN customers c ON c.id = q.customer_id AND c.deleted_at IS NULL
+         JOIN customer_contacts cc ON cc.id = c.primary_contact_id AND cc.deleted_at IS NULL
+         UNION ALL
+         SELECT cc.name, cc.email, false AS "isCustomer"
+         FROM quotation q
+         JOIN project_contact_links pc ON pc.project_id = q.project_id
+         JOIN customer_contacts cc ON cc.id = pc.contact_id AND cc.deleted_at IS NULL
+       )
+       SELECT name, lower(btrim(email)) AS email, "isCustomer"
+       FROM contacts WHERE email IS NOT NULL
+       ORDER BY "isCustomer" DESC, name, email`,
+      { id },
+      transaction,
+    );
+    const uniqueEmails = new Set<string>();
+    return contacts.filter(({ email }) => {
+      if (!isEmail(email) || uniqueEmails.has(email)) return false;
+      uniqueEmails.add(email);
+      return true;
+    });
+  }
 
   history(id: string, transaction?: Transaction): Promise<Delivery[]> {
     return this.records.select<Delivery>(
@@ -270,9 +310,14 @@ export class QuotationCustomerDeliveryService {
   async send(
     id: string,
     version: number,
-    recipient: string,
+    selection: string | string[],
     actor: IAuthorizedUser,
   ) {
+    const requested = Array.isArray(selection) ? selection : [selection];
+    const recipients = [
+      ...new Set(requested.map((email) => email.trim().toLowerCase())),
+    ].sort();
+    const recipient = recipients.join(', ');
     const requestId = randomUUID();
     const prepared = await this.transactions.run(async (transaction) => {
       await this.lockApproved(id, version, transaction);
@@ -287,7 +332,17 @@ export class QuotationCustomerDeliveryService {
           'כבר החל ניסיון שליחה. יש לבדוק מסירה לפני תיעוד ידני',
         );
       }
-      this.transport.assertReady([recipient]);
+      if (Array.isArray(selection)) {
+        const allowed = new Set(
+          (await this.recipients(id, transaction)).map(({ email }) => email),
+        );
+        if (recipients.some((email) => !allowed.has(email))) {
+          throw new BadRequestException(
+            'רשימת אנשי הקשר השתנתה. יש לבחור נמענים מחדש',
+          );
+        }
+      }
+      this.transport.assertReady(recipients);
       const revision = await this.published(id, version, transaction);
       const [pdf, logo] = await Promise.all([
         this.verifiedBytes(revision),
@@ -316,7 +371,7 @@ export class QuotationCustomerDeliveryService {
         await this.transport.send({
           requestId,
           purpose: 'customer-quotation',
-          to: [recipient],
+          to: recipients,
           subject: 'הצעת מחיר מאת GenAir',
           text: 'מצורפת הצעת המחיר לעיונך.',
           html: '<p dir="rtl">מצורפת הצעת המחיר לעיונך.</p>',

@@ -18,6 +18,7 @@ import { ProjectService } from '@Modules/project/project.service';
 import { EstimatePricingService } from './estimate-pricing.service';
 import { EngineeringEstimateService } from './engineering-estimate.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { UpdateEngineeringEstimateDto } from './dto/engineering-estimate.dto';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
@@ -67,6 +68,12 @@ const setup = (projectId: string | null, copiedPlans: boolean) => {
   repository.find.mockResolvedValue(record);
   repository.hasCopiedPlans.mockResolvedValue(copiedPlans);
   pricing.calculate.mockResolvedValue([]);
+  projects.quotationSnapshot.mockResolvedValue(
+    mock<IProject>({
+      parentProjectId: null,
+      projectType: { canHaveApartments: false, detailFieldSet: 'company' },
+    }),
+  );
   const service = new EngineeringEstimateService(
     repository,
     transactions,
@@ -75,7 +82,15 @@ const setup = (projectId: string | null, copiedPlans: boolean) => {
     pricing,
   );
   repository.plans.mockResolvedValue([]);
-  return { actor, record, repository, service, pricing, transaction };
+  return {
+    actor,
+    record,
+    repository,
+    service,
+    pricing,
+    projects,
+    transaction,
+  };
 };
 
 describe('Engineer estimate project link patch', (): void => {
@@ -446,4 +461,68 @@ it('keeps existing estimates intact and reuses the imported draft on request ret
   expect(repository.insert.mock.calls).toHaveLength(2);
   expect(repository.update.mock.calls).toHaveLength(0);
   expect(extract).toHaveBeenCalledTimes(2);
+});
+
+describe('estimates are limited to large projects', () => {
+  const smallProjects = [
+    {
+      name: 'private client',
+      project: {
+        parentProjectId: null,
+        projectType: {
+          canHaveApartments: false,
+          detailFieldSet: 'private_client',
+        },
+      },
+    },
+    {
+      name: 'apartment under a building',
+      project: {
+        parentProjectId: randomUUID(),
+        projectType: { canHaveApartments: true, detailFieldSet: 'company' },
+      },
+    },
+  ];
+
+  it.each(smallProjects)('rejects creating for $name', async ({ project }) => {
+    const projectId = randomUUID();
+    const { actor, repository, service, projects } = setup(projectId, false);
+    projects.quotationSnapshot.mockResolvedValue(
+      mock<IProject>(project as never),
+    );
+    await expect(
+      service.create({ projectId, name: 'כתב כמויות' }, actor),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(repository.insert.mock.calls).toHaveLength(0);
+  });
+
+  it.each(smallProjects)('rejects importing for $name', async ({ project }) => {
+    const projectId = randomUUID();
+    const { actor, repository, service, projects } = setup(projectId, false);
+    projects.quotationSnapshot.mockResolvedValue(
+      mock<IProject>(project as never),
+    );
+    const extract = jest.fn();
+    await expect(
+      service.importBill(projectId, randomUUID(), 'א.xlsx', actor, extract),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(extract).not.toHaveBeenCalled();
+    expect(repository.insert.mock.calls).toHaveLength(0);
+  });
+
+  it('allows a building and a commercial project', async () => {
+    for (const projectType of [
+      { canHaveApartments: true, detailFieldSet: 'company' },
+      { canHaveApartments: false, detailFieldSet: 'company' },
+    ]) {
+      const projectId = randomUUID();
+      const { actor, service, projects } = setup(projectId, false);
+      projects.quotationSnapshot.mockResolvedValue(
+        mock<IProject>({ parentProjectId: null, projectType } as never),
+      );
+      await expect(
+        service.create({ projectId, name: 'כתב כמויות' }, actor),
+      ).resolves.toMatchObject({ projectId });
+    }
+  });
 });

@@ -24,10 +24,13 @@ import { QuotationPdfService } from '../../modules/quotation/quotation-pdf.servi
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import { QUOTATION_STATUS } from '../../modules/quotation/constants/quotation.constant';
+import { ArchitectQuotationService } from '@Modules/quotation/architect-quotation.service';
 import { CatalogueItemController } from '@Modules/catalogue-item/catalogue-item.controller';
 import { QuotationRuleController } from '@Modules/quotation-rule/quotation-rule.controller';
+import { ArchitectAnalysisRepository } from '@Modules/quotation/architect-analysis.repository';
 import { QuotationCustomerDeliveryService } from '@Modules/quotation/quotation-customer-delivery.service';
 import type { IQuotationDetailView } from '../../modules/quotation/interfaces/quotation-document.interface';
+import { CommercialIntakeRepository } from '@Modules/quotation/commercial-pricing/commercial-intake.repository';
 
 const id = randomUUID(),
   customerId = randomUUID(),
@@ -74,6 +77,19 @@ const catalogue = {
   update: jest.fn(() => Promise.resolve({ id })),
 };
 const rules = { configuration: jest.fn(() => Promise.resolve({ rules: [] })) };
+const customerDelivery = {
+  history: jest.fn().mockResolvedValue([]),
+  outstanding: jest.fn().mockResolvedValue([]),
+  recipients: jest.fn().mockResolvedValue([]),
+  send: jest.fn().mockResolvedValue([]),
+};
+const deliveryPermissions = [
+  PERMISSIONS.QUOTATIONS_READ,
+  PERMISSIONS.QUOTATIONS_UPDATE,
+  PERMISSIONS.QUOTATIONS_EXPORT,
+  PERMISSIONS.PROJECTS_READ,
+  PERMISSIONS.DRIVE_READ,
+];
 const authenticate = jest.fn((token: string) => {
   if (token !== 'valid') {
     throw new UnauthorizedException();
@@ -180,8 +196,11 @@ beforeAll(async () => {
       { provide: QuotationPdfService, useValue: pdf },
       {
         provide: QuotationCustomerDeliveryService,
-        useValue: { history: async () => [], outstanding: async () => [] },
+        useValue: customerDelivery,
       },
+      { provide: ArchitectAnalysisRepository, useValue: {} },
+      { provide: ArchitectQuotationService, useValue: {} },
+      { provide: CommercialIntakeRepository, useValue: {} },
       { provide: CatalogueItemService, useValue: catalogue },
       { provide: QuotationRuleService, useValue: rules },
     ],
@@ -204,6 +223,47 @@ afterAll(async () => {
   await state.app?.close();
 });
 describe('Quotation HTTP grants and DTO boundaries', () => {
+  test('returns recipient options only to users who can send the quotation', async () => {
+    const path = `/quotation/${id}/customer-deliveries/recipients`;
+    state.actor = {
+      ...authorizedUser(),
+      permissions: [PERMISSIONS.QUOTATIONS_READ],
+    };
+    await call('get', path).set('Authorization', 'Bearer valid').expect(403);
+    state.actor = { ...authorizedUser(), permissions: deliveryPermissions };
+    await call('get', path).set('Authorization', 'Bearer valid').expect(200);
+    expect(customerDelivery.recipients).toHaveBeenCalledWith(id);
+  });
+
+  test('validates each selected address and preserves the legacy single-address request', async () => {
+    state.actor = { ...authorizedUser(), permissions: deliveryPermissions };
+    const send = () =>
+      call('post', `/quotation/${id}/customer-deliveries/send`).set(
+        'Authorization',
+        'Bearer valid',
+      );
+    await send().send({ version: 3 }).expect(400);
+    await send().send({ version: 3, recipients: [] }).expect(400);
+    await send()
+      .send({ version: 3, recipients: ['invalid'] })
+      .expect(400);
+    expect(customerDelivery.send).not.toHaveBeenCalled();
+    const recipients = ['client@example.com', 'architect@example.com'];
+    await send().send({ version: 3, recipients }).expect(201);
+    expect(customerDelivery.send).toHaveBeenLastCalledWith(
+      id,
+      3,
+      recipients,
+      state.actor,
+    );
+    await send().send({ version: 3, recipient: recipients[0] }).expect(201);
+    expect(customerDelivery.send).toHaveBeenLastCalledWith(
+      id,
+      3,
+      recipients[0],
+      state.actor,
+    );
+  });
   test.each(ROUTES)(
     '%s %s rejects unauthenticated access',
     async (method, path) => {
