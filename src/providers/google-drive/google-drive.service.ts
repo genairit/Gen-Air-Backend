@@ -287,6 +287,20 @@ export class GoogleDriveService {
     return toDriveItems(files);
   }
 
+  containsDescendantFolder(
+    folderId: string,
+    targetIds: ReadonlySet<string>,
+    driveId: string,
+    maxDepth: number,
+  ): Promise<boolean> {
+    return this.containsFolderAtRemainingLevels(
+      [folderId],
+      targetIds,
+      driveId,
+      maxDepth,
+    );
+  }
+
   async countDescendantFiles(
     rootFolderIds: string[],
     maxDepth: number,
@@ -366,6 +380,7 @@ export class GoogleDriveService {
         mimeType: data.mimeType,
         parents: data.parents ?? [],
         trashed: data.trashed ?? false,
+        ...(data.driveId ? { driveId: data.driveId } : {}),
         ...(data.version ? { version: data.version } : {}),
       };
     } catch (error) {
@@ -530,6 +545,41 @@ export class GoogleDriveService {
     });
   }
 
+  private async containsFolderAtRemainingLevels(
+    parentIds: string[],
+    targetIds: ReadonlySet<string>,
+    driveId: string,
+    depthLeft: number,
+  ): Promise<boolean> {
+    if (depthLeft === 0 || parentIds.length === 0) {
+      return false;
+    }
+
+    const batches = chunkItems(
+      parentIds,
+      GOOGLE_DRIVE.SHARED_FOLDER_PARENTS_PER_QUERY,
+    );
+    const children = await Promise.all(
+      batches.map((batch) =>
+        this.listAll(
+          `${buildChildrenOfAnyQuery(batch)} and mimeType = '${GOOGLE_DRIVE.FOLDER_MIME_TYPE}'`,
+          'id',
+          driveId,
+        ),
+      ),
+    );
+    const childIds = children.flat().flatMap(({ id }) => (id ? [id] : []));
+    return (
+      childIds.some((id) => targetIds.has(id)) ||
+      this.containsFolderAtRemainingLevels(
+        childIds,
+        targetIds,
+        driveId,
+        depthLeft - 1,
+      )
+    );
+  }
+
   private async listChildrenOfAny(
     parentIds: string[],
     fields: string = GOOGLE_DRIVE.TREE_FIELDS,
@@ -547,14 +597,23 @@ export class GoogleDriveService {
   private async listAll(
     query: string,
     fields: string,
-    pageToken: string | null = null,
+    driveId?: string,
+    pageToken?: string,
   ): Promise<drive_v3.Schema$File[]> {
+    const { orderBy, ...options } = LIST_OPTIONS;
     const { data } = await this.drive.files.list({
-      ...LIST_OPTIONS,
+      ...options,
       q: query,
-      fields: `nextPageToken, files(${fields})`,
+      fields: `nextPageToken, ${driveId ? 'incompleteSearch, ' : ''}files(${fields})`,
+      ...(driveId
+        ? { driveId, corpora: GOOGLE_DRIVE.SHARED_CORPUS }
+        : { orderBy }),
       ...(pageToken ? { pageToken } : {}),
     });
+
+    if (data.incompleteSearch) {
+      throw new Error('Google Drive returned incomplete search results');
+    }
 
     const files = data.files ?? [];
 
@@ -565,6 +624,7 @@ export class GoogleDriveService {
     const remainingFiles = await this.listAll(
       query,
       fields,
+      driveId,
       data.nextPageToken,
     );
 

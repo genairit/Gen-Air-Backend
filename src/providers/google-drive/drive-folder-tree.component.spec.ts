@@ -126,3 +126,76 @@ describe('GoogleDriveService.countDescendantFiles', () => {
     ).rejects.toThrow('quota exceeded');
   });
 });
+
+describe('GoogleDriveService.containsDescendantFolder', () => {
+  beforeEach(() => mockList.mockReset());
+
+  it('follows pagination and searches each level within the shared drive', async () => {
+    mockList
+      .mockResolvedValueOnce({ data: { nextPageToken: 'next' } })
+      .mockResolvedValueOnce({ data: { files: [{ id: 'nested' }] } })
+      .mockResolvedValueOnce({ data: { files: [{ id: 'claimed' }] } });
+
+    await expect(
+      new GoogleDriveService().containsDescendantFolder(
+        'root',
+        new Set(['claimed']),
+        'shared-drive',
+        2,
+      ),
+    ).resolves.toBe(true);
+
+    const expectedScope = {
+      corpora: 'drive',
+      driveId: 'shared-drive',
+      supportsAllDrives: true,
+    };
+    expect(mockList).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ ...expectedScope, pageToken: 'next' }),
+    );
+    expect(mockList).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        ...expectedScope,
+        q: expect.stringContaining("'nested' in parents"),
+      }),
+    );
+  });
+
+  it('limits the number of parents in scoped queries for wide levels', async () => {
+    const folders = Array.from({ length: 25 }, (_, index) => ({
+      id: `folder-${index}`,
+    }));
+    mockList
+      .mockResolvedValueOnce({ data: { files: folders } })
+      .mockResolvedValue({ data: { files: [] } });
+
+    await expect(
+      new GoogleDriveService().containsDescendantFolder(
+        'root',
+        new Set(['claimed']),
+        'shared-drive',
+        2,
+      ),
+    ).resolves.toBe(false);
+
+    const parentCounts = mockList.mock.calls.map(
+      ([{ q }]: [{ q: string }]) => [...q.matchAll(PARENT_CLAUSE)].length,
+    );
+    expect(parentCounts).toEqual([1, 20, 5]);
+  });
+
+  it('fails closed when Drive cannot search every folder', async () => {
+    mockList.mockResolvedValue({ data: { incompleteSearch: true } });
+
+    await expect(
+      new GoogleDriveService().containsDescendantFolder(
+        'root',
+        new Set(['claimed']),
+        'shared-drive',
+        2,
+      ),
+    ).rejects.toThrow('incomplete search results');
+  });
+});
