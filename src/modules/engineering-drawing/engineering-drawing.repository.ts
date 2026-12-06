@@ -29,17 +29,6 @@ export class EngineeringDrawingRepository {
     );
   }
 
-  orders(projectId: string, transaction?: Transaction) {
-    return this.db.query<{ id: string; number: string; version: number }>(
-      `SELECT q.id,q.number,q.version FROM quotations q
-      JOIN quotation_projects qp ON qp.quotation_id=q.id AND qp.project_id=$projectId
-      JOIN quotation_customer_deliveries d ON d.quotation_id=q.id AND d.source_version=q.version
-      WHERE q.deleted_at IS NULL AND q.status='approved' AND d.accepted_at IS NOT NULL
-      ORDER BY q.number`,
-      { type: QueryTypes.SELECT, bind: { projectId }, transaction },
-    );
-  }
-
   async hasFile(
     projectId: string,
     driveId: string,

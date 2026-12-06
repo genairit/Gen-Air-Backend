@@ -186,8 +186,20 @@ export interface IApartmentPage extends ICursorPage<TResolvedApartment> {
   total: number;
 }
 
+export interface IApartmentCommercialSummary {
+  hasOrder: boolean;
+  plan: { status: string; version: number } | null;
+  quotation: { status: string; number: string } | null;
+}
+
+export interface IApartmentCommercialRead {
+  commercial: IApartmentCommercialSummary;
+}
+
 export type TApartmentReadPage = Omit<IApartmentPage, 'items'> &
-  ICursorPage<TResolvedApartment & IProjectWaitingReason>;
+  ICursorPage<
+    TResolvedApartment & IProjectWaitingReason & IApartmentCommercialRead
+  >;
 
 export interface IProjectStageChangeRequest {
   changedBy: IUser;

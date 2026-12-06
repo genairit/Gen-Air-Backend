@@ -82,18 +82,15 @@ describe('CreateCustomerDto', () => {
     expect(customer).toEqual(CUSTOMER_INPUT);
   });
 
-  it.each(['taxId', 'name', 'address', 'customerType'])(
-    'requires %s',
-    async (field) => {
-      const missing = Object.fromEntries(
-        Object.entries(CUSTOMER_INPUT).filter(([key]) => key !== field),
-      );
-      await expect(invalidFields(missing)).resolves.toEqual([field]);
-    },
-  );
+  it.each(['name', 'address', 'customerType'])('requires %s', async (field) => {
+    const missing = Object.fromEntries(
+      Object.entries(CUSTOMER_INPUT).filter(([key]) => key !== field),
+    );
+    await expect(invalidFields(missing)).resolves.toEqual([field]);
+  });
 
   it.each(
-    ['taxId', 'name', 'address', 'customerType'].flatMap((field) =>
+    ['name', 'address', 'customerType'].flatMap((field) =>
       [null, '', '   ', 123, {}, []].map((value) => ({ field, value })),
     ),
   )('rejects $field = $value', async ({ field, value }) => {
@@ -124,6 +121,27 @@ describe('CreateCustomerDto', () => {
     await expect(
       invalidFields({ ...CUSTOMER_INPUT, [field]: value }),
     ).resolves.toEqual([field]);
+  });
+
+  it('allows a customer without a tax ID', async () => {
+    const withoutTaxId = Object.fromEntries(
+      Object.entries(CUSTOMER_INPUT).filter(([key]) => key !== 'taxId'),
+    );
+    await expect(invalidFields(withoutTaxId)).resolves.toEqual([]);
+    for (const taxId of [null, '', '   ']) {
+      const customer = plainToInstance(CreateCustomerDto, {
+        ...CUSTOMER_INPUT,
+        taxId,
+      });
+      expect(await validate(customer)).toEqual([]);
+      expect(customer.taxId).toBeNull();
+    }
+  });
+
+  it.each([123, {}, []])('rejects non-text tax ID %p', async (taxId) => {
+    await expect(invalidFields({ ...CUSTOMER_INPUT, taxId })).resolves.toEqual([
+      'taxId',
+    ]);
   });
 
   it('allows a customer without any primary contact fields', async () => {

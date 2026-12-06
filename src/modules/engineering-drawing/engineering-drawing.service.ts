@@ -16,6 +16,7 @@ import {
   type DrawingEvent,
   DRAWING_TRANSITIONS,
   type EngineeringDrawing,
+  APPROVED_DRAWING_STATUSES,
 } from './engineering-drawing.constant';
 
 import { randomUUID } from 'node:crypto';
@@ -43,10 +44,6 @@ export class EngineeringDrawingService {
   async list(projectId: string) {
     await this.requireProject(projectId);
     return this.drawings.list(projectId);
-  }
-  async orders(projectId: string) {
-    await this.requireProject(projectId);
-    return this.drawings.orders(projectId);
   }
   async pdf(projectId: string, id: string) {
     await this.requireProject(projectId);
@@ -109,7 +106,6 @@ export class EngineeringDrawingService {
         latest?.driveId === file.id &&
         latest.driveVersion === file.version &&
         latest.submitterId === actor.id &&
-        latest.quotationId === (input.quotationId ?? null) &&
         latest.version === input.previousVersion + 1
       )
         return latest;
@@ -118,18 +114,6 @@ export class EngineeringDrawingService {
         (latest && !['returned', 'complete'].includes(latest.status))
       ) {
         throw new ConflictException('יש לרענן את הגרסה הפעילה לפני הגשה נוספת');
-      }
-      let quotationVersion: number | null = null;
-      if (input.quotationId) {
-        assertPermissions(actor, PERMISSIONS.QUOTATIONS_READ);
-        const order = (await this.drawings.orders(projectId, transaction)).find(
-          (row) => row.id === input.quotationId,
-        );
-        if (!order)
-          throw new ConflictException(
-            'יש לבחור הזמנה שאושרה על ידי הלקוח בתיק זה',
-          );
-        quotationVersion = order.version;
       }
       if (
         latest &&
@@ -150,8 +134,8 @@ export class EngineeringDrawingService {
         driveVersion: file.version,
         submitterId: actor.id,
         status: 'review',
-        quotationId: input.quotationId ?? null,
-        quotationVersion,
+        quotationId: null,
+        quotationVersion: null,
         checklist: [...DRAWING_CHECKLIST],
         events: [this.event(actor, 'review')],
       };
@@ -221,5 +205,22 @@ export class EngineeringDrawingService {
         events: [...current.events, event],
       };
     });
+  }
+
+  /** A plan is approved once a manager approved it; it is independent of any quotation. */
+  async assertApprovedForFile(projectId: string, driveFileId: string) {
+    const [latest] = await this.drawings.list(projectId, true);
+    if (
+      !latest ||
+      latest.driveId !== driveFileId ||
+      !APPROVED_DRAWING_STATUSES.includes(latest.status)
+    )
+      throw new ConflictException('התוכנית שנבחרה לא אושרה בלשונית תכניות');
+    const file = await this.drive.getProjectFileVersion(projectId, driveFileId);
+    if (file.version !== latest.driveVersion)
+      throw new ConflictException(
+        'קובץ התוכנית השתנה מאז האישור. יש להגיש גרסה חדשה',
+      );
+    return latest;
   }
 }
