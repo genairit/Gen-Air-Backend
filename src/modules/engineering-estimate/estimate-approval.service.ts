@@ -62,7 +62,13 @@ const requirePricedLines = (
   message = 'יש להוסיף שורות ולהשלים את כל המחירים לפני הפקת הסקיצה',
 ): void => {
   const hasMissingPrice = lines.some(
-    (line): boolean => line.unitPrice === null || line.catalogueItemId === null,
+    ({ unitPrice, catalogueItemId, quantity }): boolean =>
+      unitPrice === null ||
+      !Number.isFinite(Number(unitPrice)) ||
+      Number(unitPrice) < 0 ||
+      catalogueItemId === null ||
+      !Number.isFinite(Number(quantity)) ||
+      Number(quantity) <= 0,
   );
   if (lines.length === 0 || hasMissingPrice) {
     throw new BadRequestException(message);
