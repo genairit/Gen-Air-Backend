@@ -84,6 +84,7 @@ import { EMPTY_COMMERCIAL_SUMMARY } from './constants/project-apartment.constant
 import { ProjectStageService } from '@Modules/project-stage/project-stage.service';
 import { ProjectMemberService } from '@Modules/project-member/project-member.service';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
+import { ProjectTaskInitializationService } from './project-task-initialization.service';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
 import { LinkProjectContactDto } from '@Modules/project-contact/dto/link-project-contact.dto';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -96,7 +97,6 @@ import { IProjectMemberAssignment } from '@Modules/project-member/interfaces/pro
 import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/drive-folder-link.interface';
 import { assertUniqueProjectContactRoles } from '@Modules/project-contact/utilities/project-contact-role.utility';
 import { ProjectStageTransitionService } from '@Modules/project-stage-transition/project-stage-transition.service';
-import { ProjectTaskInitializationService } from './project-task-initialization.service';
 
 @Injectable()
 export class ProjectService {
