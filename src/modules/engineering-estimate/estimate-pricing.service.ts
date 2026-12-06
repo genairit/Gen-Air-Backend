@@ -14,6 +14,7 @@ import type {
   IEstimateArea,
   IEstimateLine,
   TEstimateScope,
+  IImportedEstimateRow,
 } from './interfaces/engineering-estimate.interface';
 
 import {
@@ -88,6 +89,53 @@ const EQUIPMENT_ROLES: readonly string[] = [
 @Injectable()
 export class EstimatePricingService {
   constructor(private readonly catalogue: CatalogueItemService) {}
+
+  async matchImportedRows(
+    rows: IImportedEstimateRow[],
+    transaction: Transaction,
+  ): Promise<IImportedEstimateRow[]> {
+    const skus = [...new Set(rows.flatMap(({ sku }) => (sku ? [sku] : [])))];
+    const items = await this.catalogue.getActiveBySkus(skus, transaction);
+    const matches = new Map(items.map((item) => [item.sku, item.id]));
+    return rows.map((row) => ({
+      ...row,
+      catalogueItemId: matches.get(row.sku ?? '') ?? null,
+    }));
+  }
+
+  async priceImportedRows(
+    area: IEstimateArea,
+    rows: IImportedEstimateRow[],
+    transaction: Transaction,
+  ): Promise<IEstimateLine[]> {
+    const ids = [
+      ...new Set(
+        rows.flatMap(({ catalogueItemId }) =>
+          catalogueItemId ? [catalogueItemId] : [],
+        ),
+      ),
+    ];
+    const items = new Map(
+      (await this.catalogue.getByIds(ids, transaction)).map((item) => [
+        item.id,
+        item,
+      ]),
+    );
+    return rows.map((row) => {
+      const item = items.get(row.catalogueItemId ?? '') ?? null;
+      const line = priceLine({
+        area,
+        sku: item?.sku ?? row.sku ?? '',
+        item,
+        quantity: row.reviewedQuantity ?? '0',
+        source: ESTIMATE_LINE_SOURCE.MANUAL,
+        provenance: [row.location, row.description].join(' · '),
+      });
+      return item
+        ? line
+        : { ...line, description: row.description, unit: row.unit ?? '—' };
+    });
+  }
 
   async calculate(
     areas: IEstimateArea[],

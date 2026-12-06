@@ -18,6 +18,7 @@ import {
 import type {
   EstimatePreparationDto,
   ListEngineeringEstimatesDto,
+  ReviewImportedEstimateRowDto,
   CreateEngineeringEstimateDto,
   UpdateEngineeringEstimateDto,
   PreviewEngineeringEstimateDto,
@@ -57,6 +58,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectService } from '@Modules/project/project.service';
 import type { ICursorPage } from '@Interfaces/cursor-page.interface';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import type { IExtractedEstimateRow } from './estimate-import-reader.service';
 import { EngineeringEstimateRepository } from './engineering-estimate.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -191,6 +193,144 @@ export class EngineeringEstimateService {
     return this.view(created, actor);
   }
 
+  async importBill(
+    projectId: string,
+    id: string,
+    name: string,
+    actor: IAuthorizedUser,
+    extract: () => Promise<IExtractedEstimateRow[]>,
+  ): Promise<IEstimateView> {
+    await this.requireProject(projectId, actor);
+    const assertSameImport = (record: IEstimateRecord): void => {
+      if (
+        record.projectId !== projectId ||
+        record.createdById !== actor.id ||
+        !record.architectDraft?.importedRows
+      ) {
+        throw new ConflictException('לא ניתן להשתמש שוב במזהה הבקשה');
+      }
+    };
+    const existing = await this.repository.find(id);
+    if (existing) {
+      assertSameImport(existing);
+      return this.view(existing, actor);
+    }
+    const extracted = await extract();
+    await this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        `engineering-estimate:${id}`,
+        transaction,
+      );
+      const previous = await this.repository.find(id, transaction);
+      if (previous) {
+        assertSameImport(previous);
+        return;
+      }
+      await this.requireProject(projectId, actor, transaction);
+      const area: IEstimateArea = {
+        id: randomUUID(),
+        name: 'שורות מהקובץ',
+        repeatCount: 1,
+        lines: [],
+      };
+      const importedRows = await this.pricing.matchImportedRows(
+        extracted.map((row) => ({
+          ...row,
+          id: randomUUID(),
+          catalogueItemId: null,
+          reviewedQuantity: row.quantity,
+        })),
+        transaction,
+      );
+      const lines = await this.pricing.priceImportedRows(
+        area,
+        importedRows,
+        transaction,
+      );
+      await this.repository.insert(
+        {
+          id,
+          projectId,
+          version: 1,
+          updatedAt: new Date(),
+          createdById: actor.id,
+          name: `כתב כמויות מקובץ · ${name}`.slice(0, ESTIMATE_LIMITS.NAME),
+          scope: ESTIMATE_SCOPE.HVAC,
+          setupStep: ESTIMATE_SETUP_STEP.COMPLETE,
+          preparationStep: 1,
+          areas: [area],
+          questions: [],
+          architectDraft: {
+            version: 1,
+            quotationId: null,
+            quotationOnApproval: true,
+            importedRows,
+            pricing: { lines, subtotal: estimateSubtotal(lines) },
+          },
+        },
+        transaction,
+      );
+    });
+    return this.get({ id, actor });
+  }
+
+  async reviewImportedRow(
+    request: IEstimateActor,
+    rowId: string,
+    input: ReviewImportedEstimateRowDto,
+  ): Promise<void> {
+    await this.transactions.run(async (transaction) => {
+      const record = await this.lockVersion(
+        { ...request, version: input.version },
+        transaction,
+      );
+      const draft = record.architectDraft;
+      if (!draft?.importedRows?.some(({ id }) => id === rowId)) {
+        throw new NotFoundException('שורת ייבוא לא נמצאה');
+      }
+      if (
+        await this.repository.revision(record.id, record.version, transaction)
+      ) {
+        throw new ConflictException('לא ניתן לערוך כתב כמויות שאושר');
+      }
+      if (Number(input.quantity) <= 0)
+        throw new BadRequestException('נדרשת כמות חיובית');
+      const importedRows = draft.importedRows.map((row) =>
+        row.id === rowId
+          ? {
+              ...row,
+              catalogueItemId: input.catalogueItemId,
+              reviewedQuantity: input.quantity,
+            }
+          : row,
+      );
+      const lines = await this.pricing.priceImportedRows(
+        record.areas[0],
+        importedRows,
+        transaction,
+      );
+      const index = importedRows.findIndex(({ id }) => id === rowId);
+      if (!lines[index]?.catalogueItemId || lines[index].unitPrice === null) {
+        throw new BadRequestException('יש לבחור פריט קטלוג פעיל ומתומחר');
+      }
+      const version = record.version + 1;
+      await this.repository.update(
+        {
+          ...record,
+          version,
+          updatedAt: new Date(),
+          architectDraft: {
+            ...draft,
+            version,
+            importedRows,
+            pricing: { lines, subtotal: estimateSubtotal(lines) },
+          },
+        },
+        transaction,
+      );
+    });
+  }
+
   async preview(
     input: PreviewEngineeringEstimateDto,
   ): Promise<IEstimatePreview> {
@@ -216,6 +356,9 @@ export class EngineeringEstimateService {
         { ...request, version: input.version },
         transaction,
       );
+      if (record.architectDraft?.importedRows) {
+        throw new ConflictException('יש לערוך שורות מיובאות במסך בדיקת הייבוא');
+      }
       const requestedProject = input.projectId;
       const changesProject =
         requestedProject === null || typeof requestedProject === 'string';
@@ -558,7 +701,10 @@ export class EngineeringEstimateService {
         return {
           ...view,
           plans,
-          generatedFromPlans: architectDraft?.quotationOnApproval === true,
+          generatedFromPlans:
+            architectDraft?.quotationOnApproval === true &&
+            !architectDraft.importedRows,
+          importedRows: architectDraft?.importedRows,
           lines,
           subtotal: estimateSubtotal(lines),
           status,

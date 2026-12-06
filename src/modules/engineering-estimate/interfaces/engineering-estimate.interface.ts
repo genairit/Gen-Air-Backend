@@ -6,6 +6,7 @@ import {
 } from '../constants/engineering-estimate.constant';
 
 import type { EstimateLineDto } from '../dto/engineering-estimate.dto';
+import type { IExtractedEstimateRow } from '../estimate-import-reader.service';
 
 export type TEstimateScope =
   (typeof ESTIMATE_SCOPE)[keyof typeof ESTIMATE_SCOPE];
@@ -65,6 +66,12 @@ export interface IEstimateContents {
   questions: IEstimateQuestion[];
 }
 
+export interface IImportedEstimateRow extends IExtractedEstimateRow {
+  id: string;
+  catalogueItemId: string | null;
+  reviewedQuantity: string | null;
+}
+
 export interface IEstimateRecord extends IEstimateContents {
   id: string;
   name: string;
@@ -77,6 +84,7 @@ export interface IEstimateRecord extends IEstimateContents {
     quotationId: string | null;
     quotationOnApproval?: boolean;
     // Pricing survives metadata and plan changes until the estimate inputs change.
+    importedRows?: IImportedEstimateRow[];
     pricing?: { lines: IEstimateLine[]; subtotal: string };
   };
 }
@@ -144,6 +152,7 @@ export interface IEstimateView extends Omit<
   quotationUnavailable: boolean;
   approvedVersion: number | null;
   quotationCustomerId: string | null;
+  importedRows?: IImportedEstimateRow[];
 }
 
 export interface IEstimatePreview {
