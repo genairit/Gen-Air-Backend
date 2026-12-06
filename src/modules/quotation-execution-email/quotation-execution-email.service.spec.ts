@@ -14,12 +14,12 @@ import { TASK_STATUSES } from '@Modules/task/constants/task-status.constant';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { QuotationExecutionEmailService } from './quotation-execution-email.service';
-import { ExecutionPlanService } from '@Modules/execution-plan/execution-plan.service';
 import { QUOTATION_EMAIL_STATUS } from './constants/quotation-execution-email.constant';
 import { QuotationExecutionEmailRepository } from './quotation-execution-email.repository';
 import { CustomerContactService } from '@Modules/customer-contact/customer-contact.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import type { SendQuotationExecutionEmailDto } from './dto/send-quotation-execution-email.dto';
+import { EngineeringDrawingService } from '@Modules/engineering-drawing/engineering-drawing.service';
 
 const input: SendQuotationExecutionEmailDto = {
   quotationId: '2f5cb196-4271-49b9-878c-9ab58b6a73d5',
@@ -127,7 +127,7 @@ const setup = async () => {
   const plans = {
     assertApprovedForFile: jest.fn().mockResolvedValue({
       id: 'approved-plan-id',
-      planVersion: input.planVersion,
+      status: 'ready',
     }),
   };
   const module = await Test.createTestingModule({
@@ -141,7 +141,7 @@ const setup = async () => {
       { provide: DatabaseTransactionService, useValue: transactions },
       { provide: QuotationExecutionEmailRepository, useValue: records },
       { provide: QuotationEmailTransport, useValue: transport },
-      { provide: ExecutionPlanService, useValue: plans },
+      { provide: EngineeringDrawingService, useValue: plans },
     ],
   }).compile();
   const service = module.get(QuotationExecutionEmailService);

@@ -45,3 +45,10 @@ export interface EngineeringDrawing {
   quotationId: string | null;
   quotationVersion: number | null;
 }
+/** Statuses reached only after a manager approved the plan. */
+export const APPROVED_DRAWING_STATUSES: readonly DrawingStatus[] = [
+  'ready',
+  'sent',
+  'accepted',
+  'complete',
+];

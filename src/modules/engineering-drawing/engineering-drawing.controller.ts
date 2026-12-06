@@ -30,12 +30,6 @@ export class EngineeringDrawingController {
     return this.drawings.list(projectId);
   }
 
-  @Get('orders')
-  @RequirePermissions(...READ, P.QUOTATIONS_READ)
-  orders(@Param('projectId', ParseUUIDPipe) projectId: string) {
-    return this.drawings.orders(projectId);
-  }
-
   @Get(':id/pdf')
   @Header('Cache-Control', 'private, no-store')
   @RequirePermissions(...READ)
