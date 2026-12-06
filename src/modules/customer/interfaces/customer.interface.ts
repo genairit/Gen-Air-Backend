@@ -8,12 +8,12 @@ import { ICustomerContact } from '@Modules/customer-contact/interfaces/customer-
 export interface ICustomer {
   id: string;
   name: string;
-  taxId: string;
   address: string;
   createdAt: Date;
   updatedAt: Date;
   createdBy?: IUser;
   createdById: string;
+  taxId: string | null;
   phone: string | null;
   email: string | null;
   deletedAt: Date | null;

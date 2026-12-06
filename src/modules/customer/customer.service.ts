@@ -75,7 +75,7 @@ export class CustomerService {
       {
         ...payment,
         name,
-        taxId,
+        taxId: taxId ?? null,
         phone: null,
         email: null,
         address,
@@ -139,7 +139,9 @@ export class CustomerService {
       );
     }
 
-    await this.assertTaxIdAvailable(customer.taxId);
+    if (customer.taxId) {
+      await this.assertTaxIdAvailable(customer.taxId);
+    }
     try {
       const createdId = await this.transactions.run(async (transaction) => {
         const created = await this.createForImport(
