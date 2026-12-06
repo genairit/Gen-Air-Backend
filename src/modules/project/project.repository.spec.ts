@@ -33,3 +33,61 @@ describe('project repository detail query', () => {
     );
   });
 });
+
+describe('project repository commercial order total', () => {
+  const stubDatabase = (query: jest.Mock) =>
+    Object.defineProperty(Project, 'sequelize', {
+      value: { query },
+      configurable: true,
+    });
+
+  afterEach(() => {
+    Reflect.deleteProperty(Project, 'sequelize');
+    jest.restoreAllMocks();
+  });
+
+  it('prices the accepted order from its items, discount and VAT', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          vatRate: '17.0000',
+          projectId: PROJECT_ID,
+          quotationId: 'quotation-1',
+          discountPercent: '10.0000',
+          targetPretaxAmount: null,
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { quotationId: 'quotation-1', quantity: '2.0000', quotedPrice: '300' },
+        { quotationId: 'quotation-1', quantity: '1.0000', quotedPrice: '400' },
+      ]);
+    stubDatabase(query);
+
+    const summaries = await new ProjectRepository().findCommercialSummaries([
+      PROJECT_ID,
+    ]);
+
+    expect(summaries.get(PROJECT_ID)).toMatchObject({
+      hasOrder: true,
+      orderTotal: '1053.00',
+    });
+  });
+
+  it('reports no order total for apartments without an accepted order', async () => {
+    const query = jest.fn().mockResolvedValue([]);
+    stubDatabase(query);
+
+    const summaries = await new ProjectRepository().findCommercialSummaries([
+      PROJECT_ID,
+    ]);
+
+    expect(summaries.get(PROJECT_ID)).toMatchObject({
+      hasOrder: false,
+      orderTotal: null,
+    });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+});

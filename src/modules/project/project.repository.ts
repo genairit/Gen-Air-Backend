@@ -46,7 +46,16 @@ import { ProjectMember } from '@Modules/project-member/entities/project-member.e
 import { rethrowProjectWriteConflict } from './utilities/project-write-conflict.utility';
 import { BUILDING_INHERITANCE_ATTRIBUTES } from './constants/project-inheritance.constant';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
+import { calculateQuotation } from '@Modules/quotation/utilities/quotation-calculation.utility';
 import { buildCustomerReferenceInclude } from '@Modules/customer/constants/customer-reference.constant';
+
+interface IOrderedQuotationRow {
+  vatRate: string;
+  projectId: string;
+  quotationId: string;
+  discountPercent: string;
+  targetPretaxAmount: string | null;
+}
 
 @Injectable()
 export class ProjectRepository {
@@ -82,12 +91,14 @@ export class ProjectRepository {
         ORDER BY qp.project_id, q.created_at DESC`,
         { type: QueryTypes.SELECT, bind: { projectIds } },
       ),
-      database.query<{ projectId: string }>(
-        `SELECT DISTINCT qp.project_id AS "projectId"
+      database.query<IOrderedQuotationRow>(
+        `SELECT DISTINCT ON (qp.project_id) qp.project_id AS "projectId", q.id AS "quotationId",
+          q.discount_percent AS "discountPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
         FROM quotation_projects qp
         JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL AND q.status = 'approved'
         JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version AND d.accepted_at IS NOT NULL
-        WHERE qp.project_id = ANY($projectIds::uuid[])`,
+        WHERE qp.project_id = ANY($projectIds::uuid[])
+        ORDER BY qp.project_id, q.created_at DESC`,
         { type: QueryTypes.SELECT, bind: { projectIds } },
       ),
       database.query<{ projectId: string; status: string; version: number }>(
@@ -99,6 +110,7 @@ export class ProjectRepository {
       ),
     ]);
     const orderedIds = new Set(orders.map((row) => row.projectId));
+    const orderTotals = await this.findOrderTotals(orders);
     const quotationById = new Map(
       quotations.map((row) => [row.projectId, row]),
     );
@@ -109,6 +121,7 @@ export class ProjectRepository {
       const plan = planById.get(id);
       summaries.set(id, {
         hasOrder: orderedIds.has(id),
+        orderTotal: orderTotals.get(id) ?? null,
         plan: plan ? { status: plan.status, version: plan.version } : null,
         quotation: quotation
           ? { status: quotation.status, number: quotation.number }
@@ -117,6 +130,48 @@ export class ProjectRepository {
     }
 
     return summaries;
+  }
+
+  private async findOrderTotals(
+    orders: IOrderedQuotationRow[],
+  ): Promise<Map<string, string>> {
+    const totals = new Map<string, string>();
+    const database = Project.sequelize;
+    if (!database || orders.length === 0) {
+      return totals;
+    }
+
+    const quotationIds = [...new Set(orders.map((row) => row.quotationId))];
+    const items = await database.query<{
+      quotationId: string;
+      quantity: string;
+      quotedPrice: string;
+    }>(
+      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice"
+      FROM quotation_items i
+      JOIN quotation_sections s ON s.id = i.section_id AND s.deleted_at IS NULL
+      WHERE i.deleted_at IS NULL AND s.quotation_id = ANY($quotationIds::uuid[])`,
+      { type: QueryTypes.SELECT, bind: { quotationIds } },
+    );
+    const itemsByQuotation = new Map<string, typeof items>();
+    for (const item of items) {
+      itemsByQuotation.set(item.quotationId, [
+        ...(itemsByQuotation.get(item.quotationId) ?? []),
+        item,
+      ]);
+    }
+
+    for (const order of orders) {
+      totals.set(
+        order.projectId,
+        calculateQuotation({
+          ...order,
+          sections: [{ items: itemsByQuotation.get(order.quotationId) ?? [] }],
+        }).total,
+      );
+    }
+
+    return totals;
   }
 
   async findOtherProjectDriveRoots(projectId: string): Promise<string[]> {
