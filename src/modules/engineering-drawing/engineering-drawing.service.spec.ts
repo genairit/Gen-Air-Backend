@@ -150,4 +150,50 @@ describe('Engineering drawing review', () => {
       checks: drawing.checklist,
     });
   });
+
+  it('stores a new plan without linking it to any order', async () => {
+    const { service, repo, file } = setup();
+    const drawing = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    expect(drawing.quotationId).toBeNull();
+    expect(drawing.quotationVersion).toBeNull();
+    expect(repo.insert).toHaveBeenCalled();
+  });
+  it('treats a plan as approved only after a manager approved it', async () => {
+    const { service, file } = setup();
+    const drawing = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await expect(
+      service.assertApprovedForFile('project', file.id),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await service.decide('project', drawing.id, { action: 'approve' }, lead);
+    await expect(
+      service.assertApprovedForFile('project', file.id),
+    ).resolves.toMatchObject({ id: drawing.id, status: 'ready' });
+    await expect(
+      service.assertApprovedForFile('project', 'other-file'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+  it('rejects an approved plan whose Drive file changed since approval', async () => {
+    const { service, drive, file } = setup();
+    const drawing = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide('project', drawing.id, { action: 'approve' }, lead);
+    drive.getProjectFileVersion.mockResolvedValueOnce({
+      ...file,
+      version: '9',
+    });
+    await expect(
+      service.assertApprovedForFile('project', file.id),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
 });

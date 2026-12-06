@@ -9,5 +9,6 @@ import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module'
   imports: [DatabaseModule, ProjectDriveModule],
   controllers: [EngineeringDrawingController],
   providers: [EngineeringDrawingRepository, EngineeringDrawingService],
+  exports: [EngineeringDrawingService],
 })
 export class EngineeringDrawingModule {}
