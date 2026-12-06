@@ -25,8 +25,8 @@ import {
 } from './interfaces/project.interface';
 
 import {
-  PROJECT_STATUS_IDS,
   WAITING_REASON_SOURCE_STATUS_IDS,
+  REASON_REQUIRED_PROJECT_STATUS_IDS,
 } from '@Constants/project-status.constant';
 
 import {
@@ -683,9 +683,8 @@ export class ProjectService {
     projects: T[],
   ): Promise<(T & IProjectWaitingReason)[]> {
     const waitingProjectIds = projects
-      .filter(
-        (project) =>
-          project.stageId === PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE,
+      .filter((project) =>
+        REASON_REQUIRED_PROJECT_STATUS_IDS.includes(project.stageId),
       )
       .map((project) => project.id);
     const reasonByProjectId =

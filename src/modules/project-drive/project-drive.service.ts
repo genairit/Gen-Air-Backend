@@ -11,6 +11,7 @@ import {
 
 import {
   MAX_FOLDER_DEPTH,
+  APARTMENT_DOCUMENTS,
   APARTMENTS_FOLDER_NAME,
   DRIVE_PROVISIONING_MODE,
   PROJECT_ROOT_FOLDER_NAME,
@@ -29,9 +30,15 @@ import type {
   IProjectFileDownload,
   IProjectDriveContents,
   IProjectDriveProvisioning,
+  IApartmentFolderDocuments,
   IProjectDriveTemplateContext,
   IProjectDriveTemplateFolders,
 } from './interfaces/project-drive.interface';
+
+import {
+  IProject,
+  IApartmentDocuments,
+} from '@Modules/project/interfaces/project.interface';
 
 import type {
   IPublicationFolder,
@@ -50,7 +57,6 @@ import { ProjectService } from '@Modules/project/project.service';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import { decodeUploadedFileName } from '@Utilities/upload.utility';
 import { buildDriveFileUrl } from '@Utilities/google-drive.utility';
-import { IProject } from '@Modules/project/interfaces/project.interface';
 import { ISharedDocument } from './interfaces/shared-document.interface';
 import { ApartmentFolderRepairDto } from './dto/apartment-folder-repair.dto';
 import { SHARED_DOCUMENT_STATUS } from './constants/shared-document.constant';
@@ -58,6 +64,7 @@ import { renderDriveFolderName } from './utilities/drive-folder-name.utility';
 import { toProjectDriveFolder } from './utilities/drive-folder-status.utility';
 import type { IProjectCreatedEvent } from '@Interfaces/domain-event.interface';
 import { validateDriveUploads } from '@Utilities/validate-drive-upload.utility';
+import { groupApartmentDocuments } from './utilities/apartment-documents.utility';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { IApartmentFolderRepair } from './interfaces/apartment-folder-repair.interface';
 import { PUBLICATION_ROLE } from '@Modules/quotation-publication/constants/publication.constant';
@@ -82,6 +89,11 @@ export class ProjectDriveService {
 
   private readonly provisioning = new Map<string, Promise<IProject>>();
   private readonly repairs = new Map<string, TPendingApartmentFolderRepair>();
+
+  private readonly apartmentDocumentCache = new Map<
+    string,
+    { documents: IApartmentDocuments; expiresAt: number }
+  >();
 
   constructor(
     private readonly projectService: ProjectService,
@@ -481,6 +493,81 @@ export class ProjectDriveService {
         toProjectDriveFolder(folder, fileCounts),
       ),
     };
+  }
+
+  async listApartmentDocuments(
+    buildingId: string,
+    apartmentIds: string[],
+  ): Promise<IApartmentFolderDocuments[]> {
+    this.assertDriveConfigured();
+
+    const apartments = await Promise.all(
+      apartmentIds.map((id) => this.projectService.getById(id)),
+    );
+    if (
+      apartments.some((apartment) => apartment.parentProjectId !== buildingId)
+    ) {
+      throw new BadRequestException('Apartments must belong to the building');
+    }
+
+    return this.mapWithConcurrency(apartments, async (apartment) => ({
+      apartmentId: apartment.id,
+      documents: await this.readApartmentDocuments(apartment.driveFolderId),
+    }));
+  }
+
+  private async readApartmentDocuments(
+    folderId: string | null,
+  ): Promise<IApartmentDocuments> {
+    if (!folderId) {
+      return { plans: [], orders: [], quotations: [] };
+    }
+
+    const cached = this.apartmentDocumentCache.get(folderId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.documents;
+    }
+
+    try {
+      const files = await this.googleDriveService.listDescendantFiles(
+        folderId,
+        MAX_FOLDER_DEPTH,
+      );
+      const documents = groupApartmentDocuments(files);
+      this.apartmentDocumentCache.set(folderId, {
+        documents,
+        expiresAt: Date.now() + APARTMENT_DOCUMENTS.CACHE_TTL_MS,
+      });
+
+      return documents;
+    } catch (error) {
+      this.logger.error({
+        error,
+        message: 'Failed to read apartment Drive documents; reporting none',
+      });
+
+      return { plans: [], orders: [], quotations: [] };
+    }
+  }
+
+  private async mapWithConcurrency<TInput, TOutput>(
+    inputs: TInput[],
+    work: (input: TInput) => Promise<TOutput>,
+  ): Promise<TOutput[]> {
+    const results: TOutput[] = [];
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < inputs.length) {
+        const index = next;
+        next += 1;
+        results[index] = await work(inputs[index]);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: APARTMENT_DOCUMENTS.CONCURRENCY }, worker),
+    );
+
+    return results;
   }
 
   async listProjectFiles(projectId: string): Promise<IDriveTreeFile[]> {

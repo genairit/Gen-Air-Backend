@@ -99,8 +99,9 @@ export class ProjectRepository {
           q.discount_percent AS "discountPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
         FROM quotation_projects qp
         JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL AND q.status = 'approved'
-        JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version AND d.accepted_at IS NOT NULL
+        LEFT JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version
         WHERE qp.project_id = ANY($projectIds::uuid[])
+          AND (d.quotation_id IS NULL OR d.accepted_at IS NOT NULL)
         ORDER BY qp.project_id, q.created_at DESC`,
         { type: QueryTypes.SELECT, bind: { projectIds } },
       ),
