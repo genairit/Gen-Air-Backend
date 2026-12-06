@@ -129,9 +129,11 @@ export class QuotationEmailTransport {
     };
     const domain = from.split('@')[1];
     const messageId = `<${message.purpose ?? 'quotation-execution'}-${message.requestId}@${domain}>`;
+    const blindCopy =
+      message.purpose === 'customer-quotation' && message.to.length > 1;
     const result = await this.deliver(config, {
       from,
-      to: message.to,
+      ...(blindCopy ? { bcc: message.to } : { to: message.to }),
       replyTo: message.replyTo,
       subject: message.subject,
       text: message.text,
