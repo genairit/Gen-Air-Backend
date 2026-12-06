@@ -10,8 +10,15 @@ import { QUOTATION_DECIMAL as Decimal } from '../constants/quotation.constant';
 import { QUOTATION_RULE_EVALUATORS } from './quotation-rule-evaluators.utility';
 import { validateRuleConfiguration } from '@Modules/quotation-rule/utilities/quotation-rule.utility';
 
+export interface IQuotationPricingInput extends Pick<
+  IQuotationDocument,
+  'vatRate' | 'discountPercent' | 'targetPretaxAmount'
+> {
+  sections: { items: { quantity: string; quotedPrice: string }[] }[];
+}
+
 export const calculateQuotation = (
-  quotation: IQuotationDocument,
+  quotation: IQuotationPricingInput,
 ): IQuotationTotals => {
   const items = quotation.sections.flatMap((section) => section.items);
   const subtotal = items
