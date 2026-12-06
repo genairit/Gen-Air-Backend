@@ -16,8 +16,8 @@ export const PROTECTED_TASK_TYPES = [
 export type ProtectedTaskType = (typeof PROTECTED_TASK_TYPES)[number];
 
 export const TASK_TYPE_LABELS: Record<TaskType, string> = {
-  quotation: 'הצעת מחיר',
-  planning: 'תכנון',
+  quotation: 'הצעת מחיר הזמנה',
+  planning: 'תכנית',
   general: 'כללי',
 };
 

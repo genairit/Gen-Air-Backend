@@ -75,6 +75,7 @@ export const rootWriter = (): ProjectService => {
     mock(),
     mock(),
     ownership,
+    mock(),
   );
 };
 export const insertRootProject = async (

@@ -139,6 +139,7 @@ export class TaskQuotationFixture {
       mock(),
       mock(),
       mock(),
+      mock(),
     );
     const userRepository = mock<UserRepository>();
     userRepository.findById.mockImplementation(async (id, transaction) => {

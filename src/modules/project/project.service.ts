@@ -96,6 +96,7 @@ import { IProjectMemberAssignment } from '@Modules/project-member/interfaces/pro
 import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/drive-folder-link.interface';
 import { assertUniqueProjectContactRoles } from '@Modules/project-contact/utilities/project-contact-role.utility';
 import { ProjectStageTransitionService } from '@Modules/project-stage-transition/project-stage-transition.service';
+import { ProjectTaskInitializationService } from './project-task-initialization.service';
 
 @Injectable()
 export class ProjectService {
@@ -112,6 +113,7 @@ export class ProjectService {
     @Inject(forwardRef(() => ProjectStageService))
     private readonly projectStageService: ProjectStageService,
     private readonly driveLinkService: ProjectDriveLinkService,
+    private readonly taskInitialization: ProjectTaskInitializationService,
   ) {}
 
   previewExistingDriveFolder(
@@ -761,6 +763,12 @@ export class ProjectService {
           projectId: created.id,
           toStageId: attributes.stageId,
         },
+        transaction,
+      );
+
+      await this.taskInitialization.ensureForProject(
+        { id: created.id, name: attributes.name },
+        creator,
         transaction,
       );
 
