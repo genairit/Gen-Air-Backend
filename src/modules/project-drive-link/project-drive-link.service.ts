@@ -99,7 +99,7 @@ export class ProjectDriveLinkService {
     const isCompanyFolder =
       folder.id !== rootId &&
       (await this.callDrive(() =>
-        this.isInside(folder.id, rootId, MAX_FOLDER_DEPTH),
+        this.isInside(folder.id, new Set([rootId]), MAX_FOLDER_DEPTH),
       ));
     if (!isCompanyFolder) {
       throw new BadRequestException({
@@ -112,6 +112,8 @@ export class ProjectDriveLinkService {
       folder.id,
       buildingId,
       excludedProjectId,
+      null,
+      folder.driveId,
     );
 
     if (buildingId) {
@@ -168,9 +170,12 @@ export class ProjectDriveLinkService {
     folderId: string,
     buildingId: string | null,
     excludedProjectId: string | null,
-    transaction?: Transaction,
+    transaction: Transaction | null = null,
+    driveId?: string,
   ): Promise<void> {
-    const owners = await this.projects.findDriveFolderOwners(transaction);
+    const owners = transaction
+      ? await this.projects.findDriveFolderOwners(transaction)
+      : await this.projects.findDriveFolderOwners();
     const candidates = owners.filter((owner) => owner.id !== excludedProjectId);
     if (candidates.some((owner) => owner.driveFolderId === folderId)) {
       throw new ConflictException({
@@ -179,40 +184,78 @@ export class ProjectDriveLinkService {
       });
     }
 
-    const parentIds = new Map<string, Promise<string[] | null>>();
     const foreignOwners = candidates.filter((owner) => owner.id !== buildingId);
+    const foreignRoots = new Set(
+      foreignOwners.flatMap((owner) => owner.driveFolderId ?? []),
+    );
+    const allowsOwnApartments =
+      buildingId === null && excludedProjectId !== null;
+    const descendantRoots = new Set(
+      foreignOwners
+        .filter(
+          (owner) =>
+            !allowsOwnApartments || owner.parentProjectId !== excludedProjectId,
+        )
+        .flatMap((owner) => owner.driveFolderId ?? []),
+    );
+    const overlaps = await this.callDrive(() =>
+      this.hasOwnershipOverlap(
+        folderId,
+        foreignRoots,
+        descendantRoots,
+        driveId,
+      ),
+    );
+    if (overlaps) {
+      throw new ConflictException({
+        code: DRIVE_FOLDER_LINK_ERROR_CODES.OVERLAP,
+        message:
+          'התיקייה מכילה תיקייה של תיק אחר או נמצאת בתוכה. יש לבחור תיקייה נפרדת',
+      });
+    }
+  }
+
+  private async hasOwnershipOverlap(
+    folderId: string,
+    foreignRoots: ReadonlySet<string>,
+    descendantRoots: ReadonlySet<string>,
+    driveId?: string,
+  ): Promise<boolean> {
+    if (foreignRoots.size === 0) {
+      return false;
+    }
+
+    if (await this.isInside(folderId, foreignRoots, MAX_FOLDER_DEPTH)) {
+      return true;
+    }
+    if (descendantRoots.size === 0) {
+      return false;
+    }
+    if (driveId) {
+      return this.drive.containsDescendantFolder(
+        folderId,
+        descendantRoots,
+        driveId,
+        MAX_FOLDER_DEPTH,
+      );
+    }
+
+    const target = new Set([folderId]);
+    const parentIds = new Map<string, Promise<string[] | null>>();
     for (const batch of chunkItems(
-      foreignOwners,
+      [...descendantRoots],
       DRIVE_FOLDER_LINK.OWNERSHIP_BATCH_SIZE,
     )) {
       const checks = await Promise.all(
-        batch.map(async (owner) => {
-          if (!owner.driveFolderId) {
-            return false;
-          }
-
-          const ownedFolderId = owner.driveFolderId;
-          const insideOwned = await this.callDrive(() =>
-            this.isInside(folderId, ownedFolderId, MAX_FOLDER_DEPTH, parentIds),
-          );
-          const containsOwned = await this.callDrive(() =>
-            this.isInside(ownedFolderId, folderId, MAX_FOLDER_DEPTH, parentIds),
-          );
-          const isOwnApartment =
-            buildingId === null &&
-            excludedProjectId !== null &&
-            owner.parentProjectId === excludedProjectId;
-          return insideOwned || (containsOwned && !isOwnApartment);
-        }),
+        batch.map((ownedFolderId) =>
+          this.isInside(ownedFolderId, target, MAX_FOLDER_DEPTH, parentIds),
+        ),
       );
-      if (checks.some((overlaps) => overlaps)) {
-        throw new ConflictException({
-          code: DRIVE_FOLDER_LINK_ERROR_CODES.OVERLAP,
-          message:
-            'התיקייה מכילה תיקייה של תיק אחר או נמצאת בתוכה. יש לבחור תיקייה נפרדת',
-        });
+      if (checks.some(Boolean)) {
+        return true;
       }
     }
+    return false;
   }
 
   private async assertApartmentLocation(
@@ -347,11 +390,11 @@ export class ProjectDriveLinkService {
 
   private async isInside(
     folderId: string,
-    rootId: string,
+    rootIds: ReadonlySet<string>,
     depth: number,
     parentIds: Map<string, Promise<string[] | null>> = new Map(),
   ): Promise<boolean> {
-    if (folderId === rootId) {
+    if (rootIds.has(folderId)) {
       return true;
     }
 
@@ -367,7 +410,7 @@ export class ProjectDriveLinkService {
     const parents = await lookup;
     const results = await Promise.all(
       (parents ?? []).map((parentId) =>
-        this.isInside(parentId, rootId, depth - 1, parentIds),
+        this.isInside(parentId, rootIds, depth - 1, parentIds),
       ),
     );
     return results.some((result) => result);

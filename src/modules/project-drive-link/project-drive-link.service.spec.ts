@@ -84,6 +84,7 @@ const createService = async () => {
     findParentIds: jest.fn((id: string) =>
       Promise.resolve(state.parents.get(id) ?? []),
     ),
+    containsDescendantFolder: jest.fn().mockResolvedValue(false),
     listChildren: jest.fn((id: string) =>
       Promise.resolve(state.children.get(id) ?? []),
     ),
@@ -333,6 +334,47 @@ describe('existing project Drive folder validation', () => {
     ).resolves.toMatchObject({ id: IDS.LEGACY });
     state.owners[1].parentProjectId = 'foreign-building';
     await expect(service.inspect(state.building)).rejects.toMatchObject({
+      response: { code: DRIVE_FOLDER_LINK_ERROR_CODES.OVERLAP },
+    });
+  });
+
+  it('checks ownership for shared Drive reads without fetching unrelated project folders', async () => {
+    const { service, state, drive } = await createService();
+    const project = mock<IProject>({
+      id: 'this-project',
+      parentProjectId: null,
+      driveFolderId: IDS.LEGACY,
+    });
+    state.metadata.set(IDS.LEGACY, {
+      ...folderMetadata(IDS.LEGACY, IDS.ROOT),
+      driveId: 'shared-drive',
+    });
+    state.owners.push(
+      {
+        id: 'an-apartment',
+        parentProjectId: project.id,
+        driveFolderId: 'apartment-folder',
+      },
+      {
+        id: 'other-project',
+        parentProjectId: null,
+        driveFolderId: IDS.OWNED,
+      },
+    );
+
+    await expect(service.inspect(project)).resolves.toEqual(expect.any(Array));
+    expect(drive.containsDescendantFolder).toHaveBeenCalledWith(
+      IDS.LEGACY,
+      new Set([IDS.OWNED]),
+      'shared-drive',
+      expect.any(Number),
+    );
+    expect(
+      drive.findParentIds.mock.calls.every(([id]) => id === IDS.LEGACY),
+    ).toBe(true);
+
+    drive.containsDescendantFolder.mockResolvedValueOnce(true);
+    await expect(service.inspect(project)).rejects.toMatchObject({
       response: { code: DRIVE_FOLDER_LINK_ERROR_CODES.OVERLAP },
     });
   });
