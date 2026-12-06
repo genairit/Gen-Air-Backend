@@ -84,6 +84,7 @@ import { EMPTY_COMMERCIAL_SUMMARY } from './constants/project-apartment.constant
 import { ProjectStageService } from '@Modules/project-stage/project-stage.service';
 import { ProjectMemberService } from '@Modules/project-member/project-member.service';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
+import { ProjectTaskInitializationService } from './project-task-initialization.service';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
 import { LinkProjectContactDto } from '@Modules/project-contact/dto/link-project-contact.dto';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -112,6 +113,7 @@ export class ProjectService {
     @Inject(forwardRef(() => ProjectStageService))
     private readonly projectStageService: ProjectStageService,
     private readonly driveLinkService: ProjectDriveLinkService,
+    private readonly taskInitialization: ProjectTaskInitializationService,
   ) {}
 
   previewExistingDriveFolder(
@@ -761,6 +763,12 @@ export class ProjectService {
           projectId: created.id,
           toStageId: attributes.stageId,
         },
+        transaction,
+      );
+
+      await this.taskInitialization.ensureForProject(
+        { id: created.id, name: attributes.name },
+        creator,
         transaction,
       );
 
