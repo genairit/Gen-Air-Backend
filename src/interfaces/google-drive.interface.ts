@@ -52,6 +52,7 @@ export interface IDriveFileMetadata {
   name?: string;
   trashed: boolean;
   mimeType: string;
+  driveId?: string;
   version?: string;
   parents: string[];
 }
