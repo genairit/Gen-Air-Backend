@@ -20,6 +20,11 @@ import {
   UPLOAD_OPTIONS,
 } from './constants/project-drive.constant';
 
+import {
+  IProjectDriveContents,
+  IApartmentFolderDocuments,
+} from './interfaces/project-drive.interface';
+
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriveFolderDto } from './dto/drive-folder.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
@@ -30,6 +35,7 @@ import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Authenticated } from '@Decorators/authenticated.decorator';
 import type { IDriveItem } from '@Interfaces/google-drive.interface';
+import { ApartmentDocumentsDto } from './dto/apartment-documents.dto';
 import { ApiTags, ApiConsumes, ApiBearerAuth } from '@nestjs/swagger';
 import { DRIVE_UPLOAD_POLICY } from '@Constants/drive-upload.constant';
 import { ArchitectDraftRetryDto } from './dto/architect-draft-retry.dto';
@@ -37,7 +43,6 @@ import { ISharedDocument } from './interfaces/shared-document.interface';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { ApartmentFolderRepairDto } from './dto/apartment-folder-repair.dto';
-import { IProjectDriveContents } from './interfaces/project-drive.interface';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { SharedDocumentSelectionDto } from './dto/shared-document-selection.dto';
@@ -89,6 +94,15 @@ export class ProjectDriveController {
   @RequirePermissions(PERMISSIONS.DRIVE_CONNECTION_CHECK)
   checkConnection(): Promise<IDriveConnectionResult> {
     return this.projectDriveService.checkConnection();
+  }
+
+  @Get(':buildingId/apartment-documents')
+  @RequirePermissions(PERMISSIONS.DRIVE_READ, PERMISSIONS.PROJECTS_READ)
+  getApartmentDocuments(
+    @Param('buildingId', ParseUUIDPipe) buildingId: string,
+    @Query() { ids }: ApartmentDocumentsDto,
+  ): Promise<IApartmentFolderDocuments[]> {
+    return this.projectDriveService.listApartmentDocuments(buildingId, ids);
   }
 
   @Get(':projectId/contents')
