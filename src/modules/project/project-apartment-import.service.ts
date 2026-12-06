@@ -172,7 +172,7 @@ export class ProjectApartmentImportService {
     const taxId = identity.taxId;
     try {
       const createdId = await this.transactions.run(async (transaction) => {
-        const lockedBuilding = await this.projects.lockForImport(
+        const lockedBuilding = await this.projects.lockForUpdate(
           building.id,
           transaction,
         );
