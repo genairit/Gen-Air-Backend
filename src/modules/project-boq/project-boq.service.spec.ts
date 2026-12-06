@@ -155,6 +155,26 @@ describe('ProjectBoqService', () => {
     expect(jest.spyOn(repository, 'create')).not.toHaveBeenCalled();
   });
 
+  it('requires review for a fractional count and preserves fractional lengths', async () => {
+    breakdowns.getCurrent.mockResolvedValue({
+      catalogueItemId: itemId,
+      revision: 2,
+      lines: [
+        material(MATERIAL_BASIS.FIXED, '0.50005'),
+        { ...material(MATERIAL_BASIS.FIXED, '2.50025'), unit: 'm' },
+      ],
+    });
+    const preview = await service.preview(projectId, quoteId);
+    expect(preview.lines).toMatchObject([
+      {
+        proposedQuantity: '1.00010000',
+        requiredQuantity: null,
+        reviewState: PROJECT_BOQ_REVIEW.PENDING,
+      },
+      { proposedQuantity: '5.00050000', requiredQuantity: '5.00050000' },
+    ]);
+  });
+
   it('multiplies fixed quantities by quotation quantity and leaves measured quantities unresolved', async () => {
     const fixed = await service.preview(projectId, quoteId);
     expect(fixed.lines).toHaveLength(1);
@@ -373,6 +393,20 @@ describe('ProjectBoqService', () => {
     beforeEach(() => {
       materials.get.mockResolvedValue(activeMaterial);
       repository.lines.mockResolvedValue([]);
+    });
+
+    it('rejects a fractional equipment count when replacing draft lines', async () => {
+      await expect(
+        service.replaceLines(
+          projectId,
+          {
+            expectedRevision: 0,
+            lines: [{ ...draft, requiredQuantity: '1.0001' }],
+          },
+          actorId,
+        ),
+      ).rejects.toThrow('מספר שלם');
+      expect(repository.replaceLines).not.toHaveBeenCalled();
     });
 
     it('creates the document and saves new lines as confirmed manual lines', async () => {

@@ -11,6 +11,7 @@ import {
 
 import Decimal from 'decimal.js';
 import { isObject } from '@Utilities/object.utility';
+import { isFractionalMaterialCount } from './project-boq-quantity.utility';
 import { PROJECT_BOQ_LIMITS, PROJECT_BOQ_QUANTITY_PATTERN } from '../constants';
 import type { IMaterialBreakdown } from '@Modules/material/interfaces/material-breakdown.interface';
 
@@ -159,11 +160,20 @@ export const mergeDraftLines = (
     );
   }, new Map<string, IProjectBoqDraftLine>());
 
-  return [...merged.values()].map((line) => ({
-    ...line,
-    requiredQuantity:
-      line.requiredQuantity && new Decimal(line.requiredQuantity).toString(),
-  }));
+  return [...merged.values()].map((line) => {
+    const { materialUnit, requiredQuantity } = line;
+    const requiresReview = isFractionalMaterialCount(
+      materialUnit,
+      requiredQuantity,
+    );
+    return {
+      ...line,
+      requiredQuantity:
+        requiredQuantity === null || requiresReview
+          ? null
+          : new Decimal(requiredQuantity).toFixed(),
+    };
+  });
 };
 
 export const describeCatalogueSources = (
