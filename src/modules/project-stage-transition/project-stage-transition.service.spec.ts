@@ -17,7 +17,7 @@ interface IStoredTransition extends TProjectStageTransitionNote {
   toStageId: string;
 }
 
-const WAITING = PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE;
+const WAITING = ARCHIVED_PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE;
 const ON_HOLD = ARCHIVED_PROJECT_STATUS_IDS.ON_HOLD;
 
 const createService = (transitions: IStoredTransition[]) => {

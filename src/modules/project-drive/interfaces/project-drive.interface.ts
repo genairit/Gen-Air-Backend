@@ -1,6 +1,10 @@
+import type {
+  IProject,
+  IApartmentDocuments,
+} from '@Modules/project/interfaces/project.interface';
+
 import type { Transaction } from 'sequelize';
 import { IDriveItem } from '@Interfaces/google-drive.interface';
-import type { IProject } from '@Modules/project/interfaces/project.interface';
 import { FolderContentStatusType } from '../constants/project-drive.constant';
 import type { DriveProvisioningModeType } from '../constants/project-drive.constant';
 import type { IDriveTemplateFolderNode } from '@Modules/drive-template-folder/interfaces/drive-template-folder.interface';
@@ -42,4 +46,9 @@ export interface IProjectFileDownload {
   maxBytes: number;
   projectId: string;
   signal: AbortSignal;
+}
+
+export interface IApartmentFolderDocuments {
+  apartmentId: string;
+  documents: IApartmentDocuments;
 }
