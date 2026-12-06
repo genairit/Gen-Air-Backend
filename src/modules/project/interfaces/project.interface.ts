@@ -188,6 +188,7 @@ export interface IApartmentPage extends ICursorPage<TResolvedApartment> {
 
 export interface IApartmentCommercialSummary {
   hasOrder: boolean;
+  orderTotal: string | null;
   plan: { status: string; version: number } | null;
   quotation: { status: string; number: string } | null;
 }

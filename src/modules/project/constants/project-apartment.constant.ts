@@ -38,4 +38,5 @@ export const EMPTY_COMMERCIAL_SUMMARY: IApartmentCommercialSummary = {
   plan: null,
   quotation: null,
   hasOrder: false,
+  orderTotal: null,
 };
