@@ -87,6 +87,8 @@ export class ProjectApartmentService {
       customerId: apartment.customerId,
       apartmentOwnership: apartment.apartmentOwnership ?? null,
       apartmentCredit: apartment.apartmentCredit ?? null,
+      developerAgreedPrice: apartment.developerAgreedPrice ?? null,
+      customerBuilding: apartment.customerBuilding ?? null,
       hasOwnTeam:
         apartment.members != null &&
         (apartment.members.length === 0 ||
@@ -210,6 +212,8 @@ export class ProjectApartmentService {
       name: changes.name?.trim(),
       apartmentOwnership: changes.apartmentOwnership,
       apartmentCredit: changes.apartmentCredit,
+      developerAgreedPrice: changes.developerAgreedPrice,
+      customerBuilding: changes.customerBuilding,
       notes: changes.notes,
       customerId: changes.customerId,
       customerName: changes.customerName,

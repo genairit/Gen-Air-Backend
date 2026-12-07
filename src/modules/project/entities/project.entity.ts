@@ -19,6 +19,8 @@ import {
 } from '../interfaces/project.interface';
 
 import {
+  DEVELOPER_ORDER,
+  APARTMENT_COMMERCIAL,
   ApartmentOwnershipType,
   APARTMENT_OWNERSHIP_VALUES,
 } from '../constants/apartment-commercial.constant';
@@ -65,6 +67,27 @@ export class Project
 
   @Column(DataType.DECIMAL)
   declare apartmentCredit: string | null;
+
+  @Column(DataType.DECIMAL)
+  declare developerProfitPct: string | null;
+
+  @Column(DataType.DECIMAL)
+  declare developerAgreedPrice: string | null;
+
+  @Column(DataType.STRING(DEVELOPER_ORDER.TERMS_MAX_LENGTH))
+  declare developerPaymentTerms: string | null;
+
+  @Column(DataType.STRING(DEVELOPER_ORDER.TERMS_MAX_LENGTH))
+  declare developerRetentionTerms: string | null;
+
+  @Column(DataType.STRING(DEVELOPER_ORDER.TERMS_MAX_LENGTH))
+  declare developerInsuranceTerms: string | null;
+
+  @Column(DataType.STRING(DEVELOPER_ORDER.TENANT_SHEET_URL_MAX_LENGTH))
+  declare tenantSheetUrl: string | null;
+
+  @Column(DataType.STRING(APARTMENT_COMMERCIAL.BUILDING_MAX_LENGTH))
+  declare customerBuilding: string | null;
 
   @PrimaryKey
   @Default(DataType.UUIDV4)

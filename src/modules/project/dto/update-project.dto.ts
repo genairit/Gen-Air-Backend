@@ -17,13 +17,17 @@ import { ProjectLightingDto } from './project-lighting.dto';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import { ProjectIntakeDetailsDto } from './project-intake-details.dto';
 import { ProjectCustomerDetailsDto } from './project-customer-details.dto';
+import { BuildingDeveloperOrderDto } from './building-developer-order.dto';
 import { ApartmentCommercialDetailsDto } from './apartment-commercial-details.dto';
 import { LinkProjectContactDto } from '@Modules/project-contact/dto/link-project-contact.dto';
 import { AssignProjectMemberDto } from '@Modules/project-member/dto/assign-project-member.dto';
 
 export class UpdateProjectDto extends IntersectionType(
   IntersectionType(ProjectCustomerDetailsDto, ProjectIntakeDetailsDto),
-  IntersectionType(ApartmentCommercialDetailsDto, ProjectLightingDto),
+  IntersectionType(
+    IntersectionType(ApartmentCommercialDetailsDto, BuildingDeveloperOrderDto),
+    ProjectLightingDto,
+  ),
 ) {
   @IsOptional()
   @IsNotEmpty()

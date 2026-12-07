@@ -1,0 +1,7 @@
+import { MONEY_AMOUNT_PATTERN } from '@Constants/money.constant';
+
+export const PROJECT_DEVELOPER_ORDER = {
+  AMOUNT_PATTERN: MONEY_AMOUNT_PATTERN,
+  REFERENCE_MAX_LENGTH: 60,
+  NOTES_MAX_LENGTH: 500,
+} as const;
