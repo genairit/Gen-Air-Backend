@@ -37,6 +37,27 @@ export class ProjectDeveloperOrderRepository {
     return typeof value === 'string' ? value : null;
   }
 
+  async setAgreedPrices(
+    projectId: string,
+    prices: { apartmentId: string; price: string }[],
+    transaction: Transaction,
+  ): Promise<string[]> {
+    const missing: string[] = [];
+
+    for (const { apartmentId, price } of prices) {
+      const [updated] = await Project.update(
+        { developerAgreedPrice: price },
+        { where: { id: apartmentId, parentProjectId: projectId }, transaction },
+      );
+
+      if (updated === 0) {
+        missing.push(apartmentId);
+      }
+    }
+
+    return missing;
+  }
+
   findByProject(
     projectId: string,
     transaction?: Transaction,

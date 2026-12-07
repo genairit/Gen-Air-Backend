@@ -1,4 +1,5 @@
 import type { ProjectBillStatusType } from '../constants/project-bill.constant';
+import type { IProjectMilestoneView } from './project-payment-milestone.interface';
 
 export interface IProjectBill {
   id: string;
@@ -26,6 +27,7 @@ export type TProjectBillWrite = Omit<
 export interface IProjectBillingSummary {
   paid: number;
   submitted: number;
+  dueNow: number | null;
   balance: number | null;
   orderTotal: number | null;
 }
@@ -33,4 +35,5 @@ export interface IProjectBillingSummary {
 export interface IProjectBillingRead {
   bills: IProjectBill[];
   summary: IProjectBillingSummary;
+  milestones: IProjectMilestoneView[];
 }

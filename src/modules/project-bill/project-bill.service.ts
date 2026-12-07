@@ -4,25 +4,33 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProjectBillRepository } from './project-bill.repository';
 import { UpdateProjectBillDto } from './dto/update-project-bill.dto';
 import { summarizeBilling } from './utilities/project-billing.utility';
+import { toMilestoneViews } from './utilities/project-milestone.utility';
 import { toProjectBillWrite } from './utilities/project-bill-write.utility';
 import type { IProjectBillingRead } from './interfaces/project-bill.interface';
 import { ProjectDeveloperOrderService } from './project-developer-order.service';
+import { ProjectPaymentMilestoneRepository } from './project-payment-milestone.repository';
 
 @Injectable()
 export class ProjectBillService {
   constructor(
     private readonly repository: ProjectBillRepository,
+    private readonly milestones: ProjectPaymentMilestoneRepository,
     private readonly developerOrders: ProjectDeveloperOrderService,
   ) {}
 
   async getBilling(projectId: string): Promise<IProjectBillingRead> {
     await this.requireBuilding(projectId);
-    const bills = await this.repository.findByProject(projectId);
-    const orderTotal = await this.developerOrders.total(projectId);
+    const [bills, orderTotal, milestoneRows] = await Promise.all([
+      this.repository.findByProject(projectId),
+      this.developerOrders.total(projectId),
+      this.milestones.findByProject(projectId),
+    ]);
+    const milestones = toMilestoneViews(milestoneRows, orderTotal);
 
     return {
       bills,
-      summary: summarizeBilling(bills, orderTotal),
+      milestones,
+      summary: summarizeBilling(bills, orderTotal, milestones),
     };
   }
 
