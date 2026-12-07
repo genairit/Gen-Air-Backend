@@ -4,8 +4,13 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
+import {
+  sumDeveloperOrders,
+  summarizeAgreedPrices,
+  toBuildingDeveloperDetails,
+} from './utilities/developer-order-total.utility';
+
 import { Transaction } from 'sequelize';
-import { sumDeveloperOrders } from './utilities/developer-order-total.utility';
 import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
 import { CreateProjectDeveloperOrderDto } from './dto/project-developer-order.dto';
 import { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
@@ -21,10 +26,17 @@ export class ProjectDeveloperOrderService {
   ) {}
 
   async list(projectId: string): Promise<IProjectDeveloperOrdersRead> {
-    await this.requireBuilding(projectId);
+    const building = await this.requireBuilding(projectId);
     const orders = await this.repository.findByProject(projectId);
+    const agreedPrices = await this.repository.findAgreedPrices(projectId);
+    const total = sumDeveloperOrders(orders);
 
-    return { orders, total: sumDeveloperOrders(orders) };
+    return {
+      orders,
+      total,
+      details: toBuildingDeveloperDetails(building),
+      agreedPrices: summarizeAgreedPrices(agreedPrices, total),
+    };
   }
 
   async total(projectId: string): Promise<number | null> {

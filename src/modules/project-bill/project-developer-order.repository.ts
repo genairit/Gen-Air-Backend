@@ -1,13 +1,40 @@
-import { Transaction } from 'sequelize';
+import type {
+  IAgreedPricesRow,
+  TProjectDeveloperOrderWrite,
+} from './interfaces/project-developer-order.interface';
+
 import { Injectable } from '@nestjs/common';
+import { Transaction, fn, col } from 'sequelize';
 import { Project } from '@Modules/project/entities/project.entity';
 import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
-import type { TProjectDeveloperOrderWrite } from './interfaces/project-developer-order.interface';
 
 @Injectable()
 export class ProjectDeveloperOrderRepository {
   findBuilding(projectId: string): Promise<Project | null> {
     return Project.findOne({ where: { id: projectId, parentProjectId: null } });
+  }
+
+  async findAgreedPrices(projectId: string): Promise<IAgreedPricesRow> {
+    const row = await Project.findOne({
+      raw: true,
+      where: { parentProjectId: projectId },
+      attributes: [
+        [fn('COUNT', col('id')), 'apartmentCount'],
+        [fn('COUNT', col('developer_agreed_price')), 'pricedApartmentCount'],
+        [fn('SUM', col('developer_agreed_price')), 'sum'],
+      ],
+    });
+    const aggregate = new Map(Object.entries(row ?? {}));
+
+    return {
+      sum: this.toNullableText(aggregate.get('sum')),
+      apartmentCount: Number(aggregate.get('apartmentCount') ?? 0),
+      pricedApartmentCount: Number(aggregate.get('pricedApartmentCount') ?? 0),
+    };
+  }
+
+  private toNullableText(value: unknown): string | null {
+    return typeof value === 'string' ? value : null;
   }
 
   findByProject(

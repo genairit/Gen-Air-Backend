@@ -26,8 +26,20 @@ const buildOrder = (changes: {
 
 const setUp = () => {
   const repository = {
-    findBuilding: jest.fn().mockResolvedValue({ id: PROJECT_ID }),
+    findBuilding: jest.fn().mockResolvedValue({
+      id: PROJECT_ID,
+      tenantSheetUrl: null,
+      developerProfitPct: '10',
+      developerPaymentTerms: 'עכבון',
+      developerRetentionTerms: null,
+      developerInsuranceTerms: null,
+    }),
     findByProject: jest.fn().mockResolvedValue([]),
+    findAgreedPrices: jest.fn().mockResolvedValue({
+      apartmentCount: 0,
+      pricedApartmentCount: 0,
+      sum: null,
+    }),
     findInProject: jest.fn(),
     create: jest.fn().mockImplementation((values) => Promise.resolve(values)),
     clearMain: jest.fn().mockResolvedValue(undefined),
@@ -55,6 +67,14 @@ describe('ProjectDeveloperOrderService', () => {
       const result = await service.list(PROJECT_ID);
 
       expect(result.total).toBe(3425000.5);
+      expect(result.agreedPrices.difference).toBe(3425000.5);
+      expect(result.details).toEqual({
+        profitPct: '10',
+        tenantSheetUrl: null,
+        paymentTerms: 'עכבון',
+        retentionTerms: null,
+        insuranceTerms: null,
+      });
       expect(result.orders).toHaveLength(2);
     });
 
