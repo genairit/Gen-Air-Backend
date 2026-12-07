@@ -917,6 +917,7 @@ export class ProjectService {
       ...resolveProjectLightingChanges(changes, project),
       name: changes.name?.trim(),
       notes: changes.notes,
+      phase: changes.phase,
       customerId: changes.customerId,
       projectTypeId: changes.projectTypeId,
       ...pickDeveloperOrderChanges(changes),

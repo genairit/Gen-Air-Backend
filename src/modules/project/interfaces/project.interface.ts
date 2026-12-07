@@ -6,6 +6,7 @@ import {
 import { IProjectLighting } from './project-lighting.interface';
 import { IUser } from '@Modules/user/interfaces/user.interface';
 import { ICursorPage } from '@Interfaces/cursor-page.interface';
+import type { ProjectPhaseType } from '../constants/project-phase.constant';
 import { ICustomer } from '@Modules/customer/interfaces/customer.interface';
 import { ApartmentOwnershipType } from '../constants/apartment-commercial.constant';
 import { IProjectType } from '@Modules/project-type/interfaces/project-type.interface';
@@ -81,6 +82,7 @@ export interface IProject
   driveFolderId: string | null;
   prioritySyncedAt: Date | null;
   tenantSheetUrl: string | null;
+  phase: ProjectPhaseType | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
   customerBuilding: string | null;
@@ -167,6 +169,7 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'developerProfitPct'
         | 'developerAgreedPrice'
         | 'notes'
+        | 'phase'
       >
   >;
 

@@ -28,6 +28,7 @@ import {
 import { User } from '@Modules/user/entities/user.entity';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import { Customer } from '@Modules/customer/entities/customer.entity';
+import type { ProjectPhaseType } from '../constants/project-phase.constant';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
 import { ProjectStage } from '@Modules/project-stage/entities/project-stage.entity';
 import { ProjectMember } from '@Modules/project-member/entities/project-member.entity';
@@ -208,6 +209,9 @@ export class Project
 
   @Column(DataType.STRING(FIELD_LENGTHS.PROJECT_NOTES))
   declare notes: string | null;
+
+  @Column(DataType.STRING(20))
+  declare phase: ProjectPhaseType | null;
 
   @CreatedAt
   declare createdAt: Date;
