@@ -1,0 +1,136 @@
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+
+import { Transaction } from 'sequelize';
+import { sumDeveloperOrders } from './utilities/developer-order-total.utility';
+import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
+import { CreateProjectDeveloperOrderDto } from './dto/project-developer-order.dto';
+import { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
+import { UpdateProjectDeveloperOrderDto } from './dto/update-project-developer-order.dto';
+import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import type { IProjectDeveloperOrdersRead } from './interfaces/project-developer-order.interface';
+
+@Injectable()
+export class ProjectDeveloperOrderService {
+  constructor(
+    private readonly repository: ProjectDeveloperOrderRepository,
+    private readonly transactions: DatabaseTransactionService,
+  ) {}
+
+  async list(projectId: string): Promise<IProjectDeveloperOrdersRead> {
+    await this.requireBuilding(projectId);
+    const orders = await this.repository.findByProject(projectId);
+
+    return { orders, total: sumDeveloperOrders(orders) };
+  }
+
+  async total(projectId: string): Promise<number | null> {
+    const orders = await this.repository.findByProject(projectId);
+
+    return sumDeveloperOrders(orders);
+  }
+
+  async create(
+    projectId: string,
+    input: CreateProjectDeveloperOrderDto,
+  ): Promise<ProjectDeveloperOrder> {
+    await this.requireBuilding(projectId);
+
+    return this.transactions.run(async (transaction) => {
+      const existing = await this.repository.findByProject(
+        projectId,
+        transaction,
+      );
+      const isMain = input.isMain === true || existing.length === 0;
+
+      if (isMain) {
+        await this.repository.clearMain(projectId, transaction);
+      }
+
+      return this.repository.create(
+        {
+          projectId,
+          isMain,
+          amount: input.amount,
+          notes: input.notes ?? null,
+          orderDate: input.orderDate ?? null,
+          reference: input.reference ?? null,
+        },
+        transaction,
+      );
+    });
+  }
+
+  async update(
+    projectId: string,
+    id: string,
+    changes: UpdateProjectDeveloperOrderDto,
+  ): Promise<ProjectDeveloperOrder> {
+    return this.transactions.run(async (transaction) => {
+      const order = await this.requireOrder(projectId, id, transaction);
+
+      if (changes.isMain === false && order.isMain) {
+        throw new BadRequestException(
+          'A building needs a main developer order; mark another order as main instead',
+        );
+      }
+
+      if (changes.isMain === true && !order.isMain) {
+        await this.repository.clearMain(projectId, transaction);
+      }
+
+      return order.update(changes, { transaction });
+    });
+  }
+
+  async delete(projectId: string, id: string): Promise<void> {
+    await this.transactions.run(async (transaction) => {
+      const order = await this.requireOrder(projectId, id, transaction);
+      await order.destroy({ transaction });
+
+      if (!order.isMain) {
+        return;
+      }
+
+      const [next] = await this.repository.findByProject(
+        projectId,
+        transaction,
+      );
+
+      if (next) {
+        await next.update({ isMain: true }, { transaction });
+      }
+    });
+  }
+
+  private async requireBuilding(projectId: string) {
+    const building = await this.repository.findBuilding(projectId);
+
+    if (!building) {
+      throw new NotFoundException(`Project ${projectId} was not found`);
+    }
+
+    return building;
+  }
+
+  private async requireOrder(
+    projectId: string,
+    id: string,
+    transaction: Transaction,
+  ) {
+    const order = await this.repository.findInProject(
+      projectId,
+      id,
+      transaction,
+    );
+
+    if (!order) {
+      throw new NotFoundException(`Developer order ${id} was not found`);
+    }
+
+    return order;
+  }
+}

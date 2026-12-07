@@ -213,6 +213,13 @@ Table projects {
   customer_floor              smallint     [note: 'Private, luxury and institutional projects; negative for underground floors']
   apartment_ownership enum_projects_apartment_ownership [note: 'Optional apartment classification: landowner or buyer']
   apartment_credit numeric [note: 'Optional nonnegative ILS amount; at most 2 decimal places; blank remains null']
+  developer_agreed_price numeric [note: 'Apartments only: the price agreed with the developer for this apartment (הזמנת יזם), ILS, at most 2 decimal places']
+  customer_building varchar(10) [note: 'Apartments only: building letter or number inside the project, informational; apartment numbers stay unique per project']
+  developer_profit_pct numeric [note: 'Buildings only: developer profit percentage, 0 to 100']
+  developer_payment_terms varchar(500) [note: 'Buildings only: payment terms with the developer']
+  developer_retention_terms varchar(500) [note: 'Buildings only: retention (עכבון) terms']
+  developer_insurance_terms varchar(500) [note: 'Buildings only: insurance terms']
+  tenant_sheet_url varchar(2000) [note: 'Buildings only: link to the tenant list sheet']
   customer_apartment          varchar(10)  [note: 'Private and luxury projects']
   customer_unit               varchar(60)  [note: 'Institutional projects: unit or wing']
   address                     varchar(255) [note: 'Project site address as formatted by Google Places; set together with address_place_id']
@@ -235,6 +242,50 @@ Table projects {
     (parent_project_id, customer_apartment) [unique, note: 'Live apartments only: one apartment number per building']
   }
   Note: 'The central work item: a site the company installs air conditioning in. A project is either a standalone project or, for multi-unit buildings, an apartment that points at its building through parent_project_id. It carries the customer details, the site address, the Drive folder, the team and the board stage. Soft deleted.'
+}
+
+Table project_developer_orders {
+  id uuid [pk, default: `gen_random_uuid()`]
+  project_id uuid [not null, note: 'The building (parent project) the developer order belongs to']
+  amount numeric [not null, note: 'Order amount in ILS, nonnegative, at most 2 decimal places']
+  order_date date
+  reference varchar(60) [note: 'Order or SO number']
+  notes varchar(500)
+  is_main boolean [not null, default: false, note: 'The main developer order of the building; at most one per building']
+  created_at timestamptz(3) [not null, default: `now()`]
+  updated_at timestamptz(3) [not null, default: `now()`]
+  deleted_at timestamptz(3)
+  indexes {
+    project_id [name: 'idx_project_developer_orders_project_id', note: 'Partial: WHERE deleted_at IS NULL']
+    project_id [unique, name: 'uq_project_developer_orders_main', note: 'Partial: WHERE is_main AND deleted_at IS NULL']
+  }
+  Note: 'A developer order (הזמנת יזם) of a building project. A building can have several; the main one is flagged. The building total is the sum of its orders. Soft deleted.'
+}
+
+Ref: project_developer_orders.project_id > projects.id
+
+Table project_bills {
+  id uuid [pk, default: `gen_random_uuid()`, note: 'Internal bill identifier']
+  project_id uuid [not null, ref: > projects.id, note: 'The building the bill belongs to']
+  details varchar(300) [not null, note: 'Bill description, for example partial bill 1']
+  bill_date date [note: 'Date the bill was issued']
+  submitted_amount numeric [note: 'Amount submitted, ILS, at most 2 decimal places']
+  paid_amount numeric [note: 'Amount paid so far, ILS, at most 2 decimal places']
+  status varchar(60) [not null, default: 'ממתין לאישור', note: 'ממתין לאישור, אושר or שולם']
+  approved_at date [note: 'Date the bill was approved']
+  paid_at date [note: 'Date the bill was paid']
+  deal_no varchar(60) [note: 'Deal document number']
+  tax_invoice_no varchar(60) [note: 'Tax invoice number']
+  receipt_no varchar(60) [note: 'Receipt number']
+  notes varchar(1000) [note: 'Free notes']
+  created_at timestamptz(3) [not null, default: `now()`, note: 'When the bill row was created']
+  updated_at timestamptz(3) [not null, default: `now()`, note: 'When the bill row last changed']
+  deleted_at timestamptz(3) [note: 'Set when the bill is removed; null while active']
+
+  indexes {
+    project_id [name: 'idx_project_bills_project_id', note: 'Partial: deleted_at IS NULL']
+  }
+  Note: 'Partial bills (חשבונות חלקיים) a building issues against its developer order. Paid and balance are computed from these rows. Soft deleted.'
 }
 
 Table project_members {
@@ -401,6 +452,7 @@ Table role_permissions {
 Enum enum_projects_apartment_ownership {
   landowner [note: 'בעל קרקע — the apartment belongs to the landowner']
   buyer     [note: 'רוכש — the apartment belongs to a buyer']
+  renter    [note: 'השכרה — the apartment is rented']
 }
 
 
