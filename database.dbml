@@ -351,7 +351,10 @@ Table drive_template_folders {
 Enum task_type {
   quotation [note: 'הצעת מחיר — automatic mandatory project task, cannot be deleted or relinked']
   planning  [note: 'תכנון — automatic mandatory project task, cannot be deleted or relinked']
-  general   [note: 'כללי — only manually created type; legacy tasks retain their links']
+  general   [note: 'כללי — general work; legacy tasks retain their links']
+  order     [note: 'הזמנה — order task, not protected']
+  boq       [note: 'כתב כמויות — bill of quantities task, not protected']
+  billing   [note: 'גבייה — collection task, one per payment stage, not protected']
 }
 
 Enum task_status {

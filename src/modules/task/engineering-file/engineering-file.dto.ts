@@ -11,11 +11,11 @@ import {
 
 import {
   type TaskType,
-  TASK_TYPE_VALUES,
+  SLOT_TASK_TYPES,
 } from '../constants/task-type.constant';
 
 export class StartSlotDto {
-  @IsIn(TASK_TYPE_VALUES) declare type: TaskType;
+  @IsIn(SLOT_TASK_TYPES) declare type: TaskType;
 }
 export class ChecklistItemDto {
   @IsString() @Matches(/\S/) @MaxLength(200) declare text: string;
