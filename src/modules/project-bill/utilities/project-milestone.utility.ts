@@ -7,7 +7,19 @@ import type {
 import { CENTS_PER_UNIT, sumAmounts, subtractAmounts } from './money.utility';
 import type { ProjectMilestoneDto } from '../dto/replace-project-milestones.dto';
 
-const PERCENT_BASE = 100;
+const PERCENT_HUNDREDTHS = 100;
+const FULL_PERCENT_HUNDREDTHS = 100 * PERCENT_HUNDREDTHS;
+
+export const toPercentHundredths = (percent: string): number =>
+  Math.round(Number(percent) * PERCENT_HUNDREDTHS);
+
+export const sumPercentHundredths = (
+  milestones: Pick<IProjectMilestone, 'percent'>[],
+): number =>
+  milestones.reduce(
+    (total, milestone) => total + toPercentHundredths(milestone.percent),
+    0,
+  );
 
 export const toMilestoneAmount = (
   orderTotal: number | null,
@@ -18,18 +30,45 @@ export const toMilestoneAmount = (
   }
 
   const cents = Math.round(orderTotal * CENTS_PER_UNIT);
+  const shareCents = Math.round(
+    (cents * toPercentHundredths(percent)) / FULL_PERCENT_HUNDREDTHS,
+  );
 
-  return Math.round((cents * Number(percent)) / PERCENT_BASE) / CENTS_PER_UNIT;
+  return shareCents / CENTS_PER_UNIT;
+};
+
+const withRemainderOnLast = (
+  views: IProjectMilestoneView[],
+  orderTotal: number | null,
+): IProjectMilestoneView[] => {
+  const isComplete = sumPercentHundredths(views) === FULL_PERCENT_HUNDREDTHS;
+  const last = views[views.length - 1];
+
+  if (orderTotal === null || !isComplete || !last) {
+    return views;
+  }
+
+  const previous = sumAmounts(
+    views.slice(0, -1).map((view) => String(view.amount)),
+  );
+
+  return [
+    ...views.slice(0, -1),
+    { ...last, amount: subtractAmounts(orderTotal, String(previous)) },
+  ];
 };
 
 export const toMilestoneViews = (
   milestones: IProjectMilestone[],
   orderTotal: number | null,
 ): IProjectMilestoneView[] =>
-  milestones.map((milestone) => ({
-    ...milestone,
-    amount: toMilestoneAmount(orderTotal, milestone.percent),
-  }));
+  withRemainderOnLast(
+    milestones.map((milestone) => ({
+      ...milestone,
+      amount: toMilestoneAmount(orderTotal, milestone.percent),
+    })),
+    orderTotal,
+  );
 
 export const toMilestoneWrites = (
   projectId: string,

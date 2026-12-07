@@ -1,5 +1,6 @@
 import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
+import { Project } from '@Modules/project/entities/project.entity';
 import { ProjectPaymentMilestone } from './entities/project-payment-milestone.entity';
 import type { TProjectMilestoneWrite } from './interfaces/project-payment-milestone.interface';
 
@@ -9,6 +10,17 @@ export class ProjectPaymentMilestoneRepository {
     return ProjectPaymentMilestone.findAll({
       where: { projectId },
       order: [['position', 'ASC']],
+    });
+  }
+
+  lockBuilding(
+    projectId: string,
+    transaction: Transaction,
+  ): Promise<Project | null> {
+    return Project.findOne({
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+      where: { id: projectId, parentProjectId: null },
     });
   }
 

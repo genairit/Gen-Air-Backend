@@ -48,6 +48,12 @@ export class ProjectDeveloperOrderService {
   ): Promise<IProjectDeveloperOrdersRead> {
     await this.requireBuilding(projectId);
 
+    const ids = input.prices.map((price) => price.apartmentId);
+
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('An apartment appears more than once');
+    }
+
     await this.transactions.run(async (transaction) => {
       const missing = await this.repository.setAgreedPrices(
         projectId,

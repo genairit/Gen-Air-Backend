@@ -73,3 +73,30 @@ describe('toDueNow', () => {
     expect(toDueNow(milestones, 500)).toBe(0);
   });
 });
+
+describe('toMilestoneViews', () => {
+  it('gives the last stage the remainder so the stages add up to the order total', () => {
+    const views = toMilestoneViews(
+      [
+        buildMilestone('33.33', false),
+        buildMilestone('33.33', false),
+        buildMilestone('33.34', false),
+      ],
+      100,
+    );
+
+    expect(views.map((view) => view.amount)).toEqual([33.33, 33.33, 33.34]);
+    expect(
+      views.reduce((total, view) => total + Number(view.amount), 0),
+    ).toBeCloseTo(100, 2);
+  });
+
+  it('keeps each rounded amount when the percentages do not add up to 100', () => {
+    const views = toMilestoneViews(
+      [buildMilestone('10', false), buildMilestone('30', false)],
+      1000.01,
+    );
+
+    expect(views.map((view) => view.amount)).toEqual([100, 300]);
+  });
+});

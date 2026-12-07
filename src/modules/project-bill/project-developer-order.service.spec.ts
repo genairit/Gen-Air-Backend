@@ -264,6 +264,15 @@ describe('ProjectDeveloperOrderService', () => {
       expect(result.agreedPrices.apartmentCount).toBe(0);
     });
 
+    it('rejects the same apartment priced twice', async () => {
+      const { service, repository } = setUp();
+
+      await expect(
+        service.setAgreedPrices(PROJECT_ID, { prices: [...prices, ...prices] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.setAgreedPrices).not.toHaveBeenCalled();
+    });
+
     it('rejects prices for apartments outside the building', async () => {
       const { service, repository } = setUp();
       repository.setAgreedPrices.mockResolvedValue(['apartment-1']);
