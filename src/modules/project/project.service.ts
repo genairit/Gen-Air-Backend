@@ -21,11 +21,12 @@ import {
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
   IProjectStageChangeRequest,
+  IApartmentCommercialSummary,
 } from './interfaces/project.interface';
 
 import {
-  PROJECT_STATUS_IDS,
   WAITING_REASON_SOURCE_STATUS_IDS,
+  REASON_REQUIRED_PROJECT_STATUS_IDS,
 } from '@Constants/project-status.constant';
 
 import {
@@ -41,6 +42,7 @@ import {
 import {
   APARTMENT_ONLY_FIELDS,
   EMPTY_COMMERCIAL_SUMMARY,
+  EMPTY_APARTMENT_DOCUMENTS,
 } from './constants/project-apartment.constant';
 
 import {
@@ -339,6 +341,7 @@ export class ProjectService {
   async getApartments(
     buildingId: string,
     filter: GetApartmentsByFilterDto,
+    canReadFiles = false,
   ): Promise<TApartmentReadPage> {
     const building = await this.getStoredById(buildingId);
     const page = await this.projectApartmentService.findByBuilding(
@@ -357,9 +360,23 @@ export class ProjectService {
       ...page,
       items: items.map((apartment) => ({
         ...apartment,
-        commercial: commercial.get(apartment.id) ?? EMPTY_COMMERCIAL_SUMMARY,
+        commercial: this.toCommercialRead(
+          commercial.get(apartment.id),
+          canReadFiles,
+        ),
       })),
     };
+  }
+
+  private toCommercialRead(
+    summary: IApartmentCommercialSummary | undefined,
+    canReadFiles: boolean,
+  ): IApartmentCommercialSummary {
+    const commercial = summary ?? EMPTY_COMMERCIAL_SUMMARY;
+
+    return canReadFiles
+      ? commercial
+      : { ...commercial, documents: EMPTY_APARTMENT_DOCUMENTS };
   }
 
   async listBuildingApartments(
@@ -668,9 +685,8 @@ export class ProjectService {
     projects: T[],
   ): Promise<(T & IProjectWaitingReason)[]> {
     const waitingProjectIds = projects
-      .filter(
-        (project) =>
-          project.stageId === PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE,
+      .filter((project) =>
+        REASON_REQUIRED_PROJECT_STATUS_IDS.includes(project.stageId),
       )
       .map((project) => project.id);
     const reasonByProjectId =

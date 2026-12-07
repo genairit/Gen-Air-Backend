@@ -1,4 +1,9 @@
 import {
+  PROJECT_STATUS_IDS,
+  ARCHIVED_PROJECT_STATUS_IDS,
+} from '@Constants/project-status.constant';
+
+import {
   makeCustomerProjectUser,
   CUSTOMER_PROJECT_TEST_IDS,
   makeCustomerProjectParent,
@@ -28,7 +33,6 @@ import { ProjectStatusJennyTool } from './tools/project-status.tool';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TASK_TYPES } from '@Modules/task/constants/task-type.constant';
 import { TASK_SORTS } from '@Modules/task/constants/task-sort.constant';
-import { PROJECT_STATUS_IDS } from '@Constants/project-status.constant';
 import { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { QuotationService } from '@Modules/quotation/quotation.service';
 import { ProjectDocumentsJennyTool } from './tools/project-documents.tool';
@@ -68,7 +72,7 @@ const contextProject = (): TProjectRead => ({
       name: 'מחכה לתשובה',
       deletedAt: null,
       description: null,
-      id: PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE,
+      id: ARCHIVED_PROJECT_STATUS_IDS.WAITING_FOR_RESPONSE,
       createdAt: new Date('2026-10-01T10:00:00.000Z'),
       updatedAt: new Date('2026-10-01T10:00:00.000Z'),
     },

@@ -10,6 +10,7 @@ import {
   IProject,
   IProjectFilter,
   IProjectStageCount,
+  IApartmentDocuments,
   IProjectQuotationContext,
   TProjectUpdateAttributes,
   TProjectCreationAttributes,
@@ -37,6 +38,7 @@ import { InternalServerErrorException } from '@nestjs/common';
 import { PROJECT_NAME } from './constants/project-name.constant';
 import { CURSOR_DIRECTIONS } from '@Constants/pagination.constant';
 import { Customer } from '@Modules/customer/entities/customer.entity';
+import { DRIVE_FILE_URL } from './constants/project-apartment.constant';
 import { ICursorPage, ICursorBatch } from '@Interfaces/cursor-page.interface';
 import { CUSTOMER_SEARCH_INCLUDE } from './constants/project-include.constant';
 import { toContainsPattern, whereWhenPresent } from '@Utilities/query.utility';
@@ -47,6 +49,7 @@ import { rethrowProjectWriteConflict } from './utilities/project-write-conflict.
 import { BUILDING_INHERITANCE_ATTRIBUTES } from './constants/project-inheritance.constant';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
 import { calculateQuotation } from '@Modules/quotation/utilities/quotation-calculation.utility';
+import { PUBLICATION_KIND } from '@Modules/quotation-publication/constants/publication.constant';
 import { buildCustomerReferenceInclude } from '@Modules/customer/constants/customer-reference.constant';
 
 interface IOrderedQuotationRow {
@@ -96,8 +99,9 @@ export class ProjectRepository {
           q.discount_percent AS "discountPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
         FROM quotation_projects qp
         JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL AND q.status = 'approved'
-        JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version AND d.accepted_at IS NOT NULL
+        LEFT JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version
         WHERE qp.project_id = ANY($projectIds::uuid[])
+          AND (d.quotation_id IS NULL OR d.accepted_at IS NOT NULL)
         ORDER BY qp.project_id, q.created_at DESC`,
         { type: QueryTypes.SELECT, bind: { projectIds } },
       ),
@@ -111,6 +115,7 @@ export class ProjectRepository {
     ]);
     const orderedIds = new Set(orders.map((row) => row.projectId));
     const orderTotals = await this.findOrderTotals(orders);
+    const documents = await this.findApartmentDocuments(projectIds);
     const quotationById = new Map(
       quotations.map((row) => [row.projectId, row]),
     );
@@ -121,6 +126,11 @@ export class ProjectRepository {
       const plan = planById.get(id);
       summaries.set(id, {
         hasOrder: orderedIds.has(id),
+        documents: documents.get(id) ?? {
+          plans: [],
+          orders: [],
+          quotations: [],
+        },
         orderTotal: orderTotals.get(id) ?? null,
         plan: plan ? { status: plan.status, version: plan.version } : null,
         quotation: quotation
@@ -130,6 +140,74 @@ export class ProjectRepository {
     }
 
     return summaries;
+  }
+
+  private async findApartmentDocuments(
+    projectIds: string[],
+  ): Promise<Map<string, IApartmentDocuments>> {
+    const documents = new Map<string, IApartmentDocuments>();
+    const database = Project.sequelize;
+    if (!database) {
+      throw new InternalServerErrorException('Project database is unavailable');
+    }
+
+    const [published, drawings] = await Promise.all([
+      database.query<{
+        kind: string;
+        number: string;
+        fileId: string;
+        projectId: string;
+        sourceVersion: number;
+      }>(
+        `SELECT qp.project_id AS "projectId", c.desired_kind AS kind, q.number, c.file_id AS "fileId", c.source_version AS "sourceVersion"
+        FROM quotation_publication_cycles c
+        JOIN quotation_projects qp ON qp.quotation_id = c.quotation_id
+        JOIN quotations q ON q.id = c.quotation_id AND q.deleted_at IS NULL
+        WHERE qp.project_id = ANY($projectIds::uuid[]) AND c.file_id IS NOT NULL AND c.actual_hash IS NOT NULL
+        ORDER BY q.created_at DESC, c.source_version DESC, c.generation DESC`,
+        { type: QueryTypes.SELECT, bind: { projectIds } },
+      ),
+      database.query<{ projectId: string; version: number; driveId: string }>(
+        `SELECT project_id AS "projectId", version, drive_id AS "driveId"
+        FROM engineering_drawings
+        WHERE project_id = ANY($projectIds::uuid[])
+        ORDER BY project_id, version DESC`,
+        { type: QueryTypes.SELECT, bind: { projectIds } },
+      ),
+    ]);
+    const entry = (id: string): IApartmentDocuments => {
+      const existing = documents.get(id);
+      if (existing) {
+        return existing;
+      }
+      const created: IApartmentDocuments = {
+        plans: [],
+        orders: [],
+        quotations: [],
+      };
+      documents.set(id, created);
+      return created;
+    };
+
+    for (const row of published) {
+      const target = entry(row.projectId);
+      const link = {
+        label: `${row.number} · גרסה ${row.sourceVersion}`,
+        url: `${DRIVE_FILE_URL}${encodeURIComponent(row.fileId)}`,
+      };
+      (row.kind === PUBLICATION_KIND.ORDER
+        ? target.orders
+        : target.quotations
+      ).push(link);
+    }
+    for (const row of drawings) {
+      entry(row.projectId).plans.push({
+        label: `גרסה ${row.version}`,
+        url: `${DRIVE_FILE_URL}${encodeURIComponent(row.driveId)}`,
+      });
+    }
+
+    return documents;
   }
 
   private async findOrderTotals(

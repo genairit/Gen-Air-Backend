@@ -1,5 +1,9 @@
+import type {
+  IApartmentDocuments,
+  IApartmentCommercialSummary,
+} from '../interfaces/project.interface';
+
 import { UpdateProjectDto } from '../dto/update-project.dto';
-import type { IApartmentCommercialSummary } from '../interfaces/project.interface';
 
 export const APARTMENT = {
   PAGE_SIZE: 25,
@@ -51,8 +55,17 @@ export const APARTMENT_REQUIRED_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'customerApartment',
 ];
 
+export const DRIVE_FILE_URL = 'https://drive.google.com/open?id=';
+
+export const EMPTY_APARTMENT_DOCUMENTS: IApartmentDocuments = {
+  plans: [],
+  orders: [],
+  quotations: [],
+};
+
 export const EMPTY_COMMERCIAL_SUMMARY: IApartmentCommercialSummary = {
   plan: null,
+  documents: EMPTY_APARTMENT_DOCUMENTS,
   quotation: null,
   hasOrder: false,
   orderTotal: null,
