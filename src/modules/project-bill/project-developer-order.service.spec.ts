@@ -43,6 +43,7 @@ const setUp = () => {
     findInProject: jest.fn(),
     create: jest.fn().mockImplementation((values) => Promise.resolve(values)),
     clearMain: jest.fn().mockResolvedValue(undefined),
+    setAgreedPrices: jest.fn().mockResolvedValue([]),
   };
   const transactions = {
     run: jest.fn((work) => work(transaction)),
@@ -244,6 +245,41 @@ describe('ProjectDeveloperOrderService', () => {
       await expect(
         service.delete(PROJECT_ID, 'order-id'),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe('setAgreedPrices', () => {
+    const prices = [{ apartmentId: 'apartment-1', price: '48933' }];
+
+    it('stores the prices in one transaction and returns the refreshed read', async () => {
+      const { service, repository } = setUp();
+
+      const result = await service.setAgreedPrices(PROJECT_ID, { prices });
+
+      expect(repository.setAgreedPrices).toHaveBeenCalledWith(
+        PROJECT_ID,
+        prices,
+        transaction,
+      );
+      expect(result.agreedPrices.apartmentCount).toBe(0);
+    });
+
+    it('rejects prices for apartments outside the building', async () => {
+      const { service, repository } = setUp();
+      repository.setAgreedPrices.mockResolvedValue(['apartment-1']);
+
+      await expect(
+        service.setAgreedPrices(PROJECT_ID, { prices }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a project that is not a building', async () => {
+      const { service, repository } = setUp();
+      repository.findBuilding.mockResolvedValue(null);
+
+      await expect(
+        service.setAgreedPrices(PROJECT_ID, { prices }),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

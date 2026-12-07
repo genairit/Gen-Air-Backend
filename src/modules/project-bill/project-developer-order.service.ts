@@ -11,6 +11,7 @@ import {
 } from './utilities/developer-order-total.utility';
 
 import { Transaction } from 'sequelize';
+import { SetAgreedPricesDto } from './dto/set-agreed-prices.dto';
 import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
 import { CreateProjectDeveloperOrderDto } from './dto/project-developer-order.dto';
 import { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
@@ -39,6 +40,29 @@ export class ProjectDeveloperOrderService {
       details: toBuildingDeveloperDetails(building),
       agreedPrices: summarizeAgreedPrices(agreedPrices, total),
     };
+  }
+
+  async setAgreedPrices(
+    projectId: string,
+    input: SetAgreedPricesDto,
+  ): Promise<IProjectDeveloperOrdersRead> {
+    await this.requireBuilding(projectId);
+
+    await this.transactions.run(async (transaction) => {
+      const missing = await this.repository.setAgreedPrices(
+        projectId,
+        input.prices,
+        transaction,
+      );
+
+      if (missing.length > 0) {
+        throw new BadRequestException(
+          `Apartments not found in this building: ${missing.join(', ')}`,
+        );
+      }
+    });
+
+    return this.list(projectId);
   }
 
   async total(projectId: string): Promise<number | null> {
