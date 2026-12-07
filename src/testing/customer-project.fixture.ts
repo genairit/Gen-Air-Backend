@@ -105,6 +105,13 @@ export const makeCustomerProjectParent = (
   prioritySyncedAt: null,
   apartmentOwnership: null,
   apartmentCredit: null,
+  developerPaymentTerms: null,
+  developerRetentionTerms: null,
+  developerInsuranceTerms: null,
+  tenantSheetUrl: null,
+  customerBuilding: null,
+  developerProfitPct: null,
+  developerAgreedPrice: null,
   deletedAt: null,
   ...changes,
 });

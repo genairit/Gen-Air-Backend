@@ -80,10 +80,17 @@ export interface IProject
   driveFolderLinked?: boolean;
   driveFolderId: string | null;
   prioritySyncedAt: Date | null;
+  tenantSheetUrl: string | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
+  customerBuilding: string | null;
+  developerProfitPct: string | null;
   linkedCustomerName?: string | null;
+  developerAgreedPrice: string | null;
   sharedDocumentFileId: string | null;
+  developerPaymentTerms: string | null;
+  developerRetentionTerms: string | null;
+  developerInsuranceTerms: string | null;
   apartmentOwnership: ApartmentOwnershipType | null;
 }
 
@@ -128,6 +135,13 @@ export type TProjectCreationAttributes = IProjectCustomerDetails &
       | 'notes'
       | 'apartmentCredit'
       | 'apartmentOwnership'
+      | 'developerPaymentTerms'
+      | 'developerRetentionTerms'
+      | 'developerInsuranceTerms'
+      | 'tenantSheetUrl'
+      | 'customerBuilding'
+      | 'developerProfitPct'
+      | 'developerAgreedPrice'
     >
   >;
 
@@ -145,6 +159,13 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'hasOwnLighting'
         | 'apartmentCredit'
         | 'apartmentOwnership'
+        | 'developerPaymentTerms'
+        | 'developerRetentionTerms'
+        | 'developerInsuranceTerms'
+        | 'tenantSheetUrl'
+        | 'customerBuilding'
+        | 'developerProfitPct'
+        | 'developerAgreedPrice'
         | 'notes'
       >
   >;

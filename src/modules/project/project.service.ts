@@ -39,6 +39,11 @@ import {
 } from './utilities/project-stage-note.utility';
 
 import {
+  APARTMENT_ONLY_FIELDS,
+  EMPTY_COMMERCIAL_SUMMARY,
+} from './constants/project-apartment.constant';
+
+import {
   pickCustomerDetails,
   mergeCustomerDetails,
   isProjectTypeChanging,
@@ -80,7 +85,7 @@ import { GetProjectCountsByFilterDto } from './dto/get-counts-by-filter.dto';
 import { GetApartmentsByFilterDto } from './dto/get-apartments-by-filter.dto';
 import { toProjectStageCounts } from './utilities/project-stage-counts.utility';
 import { ProjectTypeService } from '@Modules/project-type/project-type.service';
-import { EMPTY_COMMERCIAL_SUMMARY } from './constants/project-apartment.constant';
+import { pickDeveloperOrderChanges } from './utilities/developer-order.utility';
 import { ProjectStageService } from '@Modules/project-stage/project-stage.service';
 import { ProjectMemberService } from '@Modules/project-member/project-member.service';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
@@ -856,9 +861,9 @@ export class ProjectService {
     project: IProject,
     changes: UpdateProjectDto,
   ): Promise<TProjectUpdateAttributes> {
-    if ('apartmentOwnership' in changes || 'apartmentCredit' in changes) {
+    if (APARTMENT_ONLY_FIELDS.some((field) => field in changes)) {
       throw new BadRequestException(
-        'Apartment ownership and credit belong to apartments only',
+        'Apartment ownership, credit, agreed price and building belong to apartments only',
       );
     }
 
@@ -898,6 +903,7 @@ export class ProjectService {
       notes: changes.notes,
       customerId: changes.customerId,
       projectTypeId: changes.projectTypeId,
+      ...pickDeveloperOrderChanges(changes),
     };
   }
 
