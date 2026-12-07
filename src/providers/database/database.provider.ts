@@ -11,6 +11,7 @@ import { UserRole } from '@Modules/user-role/entities/user-role.entity';
 import { Quotation } from '@Modules/quotation/entities/quotation.entity';
 import { Permission } from '@Modules/permission/entities/permission.entity';
 import { ProjectBoq } from '@Modules/project-boq/entities/project-boq.entity';
+import { AppSetting } from '@Modules/app-setting/entities/app-setting.entity';
 import { Supplier } from '@Modules/supplier-agreement/entities/supplier.entity';
 import { EnvironmentManager } from '../../utilities/environment-manager.utility';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
@@ -152,6 +153,7 @@ export const DatabaseProvider: Provider = {
       ProjectType,
       ProjectStage,
       ProjectMember,
+      AppSetting,
       DriveTemplateFolder,
       ProjectStageTransition,
     ]);

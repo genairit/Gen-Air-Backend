@@ -1197,3 +1197,11 @@ Table building_architect_quotations {
   analysis_questions jsonb [not null]
   analysis_evidence jsonb [not null]
 }
+
+Table app_settings {
+  key        varchar(60) [pk]
+  value      jsonb       [not null]
+  updated_by uuid        [ref: > users.id]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
