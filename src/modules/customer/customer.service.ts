@@ -81,6 +81,7 @@ export class CustomerService {
         address,
         contactName: null,
         customerType,
+        clientKind: customer.clientKind ?? null,
         createdById,
       },
       transaction,

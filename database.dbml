@@ -95,6 +95,7 @@ Table customers {
   payment_schedule jsonb [not null, default: `'[]'::jsonb`, note: 'Customer custom payment-stage defaults, copied into new quotations as independent snapshots']
   id                     uuid                     [pk, default: `gen_random_uuid()`, note: 'Internal customer identifier used by projects, tasks and quotations']
   customer_type          project_detail_field_set [not null, note: 'Same three kinds as project types: company, private client, institution']
+  client_kind            varchar(20)              [note: 'Prototype client kind: private, developer, contractor, architect or institution; null when not chosen yet']
   name                   varchar(200)             [not null, note: 'Company, private person or institution name, depending on customer_type']
   tax_id                 varchar(9)               [note: 'Optional ח.פ / ת.פ / ת.ז / מ״ע, 9 digits; unique among non-deleted customers when set']
   address                varchar(200)             [not null, note: 'Billing address of the customer']

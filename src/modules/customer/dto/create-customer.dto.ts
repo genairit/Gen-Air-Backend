@@ -18,6 +18,11 @@ import {
 } from '@Constants/payment-terms.constant';
 
 import {
+  CLIENT_KIND_VALUES,
+  type ClientKindType,
+} from '../constants/client-kind.constant';
+
+import {
   type ProjectDetailFieldSetType,
   PROJECT_DETAIL_FIELD_SET_VALUES,
 } from '@Constants/project-detail-field-set.constant';
@@ -51,6 +56,10 @@ export class CreateCustomerDto {
   @IsNotEmpty()
   @IsIn(PROJECT_DETAIL_FIELD_SET_VALUES)
   declare customerType: ProjectDetailFieldSetType;
+
+  @ValidateIf((_object, value) => value != null)
+  @IsIn(CLIENT_KIND_VALUES)
+  declare clientKind?: ClientKindType | null;
 
   @Trim()
   @IsNotEmpty()

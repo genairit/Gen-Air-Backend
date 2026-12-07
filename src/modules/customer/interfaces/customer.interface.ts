@@ -1,4 +1,5 @@
 import { IUser } from '@Modules/user/interfaces/user.interface';
+import type { ClientKindType } from '../constants/client-kind.constant';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
 import { PrioritySyncStatusType } from '../constants/priority-sync-status.constant';
@@ -25,6 +26,7 @@ export interface ICustomer {
   prioritySyncError: string | null;
   primaryContact?: ICustomerContact;
   paymentSchedule?: IPaymentStage[];
+  clientKind: ClientKindType | null;
   paymentTerms?: PaymentTermsType | null;
   customerType: ProjectDetailFieldSetType;
   prioritySyncStatus: PrioritySyncStatusType;
@@ -51,7 +53,8 @@ type TCustomerEditableField =
   | 'taxId'
   | 'address'
   | 'contactName'
-  | 'customerType';
+  | 'customerType'
+  | 'clientKind';
 
 export type TCustomerCreationAttributes = Pick<
   ICustomer,

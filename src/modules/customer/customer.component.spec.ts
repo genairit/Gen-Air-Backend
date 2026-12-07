@@ -124,6 +124,7 @@ describe('CRM-only customer creation API', () => {
           email: null,
           paymentTerms: null,
           paymentSchedule: [],
+          clientKind: null,
           createdById: 'trusted-user',
         },
         dependencies.transaction,

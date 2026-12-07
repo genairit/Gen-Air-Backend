@@ -345,6 +345,7 @@ describe('CustomerService.create', () => {
         email: null,
         paymentTerms: null,
         paymentSchedule: [],
+        clientKind: null,
         createdById: 'trusted-user',
       },
       dependencies.transaction,
@@ -354,7 +355,10 @@ describe('CustomerService.create', () => {
       { phone: input.phone, email: input.email },
       dependencies.transaction,
     );
-    expect(customerRepository.findById).toHaveBeenCalledWith(CUSTOMER.id);
+    expect(customerRepository.findById).toHaveBeenCalledWith(
+      CUSTOMER.id,
+      undefined,
+    );
   });
 
   it('propagates initial-contact failure to roll back customer creation', async () => {
@@ -382,6 +386,7 @@ describe('CustomerService.create', () => {
         createdById: 'trusted-user',
         paymentTerms: null,
         paymentSchedule: [],
+        clientKind: null,
       },
       dependencies.transaction,
     );

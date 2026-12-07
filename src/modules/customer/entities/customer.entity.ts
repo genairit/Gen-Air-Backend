@@ -31,6 +31,7 @@ import {
 
 import { User } from '@Modules/user/entities/user.entity';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
+import type { ClientKindType } from '../constants/client-kind.constant';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
@@ -71,6 +72,9 @@ export class Customer
     type: DataType.ENUM(...PROJECT_DETAIL_FIELD_SET_VALUES),
   })
   declare customerType: ProjectDetailFieldSetType;
+
+  @Column({ allowNull: true, type: DataType.STRING(20) })
+  declare clientKind: ClientKindType | null;
 
   @Column({
     allowNull: false,
