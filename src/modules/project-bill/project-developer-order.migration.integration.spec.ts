@@ -5,6 +5,11 @@ import { EmbeddedPostgresFixture } from '../../testing/embedded-postgres.fixture
 
 jest.setTimeout(2 * TIME_UNITS.MINUTE_MS);
 
+const MILESTONES_MIGRATION_PATH = join(
+  process.cwd(),
+  'migrations',
+  '20261207120000_project_payment_milestones.sql',
+);
 const MIGRATION_PATH = join(
   process.cwd(),
   'migrations',
@@ -39,6 +44,7 @@ describe('developer order and billing migration on PostgreSQL', () => {
     await postgres.start();
     await run(SUPABASE_BASELINE);
     await run(await readFile(MIGRATION_PATH, 'utf8'));
+    await run(await readFile(MILESTONES_MIGRATION_PATH, 'utf8'));
   });
 
   afterAll(async () => {
@@ -108,5 +114,20 @@ describe('developer order and billing migration on PostgreSQL', () => {
     const [rows] = await run('SELECT status FROM public.project_bills');
 
     expect(rows).toEqual([{ status: 'ממתין לאישור' }]);
+  });
+
+  it('keeps one stage per position of a building and percent between 0 and 100', async () => {
+    const insert = (position: number, percent: string) =>
+      run(
+        `INSERT INTO public.project_payment_milestones (project_id, position, percent, label) VALUES ('${BUILDING_ID}', ${position}, ${percent}, 'מקדמה')`,
+      );
+
+    await insert(1, '10');
+    await expect(insert(1, '20')).rejects.toMatchObject({
+      name: 'SequelizeUniqueConstraintError',
+    });
+    await expect(insert(2, '101')).rejects.toThrow();
+    await expect(insert(3, '12.345')).rejects.toThrow();
+    await expect(insert(0, '10')).rejects.toThrow();
   });
 });
