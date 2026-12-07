@@ -78,6 +78,41 @@ describe('ProjectDeveloperOrderService', () => {
       expect(result.orders).toHaveLength(2);
     });
 
+    it('compares the agreed apartment prices with the order total', async () => {
+      const { service, repository } = setUp();
+      repository.findByProject.mockResolvedValue([
+        buildOrder({ amount: '3300000', isMain: true }),
+      ]);
+      repository.findAgreedPrices.mockResolvedValue({
+        sum: '3030339',
+        apartmentCount: 57,
+        pricedApartmentCount: 54,
+      });
+
+      const { agreedPrices } = await service.list(PROJECT_ID);
+
+      expect(agreedPrices).toEqual({
+        sum: 3030339,
+        difference: 269661,
+        apartmentCount: 57,
+        pricedApartmentCount: 54,
+      });
+    });
+
+    it('leaves the difference empty for a building without developer orders', async () => {
+      const { service, repository } = setUp();
+      repository.findAgreedPrices.mockResolvedValue({
+        sum: '48933',
+        apartmentCount: 3,
+        pricedApartmentCount: 1,
+      });
+
+      const result = await service.list(PROJECT_ID);
+
+      expect(result.total).toBeNull();
+      expect(result.agreedPrices.difference).toBeNull();
+    });
+
     it('rejects a project that is not a building', async () => {
       const { service, repository } = setUp();
       repository.findBuilding.mockResolvedValue(null);

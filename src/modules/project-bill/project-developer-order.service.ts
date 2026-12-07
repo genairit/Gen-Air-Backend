@@ -27,8 +27,10 @@ export class ProjectDeveloperOrderService {
 
   async list(projectId: string): Promise<IProjectDeveloperOrdersRead> {
     const building = await this.requireBuilding(projectId);
-    const orders = await this.repository.findByProject(projectId);
-    const agreedPrices = await this.repository.findAgreedPrices(projectId);
+    const [orders, agreedPrices] = await Promise.all([
+      this.repository.findByProject(projectId),
+      this.repository.findAgreedPrices(projectId),
+    ]);
     const total = sumDeveloperOrders(orders);
 
     return {

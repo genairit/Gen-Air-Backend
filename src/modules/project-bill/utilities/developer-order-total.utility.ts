@@ -5,7 +5,7 @@ import type {
   IBuildingDeveloperDetails,
 } from '../interfaces/project-developer-order.interface';
 
-import { sumAmounts, toCents } from './money.utility';
+import { sumAmounts, subtractAmounts } from './money.utility';
 import type { IProject } from '@Modules/project/interfaces/project.interface';
 
 export const sumDeveloperOrders = (
@@ -23,12 +23,12 @@ export const summarizeAgreedPrices = (
   orderTotal: number | null,
 ): IAgreedPricesSummary => {
   const sum = sumAmounts([row.sum]);
-  const difference =
-    orderTotal === null
-      ? null
-      : (toCents(String(orderTotal)) - toCents(row.sum)) / 100;
 
-  return { ...row, sum, difference };
+  if (orderTotal === null) {
+    return { ...row, sum, difference: null };
+  }
+
+  return { ...row, sum, difference: subtractAmounts(orderTotal, row.sum) };
 };
 
 export const toBuildingDeveloperDetails = (
