@@ -82,7 +82,7 @@ const task = (): ITask => ({
   waitingFor: null,
   followUpAt: null,
   dueDate: null,
-  status: 'not_started',
+  status: 'to_do',
   isUrgent: false,
   urgencyMarkedById: null,
   urgencyMarkedAt: null,
@@ -110,7 +110,7 @@ describe('Task HTTP permission boundaries', () => {
       return Promise.resolve();
     }),
     countByFilter: jest.fn(() =>
-      Promise.resolve([{ status: 'not_started', isUrgent: false, count: 1 }]),
+      Promise.resolve([{ status: 'to_do', isUrgent: false, count: 1 }]),
     ),
     softDelete: jest.fn(() => Promise.resolve()),
   };
@@ -415,12 +415,12 @@ describe('Task HTTP permission boundaries', () => {
     await request(server())
       .patch(`/task/${TASK_ID}/status`)
       .auth('other', { type: 'bearer' })
-      .send({ status: 'in_review' })
+      .send({ status: 'sent_for_approval' })
       .expect(200);
     await request(server())
       .patch(`/task/${TASK_ID}/status`)
       .auth('manager', { type: 'bearer' })
-      .send({ status: 'in_review' })
+      .send({ status: 'sent_for_approval' })
       .expect(200);
   });
   it('schedules waiting tasks once and rejects stale or closed follow-ups', async () => {
@@ -454,7 +454,7 @@ describe('Task HTTP permission boundaries', () => {
     await followUp(state.task.updatedAt.toISOString()).expect(409);
   });
   it('records who changed the status, from and to, and nothing for a repeat', async () => {
-    state.task = { ...state.task, status: 'not_started' };
+    state.task = { ...state.task, status: 'to_do' };
     transitions.create.mockClear();
     const changeTo = (status: string) =>
       request(server())
@@ -472,7 +472,7 @@ describe('Task HTTP permission boundaries', () => {
       toStatus: 'in_progress',
       changedById: EMPLOYEE_ID,
       changedByRole: USER_ROLES.ENGINEER,
-      fromStatus: 'not_started',
+      fromStatus: 'to_do',
     });
   });
 
@@ -1020,7 +1020,7 @@ describe('Task HTTP permission boundaries', () => {
         ...task(),
         taskType,
         customerId: null,
-        status: 'proposal_sent',
+        status: 'completed',
       };
       await request(server())
         .delete(`/task/${TASK_ID}`)
@@ -1042,7 +1042,7 @@ describe('Task HTTP permission boundaries', () => {
         id: TASK_ID,
         projectId: PROJECT_ID,
         taskType,
-        status: 'proposal_sent',
+        status: 'completed',
       });
     },
   );
@@ -1054,12 +1054,12 @@ describe('Task HTTP permission boundaries', () => {
         ...task(),
         taskType,
         customerId: null,
-        status: 'in_review',
+        status: 'sent_for_approval',
       };
       await request(server())
         .patch(`/task/${TASK_ID}/status`)
         .auth('employee', { type: 'bearer' })
-        .send({ status: 'proposal_sent' })
+        .send({ status: 'completed' })
         .expect(200);
       await request(server())
         .patch(`/task/${TASK_ID}/status`)
@@ -1075,14 +1075,14 @@ describe('Task HTTP permission boundaries', () => {
       expect(transitions.create.mock.calls.map(([entry]) => entry)).toEqual([
         {
           taskId: TASK_ID,
-          fromStatus: 'in_review',
-          toStatus: 'proposal_sent',
+          fromStatus: 'sent_for_approval',
+          toStatus: 'completed',
           changedById: EMPLOYEE_ID,
           changedByRole: USER_ROLES.ENGINEER,
         },
         {
           taskId: TASK_ID,
-          fromStatus: 'proposal_sent',
+          fromStatus: 'completed',
           toStatus: 'in_progress',
           changedById: EMPLOYEE_ID,
           changedByRole: USER_ROLES.ENGINEER,
@@ -1161,7 +1161,7 @@ describe('Task HTTP permission boundaries', () => {
   });
   it('returns tab counts without the selected status/urgency and scopes my counts', async () => {
     await request(server())
-      .get('/task/counts?status=in_review&isUrgent=true&unassigned=true')
+      .get('/task/counts?status=sent_for_approval&isUrgent=true&unassigned=true')
       .auth('employee', { type: 'bearer' })
       .expect(200);
     expect(repository.countByFilter).toHaveBeenLastCalledWith(

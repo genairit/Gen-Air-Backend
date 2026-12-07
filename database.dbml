@@ -354,10 +354,10 @@ Enum task_type {
 
 Enum task_status {
   waiting_for_response [note: 'מחכה לתשובה']
-  not_started          [note: 'טרם בעבודה']
+  to_do                [note: 'לביצוע']
   in_progress          [note: 'בעבודה']
-  in_review            [note: 'בבדיקה']
-  proposal_sent        [note: 'נשלחה הצעה']
+  sent_for_approval    [note: 'נשלחה לאישור']
+  completed            [note: 'הושלם']
 }
 
 Table tasks {
@@ -371,7 +371,7 @@ Table tasks {
   task_type     task_type      [not null, default: 'general', note: 'quotation and planning are the automatic protected types; general is the only manually creatable one']
   title         varchar(218)   [not null, note: 'Manual input remains 200 characters; storage fits the complete 200-character project name and automatic title prefix']
   description   text           [note: 'Free-text details of what has to be done']
-  status        task_status    [not null, default: 'not_started', note: 'Current position of the task in its workflow; every change is recorded in task_status_transitions']
+  status        task_status    [not null, default: 'to_do', note: 'Current position of the task in its workflow; every change is recorded in task_status_transitions']
   is_urgent     boolean        [not null, default: false, note: 'false → true is the became-urgent transition; notification dispatch belongs to the task module']
   urgency_marked_by_id uuid [note: 'Current marker; null for legacy urgent rows with unknown audit']
   urgency_marked_at timestamptz(3) [note: 'Paired with marker; both clear when urgency is removed']

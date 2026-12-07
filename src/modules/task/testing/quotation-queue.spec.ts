@@ -13,7 +13,7 @@ it('filters and counts only the current linked document decision while preservin
       CREATE TABLE quotations (id int, status text, version int, deleted_at timestamp);
       CREATE TABLE task_quotation_links(task_id int, quotation_id int, is_primary boolean, created_at timestamp);
       CREATE TABLE quotation_customer_deliveries(quotation_id int, source_version int, recipient text, sent_at timestamp, accepted_at timestamp, follow_up_at timestamp);
-      INSERT INTO tasks VALUES (1,'quotation','in_progress',false,1),(2,'general','in_review',true,1),(3,'quotation','in_progress',false,2);
+      INSERT INTO tasks VALUES (1,'quotation','in_progress',false,1),(2,'general','sent_for_approval',true,1),(3,'quotation','in_progress',false,2);
       INSERT INTO quotations VALUES (10,'review',2,NULL);
       INSERT INTO task_quotation_links VALUES (1,10,true,now()),(2,10,true,now()),(3,10,true,now());
     `);
@@ -21,7 +21,10 @@ it('filters and counts only the current linked document decision while preservin
       db.query(`SELECT ${QUEUE_STATUS_SQL} AS "queueStatus", "Task".is_urgent AS "queueUrgent", count(*)::int AS count
       FROM tasks "Task" WHERE assignee_id=1 GROUP BY "queueStatus","queueUrgent" ORDER BY "queueUrgent"`);
     const first = async () => (await counts()).rows[0];
-    expect(await first()).toMatchObject({ queueStatus: 'in_review', count: 1 });
+    expect(await first()).toMatchObject({
+      queueStatus: 'sent_for_approval',
+      count: 1,
+    });
     await db.exec(
       "UPDATE quotations SET status='approved', version=3; INSERT INTO quotation_customer_deliveries VALUES(10,2,'old',now(),NULL,now());",
     );
@@ -31,7 +34,7 @@ it('filters and counts only the current linked document decision while preservin
     );
     expect((await counts()).rows).toEqual([
       { queueStatus: 'waiting_for_response', queueUrgent: false, count: 1 },
-      { queueStatus: 'in_review', queueUrgent: true, count: 1 },
+      { queueStatus: 'sent_for_approval', queueUrgent: true, count: 1 },
     ]);
     const page = await db.query(
       `SELECT ${QUEUE_QUOTATION_SQL} AS document FROM tasks "Task" WHERE assignee_id=1 AND ${QUEUE_STATUS_SQL}='waiting_for_response'`,
@@ -47,7 +50,7 @@ it('filters and counts only the current linked document decision while preservin
     await db.exec(
       'UPDATE quotation_customer_deliveries SET accepted_at=now() WHERE source_version=3',
     );
-    expect(await first()).toMatchObject({ queueStatus: 'proposal_sent' });
+    expect(await first()).toMatchObject({ queueStatus: 'completed' });
     await db.exec('UPDATE quotations SET deleted_at=now()');
     expect(await first()).toMatchObject({ queueStatus: 'in_progress' });
   } finally {

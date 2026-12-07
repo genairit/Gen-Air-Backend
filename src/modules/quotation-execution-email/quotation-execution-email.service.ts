@@ -181,7 +181,7 @@ export class QuotationExecutionEmailService {
       if (
         !task ||
         task.taskType !== TASK_TYPES.QUOTATION ||
-        task.status !== TASK_STATUSES.PROPOSAL_SENT
+        task.status !== TASK_STATUSES.COMPLETED
       ) {
         throw new ConflictException(
           'The quotation task is no longer completed',
@@ -395,7 +395,7 @@ export class QuotationExecutionEmailService {
     if (task.taskType !== TASK_TYPES.QUOTATION || !task.projectId) {
       throw new NotFoundException('Quotation task not found');
     }
-    if (task.status !== TASK_STATUSES.PROPOSAL_SENT) {
+    if (task.status !== TASK_STATUSES.COMPLETED) {
       throw new ConflictException(
         'Complete the quotation task before preparing the email',
       );

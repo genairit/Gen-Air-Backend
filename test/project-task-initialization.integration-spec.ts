@@ -193,7 +193,7 @@ describe('explicit project tasks against isolated PostgreSQL', () => {
       expect(task.taskType).toBe(taskType);
       expect(task.projectId).toBe(project.id);
       expect(task.customerId).toBeNull();
-      expect(task.status).toBe(TASK_STATUSES.NOT_STARTED);
+      expect(task.status).toBe(TASK_STATUSES.TO_DO);
       expect(
         await TaskStatusTransition.count({ where: { taskId: task.id } }),
       ).toBe(1);
@@ -231,14 +231,14 @@ describe('explicit project tasks against isolated PostgreSQL', () => {
     }
     await environment.tasks.updateStatus(
       task.id,
-      TASK_STATUSES.PROPOSAL_SENT,
+      TASK_STATUSES.COMPLETED,
       environment.taskActor,
     );
     await expect(
       environment.tasks.create(input, environment.taskActor),
     ).rejects.toBeInstanceOf(ConflictException);
     expect((await Task.findByPk(task.id))?.status).toBe(
-      TASK_STATUSES.PROPOSAL_SENT,
+      TASK_STATUSES.COMPLETED,
     );
     expect(
       await TaskStatusTransition.count({ where: { taskId: task.id } }),

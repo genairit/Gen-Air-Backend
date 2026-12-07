@@ -107,7 +107,7 @@ export class Task
   declare assigneeId: string | null;
   @Column(DataType.TEXT)
   declare description: string | null;
-  @Default(TASK_STATUSES.NOT_STARTED)
+  @Default(TASK_STATUSES.TO_DO)
   @Column({ allowNull: false, type: DataType.ENUM(...TASK_STATUS_VALUES) })
   declare status: TaskStatusType;
   @Default(false)
