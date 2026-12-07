@@ -15,6 +15,8 @@ export const APARTMENT = {
 export const APARTMENT_EDITABLE_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'apartmentOwnership',
   'apartmentCredit',
+  'developerAgreedPrice',
+  'customerBuilding',
   'name',
   'contacts',
   'customerId',
@@ -32,6 +34,21 @@ export const APARTMENT_EDITABLE_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'customerFloor',
   'customerApartment',
 ];
+
+export const APARTMENT_ONLY_FIELDS: readonly (keyof UpdateProjectDto)[] = [
+  'apartmentOwnership',
+  'apartmentCredit',
+  'developerAgreedPrice',
+  'customerBuilding',
+];
+
+export const DEVELOPER_ORDER_FIELDS = [
+  'developerProfitPct',
+  'developerPaymentTerms',
+  'developerRetentionTerms',
+  'developerInsuranceTerms',
+  'tenantSheetUrl',
+] as const satisfies readonly (keyof UpdateProjectDto)[];
 
 export const APARTMENT_REQUIRED_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'customerFloor',

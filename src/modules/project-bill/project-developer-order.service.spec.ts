@@ -1,0 +1,194 @@
+import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { ProjectDeveloperOrderService } from './project-developer-order.service';
+import type { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
+import type { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
+import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+
+const PROJECT_ID = 'project-id';
+const transaction = { id: 'transaction' };
+
+const buildOrder = (changes: {
+  id?: string;
+  isMain?: boolean;
+  amount?: string;
+}) => {
+  const order = {
+    id: changes.id ?? 'order-id',
+    amount: changes.amount ?? '100',
+    isMain: changes.isMain ?? false,
+    update: jest.fn(),
+    destroy: jest.fn(),
+  };
+  order.update.mockResolvedValue(order);
+
+  return order;
+};
+
+const setUp = () => {
+  const repository = {
+    findBuilding: jest.fn().mockResolvedValue({ id: PROJECT_ID }),
+    findByProject: jest.fn().mockResolvedValue([]),
+    findInProject: jest.fn(),
+    create: jest.fn().mockImplementation((values) => Promise.resolve(values)),
+    clearMain: jest.fn().mockResolvedValue(undefined),
+  };
+  const transactions = {
+    run: jest.fn((work) => work(transaction)),
+  };
+  const service = new ProjectDeveloperOrderService(
+    repository as unknown as ProjectDeveloperOrderRepository,
+    transactions as unknown as DatabaseTransactionService,
+  );
+
+  return { service, repository };
+};
+
+describe('ProjectDeveloperOrderService', () => {
+  describe('list', () => {
+    it('returns the orders with their total', async () => {
+      const { service, repository } = setUp();
+      repository.findByProject.mockResolvedValue([
+        buildOrder({ amount: '3300000', isMain: true }),
+        buildOrder({ amount: '125000.50' }),
+      ]);
+
+      const result = await service.list(PROJECT_ID);
+
+      expect(result.total).toBe(3425000.5);
+      expect(result.orders).toHaveLength(2);
+    });
+
+    it('rejects a project that is not a building', async () => {
+      const { service, repository } = setUp();
+      repository.findBuilding.mockResolvedValue(null);
+
+      await expect(service.list(PROJECT_ID)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('create', () => {
+    it('makes the first order of a building the main order', async () => {
+      const { service, repository } = setUp();
+
+      await service.create(PROJECT_ID, { amount: '100' });
+
+      expect(repository.clearMain).toHaveBeenCalledWith(
+        PROJECT_ID,
+        transaction,
+      );
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isMain: true }),
+        transaction,
+      );
+    });
+
+    it('keeps the existing main order when an extra order is added', async () => {
+      const { service, repository } = setUp();
+      repository.findByProject.mockResolvedValue([
+        buildOrder({ isMain: true }),
+      ]);
+
+      await service.create(PROJECT_ID, { amount: '50' });
+
+      expect(repository.clearMain).not.toHaveBeenCalled();
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isMain: false }),
+        transaction,
+      );
+    });
+
+    it('moves the main flag when the new order is marked main', async () => {
+      const { service, repository } = setUp();
+      repository.findByProject.mockResolvedValue([
+        buildOrder({ isMain: true }),
+      ]);
+
+      await service.create(PROJECT_ID, { amount: '50', isMain: true });
+
+      expect(repository.clearMain).toHaveBeenCalledWith(
+        PROJECT_ID,
+        transaction,
+      );
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isMain: true }),
+        transaction,
+      );
+    });
+  });
+
+  describe('update', () => {
+    it('refuses to unmark the main order', async () => {
+      const { service, repository } = setUp();
+      repository.findInProject.mockResolvedValue(buildOrder({ isMain: true }));
+
+      await expect(
+        service.update(PROJECT_ID, 'order-id', { isMain: false }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('moves the main flag when another order is marked main', async () => {
+      const { service, repository } = setUp();
+      const order = buildOrder({ isMain: false });
+      repository.findInProject.mockResolvedValue(order);
+
+      await service.update(PROJECT_ID, 'order-id', { isMain: true });
+
+      expect(repository.clearMain).toHaveBeenCalledWith(
+        PROJECT_ID,
+        transaction,
+      );
+      expect(order.update).toHaveBeenCalledWith(
+        { isMain: true },
+        { transaction },
+      );
+    });
+
+    it('rejects an order of another building', async () => {
+      const { service, repository } = setUp();
+      repository.findInProject.mockResolvedValue(null);
+
+      await expect(
+        service.update(PROJECT_ID, 'order-id', { amount: '1' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('delete', () => {
+    it('promotes the next order when the main order is deleted', async () => {
+      const { service, repository } = setUp();
+      const next = buildOrder({ id: 'next' });
+      repository.findInProject.mockResolvedValue(buildOrder({ isMain: true }));
+      repository.findByProject.mockResolvedValue([next]);
+
+      await service.delete(PROJECT_ID, 'order-id');
+
+      expect(next.update).toHaveBeenCalledWith(
+        { isMain: true },
+        { transaction },
+      );
+    });
+
+    it('leaves the main order alone when an extra order is deleted', async () => {
+      const { service, repository } = setUp();
+      const order = buildOrder({ isMain: false });
+      repository.findInProject.mockResolvedValue(order);
+
+      await service.delete(PROJECT_ID, 'order-id');
+
+      expect(order.destroy).toHaveBeenCalledWith({ transaction });
+      expect(repository.findByProject).not.toHaveBeenCalled();
+    });
+
+    it('deletes the only order without promoting anything', async () => {
+      const { service, repository } = setUp();
+      repository.findInProject.mockResolvedValue(buildOrder({ isMain: true }));
+      repository.findByProject.mockResolvedValue([]);
+
+      await expect(
+        service.delete(PROJECT_ID, 'order-id'),
+      ).resolves.toBeUndefined();
+    });
+  });
+});

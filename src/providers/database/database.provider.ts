@@ -14,6 +14,7 @@ import { ProjectBoq } from '@Modules/project-boq/entities/project-boq.entity';
 import { Supplier } from '@Modules/supplier-agreement/entities/supplier.entity';
 import { EnvironmentManager } from '../../utilities/environment-manager.utility';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
+import { ProjectBill } from '@Modules/project-bill/entities/project-bill.entity';
 import { ProjectStage } from '@Modules/project-stage/entities/project-stage.entity';
 import { QuotationRule } from '@Modules/quotation-rule/entities/quotation-rule.entity';
 import { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
@@ -34,6 +35,7 @@ import { QuotationCloneCommand } from '@Modules/quotation/entities/quotation-clo
 import { PurchaseRecordLine } from '@Modules/purchase-record/entities/purchase-record-line.entity';
 import { ProjectContactLink } from '@Modules/project-contact/entities/project-contact-link.entity';
 import { PurchaseRecordEvent } from '@Modules/purchase-record/entities/purchase-record-event.entity';
+import { ProjectDeveloperOrder } from '@Modules/project-bill/entities/project-developer-order.entity';
 import { ProjectDocumentPage } from '@Modules/project-document/entities/project-document-page.entity';
 import { QuotationLifecycleEvent } from '@Modules/quotation/entities/quotation-lifecycle-event.entity';
 import { CatalogueItemUsage } from '@Modules/catalogue-item-usage/entities/catalogue-item-usage.entity';
@@ -132,6 +134,8 @@ export const DatabaseProvider: Provider = {
       ProjectBoqRevision,
       ProjectDocument,
       ProjectDocumentPage,
+      ProjectBill,
+      ProjectDeveloperOrder,
       PurchaseRecord,
       PurchaseRecordLine,
       PurchaseOrderLineTerm,
