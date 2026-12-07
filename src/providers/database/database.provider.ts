@@ -40,6 +40,7 @@ import { ProjectDocumentPage } from '@Modules/project-document/entities/project-
 import { QuotationLifecycleEvent } from '@Modules/quotation/entities/quotation-lifecycle-event.entity';
 import { CatalogueItemUsage } from '@Modules/catalogue-item-usage/entities/catalogue-item-usage.entity';
 import { ExecutionPlanTemplate } from '@Modules/execution-plan/entities/execution-plan-template.entity';
+import { ProjectPaymentMilestone } from '@Modules/project-bill/entities/project-payment-milestone.entity';
 import { PurchaseOrderLineTerm } from '@Modules/purchase-record/entities/purchase-order-line-term.entity';
 import { DriveTemplateFolder } from '@Modules/drive-template-folder/entities/drive-template-folder.entity';
 import { ExecutionPlanSubmission } from '@Modules/execution-plan/entities/execution-plan-submission.entity';
@@ -136,6 +137,7 @@ export const DatabaseProvider: Provider = {
       ProjectDocumentPage,
       ProjectBill,
       ProjectDeveloperOrder,
+      ProjectPaymentMilestone,
       PurchaseRecord,
       PurchaseRecordLine,
       PurchaseOrderLineTerm,

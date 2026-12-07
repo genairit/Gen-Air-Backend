@@ -1,5 +1,6 @@
 import {
   Get,
+  Put,
   Body,
   Post,
   Param,
@@ -13,6 +14,7 @@ import {
 
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
+import { SetAgreedPricesDto } from './dto/set-agreed-prices.dto';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { ProjectDeveloperOrderService } from './project-developer-order.service';
 import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
@@ -32,6 +34,15 @@ export class ProjectDeveloperOrderController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
   ): Promise<IProjectDeveloperOrdersRead> {
     return this.service.list(projectId);
+  }
+
+  @Put('agreed-prices')
+  @RequirePermissions(PERMISSIONS.PROJECTS_UPDATE)
+  setAgreedPrices(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() input: SetAgreedPricesDto,
+  ): Promise<IProjectDeveloperOrdersRead> {
+    return this.service.setAgreedPrices(projectId, input);
   }
 
   @Post()
