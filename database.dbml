@@ -571,6 +571,7 @@ Table quotations {
   discount_percent numeric(7,4) [not null, note: 'Discount applied to the line subtotal, 0 to 100; ignored when target_pretax_amount is set']
   target_pretax_amount numeric(16,2) [note: 'Nonnegative pretax total the offer is forced to, overriding discount_percent including when zero; null means the percentage applies']
   apartment_offer_type text [note: 'Optional engineering offer for an apartment, standard or upgrade']
+  sale_type varchar(20) [note: 'Prototype sale type that selects the printed payment-terms paragraph: private, large, contractor, monthly, institution, design, service, heating, commercial, building or buildingLarge; null when not chosen']
   vat_rate numeric(7,4) [not null, note: 'VAT percentage applied to the discounted pretax total; new quotations default to 18']
   internal_notes varchar(5000) [not null, note: 'Notes for the team only; never part of the customer-facing offer']
   version integer [not null, note: 'Optimistic-locking counter, positive and required on save, so concurrent edits cannot overwrite each other']

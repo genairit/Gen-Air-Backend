@@ -15,6 +15,7 @@ import type {
   TQuotationRestorableStatus,
 } from '../constants/quotation.constant';
 
+import type { SaleTypeType } from '../constants/sale-type.constant';
 import type { IQuotation } from '../interfaces/quotation.interface';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
@@ -66,6 +67,9 @@ export class Quotation
   declare targetPretaxAmount: string | null;
   @Column({ type: DataType.TEXT, allowNull: true })
   declare apartmentOfferType: IQuotation['apartmentOfferType'];
+
+  @Column({ type: DataType.STRING(20), allowNull: true })
+  declare saleType: SaleTypeType | null;
   @Column({ type: DataType.DECIMAL(7, 4), allowNull: false })
   declare vatRate: string;
   @Column({ type: DataType.STRING(5000), allowNull: false })

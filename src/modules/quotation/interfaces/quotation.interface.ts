@@ -4,6 +4,7 @@ import type {
   TQuotationCancellationKind,
 } from '../constants/quotation.constant';
 
+import type { SaleTypeType } from '../constants/sale-type.constant';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
 import type { IQuotationRule } from '@Modules/quotation-rule/interfaces/quotation-rule.interface';
@@ -32,6 +33,7 @@ export interface IQuotation {
   warningScopeVersion: number;
   approvedById: string | null;
   acknowledgedWarnings: string[];
+  saleType?: SaleTypeType | null;
   paymentSchedule: IPaymentStage[];
   targetPretaxAmount: string | null;
   ruleConfiguration: IQuotationRule[];

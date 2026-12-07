@@ -15,6 +15,11 @@ import {
 } from 'class-validator';
 
 import {
+  SALE_TYPE_VALUES,
+  type SaleTypeType,
+} from '../constants/sale-type.constant';
+
+import {
   SYSTEM_TYPES,
   MAX_SECTIONS,
   type TSystemType,
@@ -137,6 +142,9 @@ export class SaveQuotationDto {
   @ValidateIf((_object, value) => value != null)
   @IsIn(['standard', 'upgrade'])
   declare apartmentOfferType?: IQuotation['apartmentOfferType'];
+  @ValidateIf((_object, value) => value != null)
+  @IsIn(SALE_TYPE_VALUES)
+  declare saleType?: SaleTypeType | null;
   @IsString()
   @MaxLength(5000)
   declare internalNotes: string;
