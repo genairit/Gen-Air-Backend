@@ -1205,3 +1205,19 @@ Table app_settings {
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 }
+
+Table activity_logs {
+  id          uuid         [pk, default: `gen_random_uuid()`]
+  entity_type varchar(40)  [not null]
+  entity_id   uuid         [not null]
+  project_id  uuid         [ref: > projects.id]
+  text        varchar(500) [not null]
+  actor_id    uuid         [ref: > users.id]
+  created_at  timestamptz  [not null, default: `now()`]
+  updated_at  timestamptz  [not null, default: `now()`]
+
+  indexes {
+    (entity_type, entity_id, created_at) [name: 'idx_activity_logs_entity']
+    (project_id, created_at) [name: 'idx_activity_logs_project']
+  }
+}

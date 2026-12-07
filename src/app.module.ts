@@ -14,6 +14,7 @@ import { QuotationModule } from '@Modules/quotation/quotation.module';
 import { DatabaseModule } from './providers/database/database.module';
 import { ProjectBoqModule } from '@Modules/project-boq/project-boq.module';
 import { AppSettingModule } from '@Modules/app-setting/app-setting.module';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { ProjectTypeModule } from '@Modules/project-type/project-type.module';
 import { ProjectBillModule } from '@Modules/project-bill/project-bill.module';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
@@ -54,6 +55,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     ProjectMemberModule,
     ProjectStageModule,
     ProjectStageTransitionModule,
+    ActivityLogModule,
     AppSettingModule,
     ProjectTypeModule,
     TaskModule,

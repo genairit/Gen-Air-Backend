@@ -13,6 +13,7 @@ import { Permission } from '@Modules/permission/entities/permission.entity';
 import { ProjectBoq } from '@Modules/project-boq/entities/project-boq.entity';
 import { AppSetting } from '@Modules/app-setting/entities/app-setting.entity';
 import { Supplier } from '@Modules/supplier-agreement/entities/supplier.entity';
+import { ActivityLog } from '@Modules/activity-log/entities/activity-log.entity';
 import { EnvironmentManager } from '../../utilities/environment-manager.utility';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
 import { ProjectBill } from '@Modules/project-bill/entities/project-bill.entity';
@@ -154,6 +155,7 @@ export const DatabaseProvider: Provider = {
       ProjectStage,
       ProjectMember,
       AppSetting,
+      ActivityLog,
       DriveTemplateFolder,
       ProjectStageTransition,
     ]);
