@@ -27,7 +27,7 @@ describe('customer merge on PostgreSQL', () => {
       email text, contact_name text, address text NOT NULL DEFAULT '', priority_id text,
       updated_at timestamptz, deleted_at timestamptz)`);
     await run(`CREATE TABLE customer_contacts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid,
-      name text, phone text, email text, role text, deleted_at timestamptz)`);
+      name text, phone text, email text, role text, created_at timestamptz DEFAULT now(), deleted_at timestamptz)`);
     await run(
       `CREATE UNIQUE INDEX uq ON customer_contacts (customer_id, name, coalesce(phone,''), coalesce(email,''), coalesce(role,'')) WHERE deleted_at IS NULL`,
     );
@@ -35,10 +35,26 @@ describe('customer merge on PostgreSQL', () => {
       'CREATE TABLE projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid)',
     );
     await run(
-      'CREATE TABLE quotations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid)',
+      'CREATE TABLE quotations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid, project_id uuid)',
     );
     await run(
       'CREATE TABLE tasks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid)',
+    );
+    await run(
+      `CREATE TABLE project_contact_links (project_id uuid, contact_id uuid, updated_at timestamptz, PRIMARY KEY (project_id, contact_id))`,
+    );
+    await run(
+      'CREATE TABLE quotation_execution_emails (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), architect_contact_id uuid)',
+    );
+    await run(
+      `CREATE TABLE activity_logs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entity_type text, entity_id uuid)`,
+    );
+    // mirrors protect_live_quotation_project: a project may not change customer away from its live quotation's
+    await run(`CREATE FUNCTION guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF EXISTS (SELECT 1 FROM quotations q WHERE q.project_id = OLD.id AND q.customer_id IS DISTINCT FROM NEW.customer_id)
+      THEN RAISE EXCEPTION 'live_quotation_project_context'; END IF; RETURN NEW; END $$`);
+    await run(
+      'CREATE TRIGGER guard BEFORE UPDATE OF customer_id ON projects FOR EACH ROW EXECUTE FUNCTION guard()',
     );
     await run(
       `INSERT INTO customers (id, name, tax_id, phone, address, priority_id) VALUES
@@ -55,7 +71,24 @@ describe('customer merge on PostgreSQL', () => {
       k: keep,
       d: drop,
     });
-    await run('INSERT INTO quotations (customer_id) VALUES ($d)', { d: drop });
+    await run(
+      'INSERT INTO quotations (customer_id, project_id) SELECT $d, id FROM projects WHERE customer_id = $d LIMIT 1',
+      { d: drop },
+    );
+    await run(
+      `INSERT INTO project_contact_links (project_id, contact_id)
+        SELECT p.id, c.id FROM projects p, customer_contacts c WHERE p.customer_id = $d AND c.customer_id = $d
+        UNION SELECT p.id, c.id FROM projects p, customer_contacts c WHERE p.customer_id = $k AND c.customer_id = $k`,
+      { k: keep, d: drop },
+    );
+    await run(
+      `INSERT INTO quotation_execution_emails (architect_contact_id) SELECT id FROM customer_contacts WHERE customer_id = $d AND name = 'דנה'`,
+      { d: drop },
+    );
+    await run(
+      `INSERT INTO activity_logs (entity_type, entity_id) VALUES ('customer', $d)`,
+      { d: drop },
+    );
     await run('INSERT INTO tasks (customer_id) VALUES ($d), ($o)', {
       d: drop,
       o: other,
@@ -94,6 +127,13 @@ describe('customer merge on PostgreSQL', () => {
       { k: keep },
     );
     expect(live.map((row) => row.name)).toEqual(['דנה', 'רון']);
+    const dangling = await rows(
+      `SELECT 1 FROM project_contact_links l JOIN customer_contacts c ON c.id = l.contact_id WHERE c.deleted_at IS NOT NULL
+       UNION ALL SELECT 1 FROM quotation_execution_emails e JOIN customer_contacts c ON c.id = e.architect_contact_id WHERE c.deleted_at IS NOT NULL`,
+    );
+    expect(dangling).toEqual([]);
+    const logs = await rows(`SELECT entity_id FROM activity_logs`);
+    expect(logs[0].entity_id).toBe(keep);
   });
 
   it('refuses a duplicate that is synced to Priority, an unknown customer and a self merge', async () => {

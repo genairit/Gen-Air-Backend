@@ -80,25 +80,52 @@ export class CustomerMergeService {
         { taxId: dropTaxId },
       );
 
-      // contacts equal to one the kept customer already has would break the active-tuple unique index
+      // contacts equal to one the kept customer already has would break the active-tuple unique index:
+      // map them onto the kept contact, repoint everything that references them, then retire them
+      await run(
+        'CREATE TEMP TABLE merge_contact_map (dup_id uuid, keep_id uuid) ON COMMIT DROP',
+      );
+      await run(
+        `INSERT INTO merge_contact_map (dup_id, keep_id)
+          SELECT c.id AS dup_id, (SELECT k.id FROM customer_contacts k
+              WHERE k.customer_id = $keep AND k.deleted_at IS NULL
+                AND k.name = c.name AND COALESCE(k.phone, '') = COALESCE(c.phone, '')
+                AND COALESCE(k.email, '') = COALESCE(c.email, '') AND COALESCE(k.role, '') = COALESCE(c.role, '')
+              ORDER BY k.created_at LIMIT 1) AS keep_id
+            FROM customer_contacts c WHERE c.customer_id = $drop AND c.deleted_at IS NULL`,
+      );
+      await run('DELETE FROM merge_contact_map WHERE keep_id IS NULL');
+      await run(
+        `DELETE FROM project_contact_links l USING merge_contact_map m
+          WHERE l.contact_id = m.dup_id AND EXISTS (
+            SELECT 1 FROM project_contact_links o WHERE o.project_id = l.project_id AND o.contact_id = m.keep_id)`,
+      );
+      await run(
+        `UPDATE project_contact_links l SET contact_id = m.keep_id, updated_at = now()
+          FROM merge_contact_map m WHERE l.contact_id = m.dup_id`,
+      );
+      await run(
+        `UPDATE quotation_execution_emails e SET architect_contact_id = m.keep_id
+          FROM merge_contact_map m WHERE e.architect_contact_id = m.dup_id`,
+      );
       await run(
         `UPDATE customer_contacts c SET deleted_at = now()
-          WHERE c.customer_id = $drop AND c.deleted_at IS NULL AND EXISTS (
-            SELECT 1 FROM customer_contacts k WHERE k.customer_id = $keep AND k.deleted_at IS NULL
-              AND k.name = c.name AND COALESCE(k.phone, '') = COALESCE(c.phone, '')
-              AND COALESCE(k.email, '') = COALESCE(c.email, '') AND COALESCE(k.role, '') = COALESCE(c.role, ''))`,
+          FROM merge_contact_map m WHERE c.id = m.dup_id`,
       );
       const contacts = await count(
         'UPDATE customer_contacts SET customer_id = $keep WHERE customer_id = $drop AND deleted_at IS NULL',
       );
-      const projects = await count(
-        'UPDATE projects SET customer_id = $keep WHERE customer_id = $drop',
-      );
       const quotations = await count(
         'UPDATE quotations SET customer_id = $keep WHERE customer_id = $drop',
       );
+      const projects = await count(
+        'UPDATE projects SET customer_id = $keep WHERE customer_id = $drop',
+      );
       const tasks = await count(
         'UPDATE tasks SET customer_id = $keep WHERE customer_id = $drop',
+      );
+      await run(
+        `UPDATE activity_logs SET entity_id = $keep WHERE entity_type = 'customer' AND entity_id = $drop`,
       );
       await run(
         `UPDATE customers SET deleted_at = now(), updated_at = now() WHERE id = $drop`,
