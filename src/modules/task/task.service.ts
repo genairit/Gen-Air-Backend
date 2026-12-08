@@ -33,8 +33,8 @@ import {
 } from '@Utilities/permission.utility';
 
 import {
-  TASK_STATUSES,
   TaskStatusType,
+  isAwaitingAnswer,
 } from './constants/task-status.constant';
 
 import { TaskRepository } from './task.repository';
@@ -320,8 +320,7 @@ export class TaskService {
         return this.requireDetailedTask(id, transaction);
       }
 
-      const followUpAt =
-        status === TASK_STATUSES.WAITING_FOR_RESPONSE ? getDateInDays(3) : null;
+      const followUpAt = isAwaitingAnswer(status) ? getDateInDays(3) : null;
       await this.taskRepository.update(
         id,
         { status, waitingFor: null, followUpAt },
@@ -351,8 +350,8 @@ export class TaskService {
     this.assertDueDateNotPast(input.followUpAt);
     return this.transactions.run(async (transaction) => {
       const task = await this.requireTask(id, transaction);
-      if (task.status !== TASK_STATUSES.WAITING_FOR_RESPONSE) {
-        throw new ConflictException('המשימה כבר אינה ממתינה לתשובה');
+      if (!isAwaitingAnswer(task.status)) {
+        throw new ConflictException('המשימה כבר אינה ממתינה לתשובה או לאישור');
       }
       if (
         task.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()

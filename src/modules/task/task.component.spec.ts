@@ -453,6 +453,25 @@ describe('Task HTTP permission boundaries', () => {
     expect(state.task.waitingFor).toBeNull();
     await followUp(state.task.updatedAt.toISOString()).expect(409);
   });
+  it('also schedules and accepts a follow-up for tasks sent for approval', async () => {
+    const send = (path: string, body: object) =>
+      request(server())
+        .patch(`/task/${TASK_ID}/${path}`)
+        .auth('employee', { type: 'bearer' })
+        .send(body);
+    await send('status', { status: 'sent_for_approval' }).expect(200);
+    expect(state.task.followUpAt?.getTime()).toBeGreaterThan(
+      Date.now() + 70 * 60 * 60 * 1000,
+    );
+    await send('follow-up', {
+      waitingFor: 'לקוח',
+      followUpAt: '2099-01-01T12:00:00Z',
+      expectedUpdatedAt: state.task.updatedAt.toISOString(),
+    }).expect(200);
+    expect(state.task.waitingFor).toBe('לקוח');
+    await send('status', { status: 'to_do' }).expect(200);
+    expect(state.task.waitingFor).toBeNull();
+  });
   it('records who changed the status, from and to, and nothing for a repeat', async () => {
     state.task = { ...state.task, status: 'to_do' };
     transitions.create.mockClear();
@@ -1161,7 +1180,9 @@ describe('Task HTTP permission boundaries', () => {
   });
   it('returns tab counts without the selected status/urgency and scopes my counts', async () => {
     await request(server())
-      .get('/task/counts?status=sent_for_approval&isUrgent=true&unassigned=true')
+      .get(
+        '/task/counts?status=sent_for_approval&isUrgent=true&unassigned=true',
+      )
       .auth('employee', { type: 'bearer' })
       .expect(200);
     expect(repository.countByFilter).toHaveBeenLastCalledWith(
