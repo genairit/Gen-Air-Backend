@@ -53,6 +53,15 @@ export class EngineeringDrawingController {
     });
   }
 
+  @Post('start')
+  @RequirePermissions(...READ, P.EXECUTION_PLANS_SUBMIT)
+  start(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.start(projectId, actor);
+  }
+
   @Post()
   @RequirePermissions(...READ, P.EXECUTION_PLANS_SUBMIT)
   submit(

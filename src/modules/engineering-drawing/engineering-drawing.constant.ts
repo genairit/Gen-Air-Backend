@@ -5,11 +5,19 @@ export const DRAWING_TRANSITIONS = {
   correct: { from: 'sent', to: 'returned' },
   accept: { from: 'sent', to: 'accepted' },
   complete: { from: 'accepted', to: 'complete' },
+  execute: { from: 'complete', to: 'executing' },
 } as const;
 
 export type DrawingAction = keyof typeof DRAWING_TRANSITIONS;
-export type DrawingStatus = (typeof DRAWING_TRANSITIONS)[DrawingAction][
-  'from' | 'to'];
+/** `planning` is the state before any file was submitted. */
+export type DrawingStatus =
+  'planning' | (typeof DRAWING_TRANSITIONS)[DrawingAction]['from' | 'to'];
+/** Statuses from which a new plan version may be opened. */
+export const REOPENABLE_DRAWING_STATUSES: readonly DrawingStatus[] = [
+  'returned',
+  'complete',
+  'executing',
+];
 export const DRAWING_CHECKLIST = [
   'יחידות מיזוג',
   'מעבה',
@@ -31,6 +39,9 @@ export interface DrawingListEntry {
   projectName: string;
   submitterName: string;
   updatedAt: string | null;
+  parentProjectId: string | null;
+  executionStatus: string | null;
+  parentProjectName: string | null;
 }
 
 export interface DrawingEvent {
@@ -45,14 +56,14 @@ export interface DrawingEvent {
 export interface EngineeringDrawing {
   id: string;
   version: number;
-  driveId: string;
-  fileName: string;
   submitterId: string;
   checklist: string[];
-  driveVersion: string;
   status: DrawingStatus;
+  driveId: string | null;
   events: DrawingEvent[];
+  fileName: string | null;
   quotationId: string | null;
+  driveVersion: string | null;
   quotationVersion: number | null;
 }
 /** Statuses reached only after a manager approved the plan. */
@@ -61,4 +72,5 @@ export const APPROVED_DRAWING_STATUSES: readonly DrawingStatus[] = [
   'sent',
   'accepted',
   'complete',
+  'executing',
 ];

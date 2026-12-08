@@ -17,6 +17,7 @@ import {
   DRAWING_TRANSITIONS,
   type EngineeringDrawing,
   APPROVED_DRAWING_STATUSES,
+  REOPENABLE_DRAWING_STATUSES,
 } from './engineering-drawing.constant';
 
 import { randomUUID } from 'node:crypto';
@@ -74,6 +75,36 @@ export class EngineeringDrawingService {
     };
   }
 
+  /** Opens a plan in the `planning` state, before any file exists. */
+  async start(projectId: string, actor: IAuthorizedUser) {
+    await this.requireProject(projectId);
+    return this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        'engineering-drawing:' + projectId,
+        transaction,
+      );
+      const [latest] = await this.drawings.list(projectId, true, transaction);
+      if (latest?.status === 'planning') return latest;
+      if (latest && !REOPENABLE_DRAWING_STATUSES.includes(latest.status))
+        throw new ConflictException('כבר קיימת תוכנית פעילה בפרויקט');
+      const plan: EngineeringDrawing = {
+        id: randomUUID(),
+        version: (latest?.version ?? 0) + 1,
+        fileName: null,
+        driveId: null,
+        driveVersion: null,
+        submitterId: actor.id,
+        status: 'planning',
+        quotationId: null,
+        quotationVersion: null,
+        checklist: [...DRAWING_CHECKLIST],
+        events: [this.event(actor, 'planning')],
+      };
+      await this.drawings.insert(projectId, plan, null, transaction);
+      return plan;
+    });
+  }
+
   async submit(
     projectId: string,
     input: SubmitDrawingDto,
@@ -106,6 +137,43 @@ export class EngineeringDrawingService {
         transaction,
       );
       const [latest] = await this.drawings.list(projectId, true, transaction);
+      if (latest?.status === 'planning') {
+        if (latest.version !== input.previousVersion + 1)
+          throw new ConflictException(
+            'יש לרענן את הגרסה הפעילה לפני הגשה נוספת',
+          );
+        if (
+          await this.drawings.hasFile(
+            projectId,
+            file.id,
+            file.version,
+            transaction,
+          )
+        )
+          throw new ConflictException('יש לבחור קובץ מתוקן או גרסה חדשה');
+        const event = this.event(actor, 'review');
+        await this.drawings.attachFile(
+          latest.id,
+          {
+            driveId: file.id,
+            driveVersion: file.version,
+            fileName: file.name,
+            submitterId: actor.id,
+          },
+          content,
+          event,
+          transaction,
+        );
+        return {
+          ...latest,
+          status: event.status,
+          driveId: file.id,
+          driveVersion: file.version,
+          fileName: file.name,
+          submitterId: actor.id,
+          events: [...latest.events, event],
+        };
+      }
       if (
         latest?.driveId === file.id &&
         latest.driveVersion === file.version &&
@@ -115,7 +183,7 @@ export class EngineeringDrawingService {
         return latest;
       if (
         (latest?.version ?? 0) !== input.previousVersion ||
-        (latest && !['returned', 'complete'].includes(latest.status))
+        (latest && !REOPENABLE_DRAWING_STATUSES.includes(latest.status))
       ) {
         throw new ConflictException('יש לרענן את הגרסה הפעילה לפני הגשה נוספת');
       }

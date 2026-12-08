@@ -4,9 +4,10 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
-import type {
-  DrawingEvent,
-  EngineeringDrawing,
+import {
+  DRAWING_CHECKLIST,
+  type DrawingEvent,
+  type EngineeringDrawing,
 } from './engineering-drawing.constant';
 
 import { PERMISSIONS } from '@Constants/authorization.constant';
@@ -33,6 +34,27 @@ function setup() {
     insert: jest.fn((_project: string, drawing: EngineeringDrawing) => {
       current = drawing;
     }),
+    attachFile: jest.fn(
+      (
+        _id: string,
+        file: {
+          driveId: string;
+          driveVersion: string;
+          fileName: string;
+          submitterId: string;
+        },
+        _content: Buffer,
+        event: DrawingEvent,
+      ) => {
+        if (current)
+          current = {
+            ...current,
+            ...file,
+            status: event.status,
+            events: [...current.events, event],
+          };
+      },
+    ),
     advance: jest.fn((_id: string, event: DrawingEvent) => {
       if (current)
         current = {
@@ -195,5 +217,65 @@ describe('Engineering drawing review', () => {
     await expect(
       service.assertApprovedForFile('project', file.id),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('opens a plan before any file exists and attaches the file later', async () => {
+    const { service, repo, file } = setup();
+    const plan = await service.start('project', engineer);
+    expect(plan).toMatchObject({
+      status: 'planning',
+      version: 1,
+      driveId: null,
+    });
+    await expect(service.start('project', engineer)).resolves.toMatchObject({
+      id: plan.id,
+    });
+    expect(repo.insert).toHaveBeenCalledTimes(1);
+    const submitted = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    expect(submitted).toMatchObject({
+      id: plan.id,
+      status: 'review',
+      driveId: file.id,
+    });
+    expect(repo.attachFile).toHaveBeenCalledTimes(1);
+    await expect(service.start('project', engineer)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+  it('sends an approved plan to execution and then allows a new version', async () => {
+    const { service, file } = setup();
+    const plan = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'approve' }, lead);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'send', recipient: 'client' },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'accept' }, engineer);
+    await expect(
+      service.decide('project', plan.id, { action: 'execute' }, engineer),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'complete', checks: [...DRAWING_CHECKLIST] },
+      engineer,
+    );
+    await expect(
+      service.decide('project', plan.id, { action: 'execute' }, engineer),
+    ).resolves.toMatchObject({ status: 'executing' });
+    await expect(service.start('project', engineer)).resolves.toMatchObject({
+      status: 'planning',
+      version: 2,
+    });
   });
 });
