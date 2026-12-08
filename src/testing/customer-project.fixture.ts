@@ -69,6 +69,7 @@ export const makeCustomerProjectSource = (
 export const makeCustomerProjectParent = (
   changes: Partial<IProject> = {},
 ): IProject => ({
+  phase: null,
   id: CUSTOMER_PROJECT_TEST_IDS.OTHER,
   name: 'בניין אחר',
   hasGeneralLightingCeilingLowering: false,
