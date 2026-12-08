@@ -1,5 +1,6 @@
 import type {
   DrawingEvent,
+  DrawingListEntry,
   EngineeringDrawing,
 } from './engineering-drawing.constant';
 
@@ -16,6 +17,20 @@ export class EngineeringDrawingRepository {
   constructor(
     @Inject(ProviderNames.SEQUELIZE) private readonly db: Sequelize,
   ) {}
+
+  listLatestPerProject(): Promise<DrawingListEntry[]> {
+    return this.db.query<DrawingListEntry>(
+      `SELECT DISTINCT ON (d.project_id) d.id, d.project_id AS "projectId",
+        p.name AS "projectName", d.status, d.version,
+        TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS "submitterName",
+        (d.events -> -1 ->> 'at') AS "updatedAt"
+      FROM engineering_drawings d
+      JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL
+      LEFT JOIN users u ON u.id = d.submitter_id
+      ORDER BY d.project_id, d.version DESC`,
+      { type: QueryTypes.SELECT },
+    );
+  }
 
   list(projectId: string, latestOnly = false, transaction?: Transaction) {
     return this.db.query<EngineeringDrawing>(

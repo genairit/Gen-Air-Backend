@@ -23,6 +23,16 @@ export const DRAWING_CHECKLIST = [
   'פתחים והערות מיוחדות',
 ];
 
+export interface DrawingListEntry {
+  id: string;
+  status: string;
+  version: number;
+  projectId: string;
+  projectName: string;
+  submitterName: string;
+  updatedAt: string | null;
+}
+
 export interface DrawingEvent {
   at: string;
   note: string;

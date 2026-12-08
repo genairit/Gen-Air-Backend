@@ -41,6 +41,10 @@ export class EngineeringDrawingService {
       throw new NotFoundException('התיק אינו זמין');
   }
 
+  listLatestPerProject() {
+    return this.drawings.listLatestPerProject();
+  }
+
   async list(projectId: string) {
     await this.requireProject(projectId);
     return this.drawings.list(projectId);
