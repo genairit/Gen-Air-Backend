@@ -25,6 +25,7 @@ import { ProjectBillModule } from '@Modules/project-bill/project-bill.module';
 import { BoqEstimateModule } from '@Modules/boq-estimate/boq-estimate.module';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 import { ProjectStageModule } from '@Modules/project-stage/project-stage.module';
+import { QuotationScanModule } from '@Modules/quotation-scan/quotation-scan.module';
 import { ProjectMemberModule } from '@Modules/project-member/project-member.module';
 import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.module';
 import { CustomerContactModule } from '@Modules/customer-contact/customer-contact.module';
@@ -53,6 +54,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     CustomerContactModule,
     DriveTemplateFolderModule,
     JennyModule,
+    QuotationScanModule,
     ProjectModule,
     ProjectBillModule,
     ProjectDriveModule,
