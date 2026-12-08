@@ -96,7 +96,14 @@ export const toBoqQuoteLines = (
       line(
         APARTMENTS_AREA,
         APARTMENTS_TITLE,
-        `${type.name} · ${whatIs(type)} · ${scopeName(type, scope)}`,
+        [
+          type.floor?.trim() ? `קומה ${type.floor.trim()}` : '',
+          type.name,
+          whatIs(type),
+          scopeName(type, scope),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         'דירה',
         Math.max(1, Number(type.count) || 1),
         typeResult.ac + typeResult.vent,

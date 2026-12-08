@@ -11,7 +11,7 @@ import {
 const data: IBoqEstimateData = {
   types: [
     { id: 't1', name: 'דירה 24', count: 3, system: 'mc', equip: 'MC-54000' },
-    { id: 't2', name: 'דירת הכנה', count: 0, system: 'prep' },
+    { id: 't2', name: 'דירת הכנה', count: 0, system: 'prep', floor: ' 5 ' },
   ],
 };
 
@@ -58,6 +58,7 @@ describe('toBoqQuoteLines', () => {
   it('treats a missing count as one apartment and names preparation scope', () => {
     expect(lines[1].quantity).toBe('1');
     expect(lines[1].description).toContain('הכנה בלבד');
+    expect(lines[1].description.startsWith('קומה 5 · דירת הכנה')).toBe(true);
   });
 
   it('groups smoke lines by price-list group and keeps the note', () => {

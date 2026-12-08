@@ -89,6 +89,8 @@ export interface IBoqType {
   grS?: string;
   grR?: string;
   pipe?: string;
+  /** Optional floor the type serves; quote lines read "קומה N · name · …". */
+  floor?: string;
   count?: number;
   equip?: string;
   bends?: number;
