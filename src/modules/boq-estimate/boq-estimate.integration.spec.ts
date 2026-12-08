@@ -24,6 +24,7 @@ describe('BOQ estimate on PostgreSQL', () => {
     await db.query(
       `CREATE TABLE projects (id uuid PRIMARY KEY, deleted_at timestamptz)`,
     );
+    await db.query(`CREATE TABLE quotations (id uuid PRIMARY KEY)`);
     await db.query(`CREATE TABLE catalogue_items (sku text, description text, unit text,
       price numeric, capacity_btu int, status text, deleted_at timestamptz)`);
     await db.query(`INSERT INTO users VALUES ('${user.id}')`);
@@ -34,6 +35,15 @@ describe('BOQ estimate on PostgreSQL', () => {
     await db.query(
       readFileSync(
         join(__dirname, '../../../migrations/20261210110000_boq_estimate.sql'),
+        'utf8',
+      ),
+    );
+    await db.query(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../migrations/20261210130000_boq_estimate_quotation.sql',
+        ),
         'utf8',
       ),
     );

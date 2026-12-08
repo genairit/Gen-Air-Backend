@@ -583,6 +583,34 @@ export class QuotationService {
     return version;
   }
 
+  /** Replaces the lines of a draft that a BOQ estimate produced; null when the draft is gone or no longer a draft. */
+  async replaceDraftLines(
+    id: string,
+    lines: IEstimateLine[],
+    actorId: string,
+    transaction: Transaction,
+  ): Promise<number | null> {
+    await this.transactions.lockKey(`quotation-lines:${id}`, transaction);
+    const draft = await this.repository.findById(id, transaction);
+    if (!draft || draft.status !== QUOTATION_STATUS.DRAFT) return null;
+    const sections = await this.sections.list([id], transaction);
+    if (sections.length)
+      await this.items.remove(
+        sections.map((section) => section.id),
+        transaction,
+      );
+    await this.sections.remove([id], transaction);
+    const version = draft.version + 1;
+    await this.writeEngineeringEstimateLines(
+      id,
+      lines,
+      actorId,
+      version,
+      transaction,
+    );
+    return version;
+  }
+
   private async writeEngineeringEstimateLines(
     id: string,
     lines: IEstimateLine[],

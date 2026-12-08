@@ -23,6 +23,11 @@ import type {
   IBoqEstimateResult,
 } from './boq-estimate.interface';
 
+import {
+  type IBoqQuotationResult,
+  BoqEstimateQuotationService,
+} from './boq-estimate-quotation.service';
+
 import { BOQ_XLSX_MIME } from './boq-estimate.constant';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
@@ -39,6 +44,7 @@ export class BoqEstimateController {
   constructor(
     private readonly service: BoqEstimateService,
     private readonly exporter: BoqEstimateExportService,
+    private readonly quotationProducer: BoqEstimateQuotationService,
   ) {}
 
   @Get('boq-estimate/settings')
@@ -123,6 +129,18 @@ export class BoqEstimateController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<void> {
     return this.service.remove(id, user);
+  }
+
+  @Post('boq-estimates/:id/quotation')
+  @RequirePermissions(
+    PERMISSIONS.PROJECT_BOQ_MANAGE,
+    PERMISSIONS.QUOTATIONS_CREATE,
+  )
+  produceQuotation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<IBoqQuotationResult> {
+    return this.quotationProducer.produce(id, user);
   }
 
   @Get('boq-estimates/:id/export')

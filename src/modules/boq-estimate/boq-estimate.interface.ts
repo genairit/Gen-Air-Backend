@@ -190,5 +190,6 @@ export interface IBoqEstimate {
   projectId: string;
   updatedAt: string;
   data: IBoqEstimateData;
+  quotationId: string | null;
   result: IBoqEstimateResult;
 }

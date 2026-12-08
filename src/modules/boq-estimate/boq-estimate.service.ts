@@ -37,6 +37,7 @@ interface IEstimateRow {
   scope: TBoqScope;
   projectId: string;
   data: IBoqEstimateData;
+  quotationId: string | null;
 }
 
 interface ISettingsRow {
@@ -51,7 +52,7 @@ export interface IBoqSettings {
   modelMap: IBoqModelMapEntry[];
 }
 
-const ESTIMATE_COLUMNS = `id, project_id AS "projectId", name, scope, data, updated_at AS "updatedAt"`;
+const ESTIMATE_COLUMNS = `id, project_id AS "projectId", quotation_id AS "quotationId", name, scope, data, updated_at AS "updatedAt"`;
 
 /** Price lists and per-project BOQ estimates; every estimate is priced on the server from the live lists. */
 @Injectable()
@@ -255,6 +256,7 @@ export class BoqEstimateService {
     return {
       id: row.id,
       projectId: row.projectId,
+      quotationId: row.quotationId,
       name: row.name,
       scope: row.scope,
       data: row.data,
