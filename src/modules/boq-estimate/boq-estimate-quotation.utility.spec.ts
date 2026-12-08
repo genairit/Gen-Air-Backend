@@ -3,7 +3,10 @@ import type {
   IBoqEstimateResult,
 } from './boq-estimate.interface';
 
-import { toBoqQuoteLines } from './boq-estimate-quotation.utility';
+import {
+  toBoqQuoteLines,
+  boqCustomerNote,
+} from './boq-estimate-quotation.utility';
 
 const data: IBoqEstimateData = {
   types: [
@@ -70,6 +73,21 @@ describe('toBoqQuoteLines', () => {
   it('names install-only scope', () => {
     expect(toBoqQuoteLines(data, 'install', result)[0].description).toContain(
       'התקנה בלבד',
+    );
+  });
+});
+
+describe('boqCustomerNote', () => {
+  const result = (groups: string[]) =>
+    ({ smoke: groups.map((group) => ({ group })) }) as never;
+
+  it('says what is left out unless the public smoke group is priced', () => {
+    expect(boqCustomerNote(result([]))).toContain('ללא שחרור עשן');
+    expect(boqCustomerNote(result(['שחרור עשן ואוורור ציבורי']))).not.toContain(
+      'ללא שחרור עשן',
+    );
+    expect(boqCustomerNote(result([]))).toMatch(
+      /\nההצעה מבוססת על תוכניות היועץ\.$/,
     );
   });
 });

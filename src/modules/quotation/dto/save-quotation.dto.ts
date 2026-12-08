@@ -9,6 +9,7 @@ import {
   IsString,
   MaxLength,
   ValidateIf,
+  IsOptional,
   IsDateString,
   ArrayMaxSize,
   ValidateNested,
@@ -148,6 +149,11 @@ export class SaveQuotationDto {
   @IsString()
   @MaxLength(5000)
   declare internalNotes: string;
+  /** Omitted by older editors: the stored note stays. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  declare customerNote?: string;
   @IsArray()
   @ArrayMaxSize(MAX_SECTIONS)
   @ValidateNested({ each: true })

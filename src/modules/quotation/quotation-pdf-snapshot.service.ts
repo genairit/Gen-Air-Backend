@@ -100,6 +100,9 @@ export class QuotationPdfSnapshotService {
           : null,
         revision: quotation.version,
       },
+      ...(quotation.customerNote?.trim()
+        ? { customerNote: quotation.customerNote.trim() }
+        : {}),
       terms: {
         ...defaultTerms,
         paymentStages: quotation.paymentSchedule.map(

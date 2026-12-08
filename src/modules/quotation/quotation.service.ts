@@ -455,6 +455,7 @@ export class QuotationService {
     input: CreateQuotationDto,
     actor: IAuthorizedUser,
     transaction: Transaction,
+    customerNote = '',
   ): Promise<string> {
     await this.validateSalesAgent(
       input.salesAgentId ?? null,
@@ -494,6 +495,7 @@ export class QuotationService {
         targetPretaxAmount: null,
         vatRate: DEFAULT_VAT_RATE,
         internalNotes: '',
+        customerNote,
         version: 1,
         acknowledgedWarnings: [],
         createdById: actor.id,
@@ -510,11 +512,17 @@ export class QuotationService {
   async createEngineeringEstimateDraft(
     input: CreateQuotationDto & {
       lines: IEstimateLine[];
+      customerNote?: string;
     },
     actor: IAuthorizedUser,
     transaction: Transaction,
   ): Promise<string> {
-    const id = await this.createDraft(input, actor, transaction);
+    const id = await this.createDraft(
+      input,
+      actor,
+      transaction,
+      input.customerNote,
+    );
     await this.writeEngineeringEstimateLines(
       id,
       input.lines,
@@ -1126,6 +1134,7 @@ export class QuotationService {
         apartmentOfferType: source.apartmentOfferType ?? null,
         saleType: source.saleType ?? null,
         internalNotes: source.internalNotes,
+        customerNote: source.customerNote,
         version: 1,
         acknowledgedWarnings: [],
         createdById: actor.id,

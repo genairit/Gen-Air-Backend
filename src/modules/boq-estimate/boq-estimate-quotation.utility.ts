@@ -63,6 +63,18 @@ const line = (
   source: ESTIMATE_LINE_SOURCE.MANUAL,
 });
 
+const PUBLIC_SMOKE_GROUP = 'שחרור עשן ואוורור ציבורי';
+
+/** The scope wording a quote from a BOQ starts with (the prototype's default note). */
+export const boqCustomerNote = (result: IBoqEstimateResult): string =>
+  [
+    'המחירים כוללים ציוד, התקנה, צנרת גז, מפזרי אוויר, תעלות ואוורור (מפוחים) לפי התוכנית. "הכנה בלבד" כוללת צנרת גז ואוורור בלבד.',
+    result.smoke.some((smoke) => smoke.group === PUBLIC_SMOKE_GROUP)
+      ? ''
+      : ' ללא שחרור עשן (כולל מערכות החניון), לחץ חדרי מדרגות ושרוולי הג"א.',
+    '\nההצעה מבוססת על תוכניות היועץ.',
+  ].join('');
+
 /**
  * Quote lines of a priced BOQ estimate, as the prototype produces them: one line per apartment type
  * (price per apartment, quantity = number of apartments) and the building smoke section grouped by

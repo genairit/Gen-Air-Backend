@@ -225,6 +225,18 @@ it('uses the quotation title and stored number after internal approval in render
   expect(workerPayload()).toHaveProperty('number', '2610-000001');
 });
 
+it('sends the customer note to the worker only when it has text', async (): Promise<void> => {
+  document.customerNote = '  המחירים כוללים התקנה  ';
+  await exportPdf();
+  expect(workerPayload()).toHaveProperty(
+    'customerNote',
+    'המחירים כוללים התקנה',
+  );
+  document.customerNote = '   ';
+  await exportPdf();
+  expect(workerPayload()).not.toHaveProperty('customerNote');
+});
+
 it('captures v2 naming inputs once alongside the final publication filename', async (): Promise<void> => {
   document.projectId = project.id;
   const snapshot = await capture();

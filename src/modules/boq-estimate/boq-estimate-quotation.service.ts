@@ -5,10 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import {
+  toBoqQuoteLines,
+  boqCustomerNote,
+} from './boq-estimate-quotation.utility';
+
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { BoqEstimateService } from './boq-estimate.service';
-import { toBoqQuoteLines } from './boq-estimate-quotation.utility';
 import { ProviderNames } from '@Providers/database/provider-names';
 import { QuotationService } from '@Modules/quotation/quotation.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -79,7 +83,12 @@ export class BoqEstimateQuotationService {
         }
       }
       const quotationId = await this.quotations.createEngineeringEstimateDraft(
-        { projectId: estimate.projectId, customerId, lines },
+        {
+          lines,
+          customerId,
+          projectId: estimate.projectId,
+          customerNote: boqCustomerNote(estimate.result),
+        },
         actor,
         transaction,
       );
