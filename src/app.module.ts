@@ -8,6 +8,7 @@ import { JennyModule } from '@Modules/jenny/jenny.module';
 import { StockModule } from '@Modules/stock/stock.module';
 import { TrashModule } from '@Modules/trash/trash.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { BackupModule } from '@Modules/backup/backup.module';
 import { AddressModule } from '@Modules/address/address.module';
 import { ProjectModule } from '@Modules/project/project.module';
 import { TrackingModule } from '@Modules/tracking/tracking.module';
@@ -70,6 +71,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     FollowUpModule,
     ProjectQuestionnaireModule,
     BoqEstimateModule,
+    BackupModule,
     CataloguePriceChangeModule,
     ProjectExecutionModule,
     ProjectProgressModule,
