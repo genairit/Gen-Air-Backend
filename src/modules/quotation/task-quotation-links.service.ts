@@ -72,7 +72,7 @@ export class TaskQuotationLinksService {
     transaction?: Transaction,
   ): Promise<ITaskQuotationSummary[]> {
     return this.database.query<ITaskQuotationSummary>(
-      `SELECT q.id,q.number,q.status,l.is_primary AS "isPrimary" FROM task_quotation_links l JOIN quotations q ON q.id=l.quotation_id AND q.deleted_at IS NULL WHERE l.task_id=$taskId ORDER BY l.is_primary DESC,l.created_at,l.quotation_id`,
+      `SELECT q.id,q.number,q.status,l.is_primary AS "isPrimary",EXISTS (SELECT 1 FROM quotation_customer_deliveries d WHERE d.quotation_id=q.id) AS "isSent" FROM task_quotation_links l JOIN quotations q ON q.id=l.quotation_id AND q.deleted_at IS NULL WHERE l.task_id=$taskId ORDER BY l.is_primary DESC,l.created_at,l.quotation_id`,
       { bind: { taskId }, transaction, type: QueryTypes.SELECT },
     );
   }

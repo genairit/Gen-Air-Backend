@@ -7,6 +7,8 @@ export interface ITaskQuotationSummary {
   number: string;
   isPrimary: boolean;
   status: TQuotationStatus;
+  /** The customer was sent this quotation at least once. */
+  isSent: boolean;
 }
 export interface IQuotationTaskLink {
   title: string;
