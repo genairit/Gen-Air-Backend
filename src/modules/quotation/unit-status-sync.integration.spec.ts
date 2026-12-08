@@ -3,6 +3,7 @@ import { TIME_UNITS } from '@Constants/time.constant';
 import { UnitStatusSyncService, UNIT_STATUS } from './unit-status-sync.service';
 import { EmbeddedPostgresFixture } from '../../testing/embedded-postgres.fixture';
 import type { ActivityLogService } from '@Modules/activity-log/activity-log.service';
+import { ProjectMilestoneTriggerService } from '@Modules/project-bill/project-milestone-trigger.service';
 
 jest.setTimeout(TIME_UNITS.MINUTE_MS);
 
@@ -44,9 +45,16 @@ describe('apartment status follows its quote', () => {
     service = new UnitStatusSyncService(
       postgres.database(),
       activity as unknown as ActivityLogService,
+      new ProjectMilestoneTriggerService(postgres.database()),
     );
     await run(`CREATE TABLE projects (id uuid PRIMARY KEY, parent_project_id uuid,
       unit_status text, deleted_at timestamptz, updated_at timestamptz)`);
+    await run(`CREATE TABLE project_payment_milestones (id serial PRIMARY KEY, project_id uuid,
+      trigger_event text, is_reached boolean DEFAULT false, updated_at timestamptz)`);
+    await run(
+      `INSERT INTO project_payment_milestones (project_id, trigger_event) VALUES ($b, 'sign'), ($b, 'end')`,
+      { b: building },
+    );
     await run(
       `CREATE TABLE quotations (id uuid PRIMARY KEY, project_id uuid, apartment_offer_type text)`,
     );
@@ -102,5 +110,16 @@ describe('apartment status follows its quote', () => {
     await reset(null);
     await sync(randomUUID(), 'sent');
     expect(await status()).toBeNull();
+  });
+
+  it('an accepted quote is the signing: the building\'s "sign" stage falls due, other stages stay', async () => {
+    await sync(quote, 'accepted');
+    const [rows] = (await run(
+      `SELECT trigger_event AS e, is_reached AS r FROM project_payment_milestones ORDER BY id`,
+    )) as unknown as [{ e: string; r: boolean }[]];
+    expect(rows).toEqual([
+      { e: 'sign', r: true },
+      { e: 'end', r: false },
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { ProjectDeveloperOrderService } from './project-developer-order.service';
 import type { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
+import type { ProjectMilestoneTriggerService } from './project-milestone-trigger.service';
 import type { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -48,12 +49,14 @@ const setUp = () => {
   const transactions = {
     run: jest.fn((work) => work(transaction)),
   };
+  const milestones = { reach: jest.fn().mockResolvedValue(0) };
   const service = new ProjectDeveloperOrderService(
     repository as unknown as ProjectDeveloperOrderRepository,
     transactions as unknown as DatabaseTransactionService,
+    milestones as unknown as ProjectMilestoneTriggerService,
   );
 
-  return { service, repository };
+  return { service, repository, milestones };
 };
 
 describe('ProjectDeveloperOrderService', () => {
@@ -126,10 +129,15 @@ describe('ProjectDeveloperOrderService', () => {
 
   describe('create', () => {
     it('makes the first order of a building the main order', async () => {
-      const { service, repository } = setUp();
+      const { service, repository, milestones } = setUp();
 
       await service.create(PROJECT_ID, { amount: '100' });
 
+      expect(milestones.reach).toHaveBeenCalledWith(
+        PROJECT_ID,
+        'sign',
+        transaction,
+      );
       expect(repository.clearMain).toHaveBeenCalledWith(
         PROJECT_ID,
         transaction,

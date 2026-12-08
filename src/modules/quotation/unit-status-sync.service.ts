@@ -4,6 +4,7 @@ import { QueryTypes, type Transaction } from 'sequelize';
 import { ProviderNames } from '@Providers/database/provider-names';
 import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
+import { ProjectMilestoneTriggerService } from '@Modules/project-bill/project-milestone-trigger.service';
 
 export const UNIT_STATUS = {
   NOT_CONTACTED: 'טרם פנינו',
@@ -34,6 +35,7 @@ export class UnitStatusSyncService {
   constructor(
     @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
     private readonly activity: ActivityLogService,
+    private readonly milestones: ProjectMilestoneTriggerService,
   ) {}
 
   async sync(
@@ -43,6 +45,9 @@ export class UnitStatusSyncService {
     transaction: Transaction,
   ): Promise<void> {
     const accepted = event === 'accepted';
+    if (accepted) {
+      await this.markSigned(quotationId, transaction);
+    }
     const moved = await this.sequelize.query<IMovedUnit>(
       `UPDATE projects p SET unit_status = (
            CASE WHEN $accepted THEN
@@ -80,6 +85,21 @@ export class UnitStatusSyncService {
         actorId,
         unit.id,
       );
+    }
+  }
+
+  /** An accepted quote is the signing: collection stages waiting for "בחתימה / מקדמה" fall due (prototype MS_TRIG sign). */
+  private async markSigned(
+    quotationId: string,
+    transaction: Transaction,
+  ): Promise<void> {
+    const rows = await this.sequelize.query<{ projectId: string | null }>(
+      `SELECT project_id AS "projectId" FROM quotations WHERE id = $quotationId`,
+      { transaction, type: QueryTypes.SELECT, bind: { quotationId } },
+    );
+    const projectId = rows[0]?.projectId;
+    if (projectId) {
+      await this.milestones.reach(projectId, 'sign', transaction);
     }
   }
 }

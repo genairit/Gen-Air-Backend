@@ -76,6 +76,7 @@ import { GetProjectsByFilterDto } from './dto/get-by-filter.dto';
 import { PROJECT_CODE } from './constants/project-code.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
+import { PROJECT_PHASES } from './constants/project-phase.constant';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { ProjectApartmentService } from './project-apartment.service';
 import { hasAddressChanges } from './utilities/project-intake.utility';
@@ -480,6 +481,15 @@ export class ProjectService {
 
       await this.applyStageChange(stageChange, transaction);
     });
+
+    if (
+      changes.phase === PROJECT_PHASES.DONE &&
+      project.phase !== changes.phase
+    ) {
+      this.eventEmitter.emit(DOMAIN_EVENTS.PROJECT_PHASE_DONE, {
+        projectId: id,
+      });
+    }
 
     return this.getById(id);
   }
