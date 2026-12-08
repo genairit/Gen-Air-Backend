@@ -8,6 +8,7 @@ import {
 import isEmail from 'validator/lib/isEmail';
 import type { Transaction } from 'sequelize';
 import { createHash, randomUUID } from 'node:crypto';
+import { UnitStatusSyncService } from './unit-status-sync.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { PublicationRepository } from '@Modules/quotation-publication/publication.repository';
@@ -50,6 +51,7 @@ export class QuotationCustomerDeliveryService {
     private readonly transactions: DatabaseTransactionService,
     private readonly drive: GoogleDriveService,
     private readonly transport: QuotationEmailTransport,
+    private readonly unitStatus: UnitStatusSyncService,
   ) {}
 
   async recipients(id: string, transaction?: Transaction) {
@@ -231,6 +233,7 @@ export class QuotationCustomerDeliveryService {
       { id, version, operationId, recipient, actorId },
       transaction,
     );
+    await this.unitStatus.sync(id, 'sent', actorId, transaction);
   }
 
   private async alreadySent(
@@ -303,6 +306,8 @@ export class QuotationCustomerDeliveryService {
           { id, version, actorId },
           transaction,
         );
+      if (!delivery.acceptedAt)
+        await this.unitStatus.sync(id, 'accepted', actorId, transaction);
       return this.history(id, transaction);
     });
   }

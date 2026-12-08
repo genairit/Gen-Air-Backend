@@ -12,6 +12,7 @@ import {
 
 import { mock } from 'jest-mock-extended';
 import { readFile } from 'node:fs/promises';
+import type { UnitStatusSyncService } from './unit-status-sync.service';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
@@ -55,6 +56,7 @@ async function approvedQuotation() {
     transactions,
     drive,
     transport,
+    mock<UnitStatusSyncService>(),
   );
   return { cycle, id, service, transport };
 }

@@ -7,6 +7,7 @@ import { QuotationController } from './quotation.controller';
 import { QuotationPdfService } from './quotation-pdf.service';
 import { ProjectModule } from '@Modules/project/project.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
+import { UnitStatusSyncService } from './unit-status-sync.service';
 import { QuotationExportService } from './quotation-export.service';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { UserRoleModule } from '@Modules/user-role/user-role.module';
@@ -71,6 +72,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     ArchitectPlanPricingService,
     ArchitectPlanProcessingService,
     QuotationCustomerDeliveryService,
+    UnitStatusSyncService,
     QuotationEmailTransport,
     TaskQuotationLinksService,
     QuotationRepository,
