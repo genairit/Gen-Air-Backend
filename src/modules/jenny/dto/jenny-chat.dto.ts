@@ -6,6 +6,7 @@ import {
   IsString,
   MaxLength,
   IsNotEmpty,
+  ValidateIf,
   ArrayMaxSize,
   ArrayMinSize,
   ValidateNested,
@@ -28,9 +29,10 @@ export class JennyContextDto {
   @IsIn(JENNY_CONTEXT_TYPE_VALUES)
   declare type: JennyContextType;
 
+  @ValidateIf((context: JennyContextDto) => context.type !== 'workspace')
   @IsNotEmpty()
   @IsUUID()
-  declare id: string;
+  declare id?: string;
 }
 
 export class JennyMessageDto {
