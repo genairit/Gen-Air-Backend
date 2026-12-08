@@ -300,6 +300,7 @@ it('clones a secondary through the real clone path, protects save context and re
     mock(),
     mock(),
     mock(),
+    mock(),
   );
   const first = await current.createForTask(taskId, actor);
   const draft = await current.getById(first.quotationId);

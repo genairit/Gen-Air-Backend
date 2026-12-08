@@ -15,6 +15,7 @@ import { CustomerMergeService } from './customer-merge.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { CustomerProjectLinkService } from './customer-project-link.service';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { PRIORITY_SYNC_STATUSES } from './constants/priority-sync-status.constant';
 import { PROJECT_DETAIL_FIELD_SETS } from '@Constants/project-detail-field-set.constant';
 import { createCustomerDependencyFixtures } from '@Modules/customer-contact/testing/customer-dependencies.fixture';
@@ -53,6 +54,10 @@ describe('CRM-only customer creation API', () => {
         CustomerService,
         { provide: CustomerProjectLinkService, useValue: {} },
         { provide: CustomerMergeService, useValue: {} },
+        {
+          provide: ActivityLogService,
+          useValue: { recordEvent: jest.fn().mockResolvedValue(undefined) },
+        },
         ...dependencies.providers,
         { provide: CustomerRepository, useValue: customerRepository },
         { provide: APP_GUARD, useClass: AuthGuard },

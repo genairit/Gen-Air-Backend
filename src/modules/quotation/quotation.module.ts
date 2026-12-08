@@ -14,6 +14,7 @@ import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { ArchitectQuotationService } from './architect-quotation.service';
 import { QuotationSelectionService } from './quotation-selection.service';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { ArchitectEstimateWriter } from './architect-estimate-writer.service';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
@@ -40,6 +41,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
 @Module({
   imports: [
     ConfigModule,
+    ActivityLogModule,
     RolePermissionModule,
     PublicationDestinationModule,
     GoogleDriveModule,

@@ -6,9 +6,10 @@ import { CustomerMergeService } from './customer-merge.service';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { CustomerOwnContactService } from './customer-own-contact.service';
 import { CustomerProjectLinkService } from './customer-project-link.service';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, ActivityLogModule],
   controllers: [CustomerController],
   providers: [
     CustomerService,

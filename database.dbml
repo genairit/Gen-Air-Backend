@@ -971,6 +971,7 @@ Table activity_logs {
   entity_id   uuid         [not null]
   project_id  uuid         [ref: > projects.id]
   text        varchar(500) [not null]
+  kind        varchar(10)  [not null, default: 'event', note: 'event (automatic) or note (hand-written, editable by its author)']
   actor_id    uuid         [ref: > users.id]
   created_at  timestamptz  [not null, default: `now()`]
   updated_at  timestamptz  [not null, default: `now()`]

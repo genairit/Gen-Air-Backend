@@ -153,3 +153,61 @@ describe('ActivityLogService entity logs', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 });
+
+describe('ActivityLogService notes and events', () => {
+  const repository = mock<ActivityLogRepository>();
+  const service = new ActivityLogService(repository);
+  const actor = (id: string, permissions: string[]) =>
+    ({ id, permissions }) as unknown as IAuthorizedUser;
+  const note = (over: object) =>
+    ({
+      id: 'n1',
+      kind: 'note',
+      actorId: 'author',
+      entityType: ActivityEntityType.CUSTOMER,
+      ...over,
+    }) as never;
+
+  beforeEach(() => jest.resetAllMocks());
+
+  it('lets the author edit their note', async () => {
+    repository.findById.mockResolvedValue(note({}));
+
+    await service.updateNote(
+      'n1',
+      'new',
+      actor('author', ['customers.update']),
+    );
+
+    expect(repository.updateText.mock.calls[0]).toEqual(['n1', 'new']);
+  });
+
+  it('refuses another user without settings.manage but allows a manager', async () => {
+    repository.findById.mockResolvedValue(note({}));
+
+    await expect(
+      service.deleteNote('n1', actor('other', ['customers.update'])),
+    ).rejects.toThrow(ForbiddenException);
+    await service.deleteNote(
+      'n1',
+      actor('other', ['customers.update', 'settings.manage']),
+    );
+    expect(repository.remove.mock.calls[0]).toEqual(['n1']);
+  });
+
+  it('does not touch automatic events', async () => {
+    repository.findById.mockResolvedValue(note({ kind: 'event' }));
+
+    await expect(
+      service.updateNote('n1', 'x', actor('author', ['customers.update'])),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('never fails the caller when an event cannot be written', async () => {
+    repository.create.mockRejectedValue(new Error('db down'));
+
+    await expect(
+      service.recordEvent(ActivityEntityType.TASK, 't1', 'x', 'u1'),
+    ).resolves.toBeUndefined();
+  });
+});

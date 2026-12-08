@@ -6,12 +6,14 @@ import { UserModule } from '@Modules/user/user.module';
 import { ProjectModule } from '@Modules/project/project.module';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { QuotationModule } from '@Modules/quotation/quotation.module';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { EngineeringFileService } from './engineering-file/engineering-file.service';
 import { EngineeringFileRepository } from './engineering-file/engineering-file.repository';
 import { EngineeringFileController } from './engineering-file/engineering-file.controller';
 
 @Module({
   imports: [
+    ActivityLogModule,
     QuotationModule,
     DatabaseModule,
     TaskDataModule,

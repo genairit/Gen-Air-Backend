@@ -1,8 +1,14 @@
 import {
   Injectable,
   NotFoundException,
+  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+
+import {
+  hasPermission,
+  assertPermissions,
+} from '@Utilities/permission.utility';
 
 import {
   ActivityEntityType,
@@ -23,13 +29,15 @@ import {
 } from './interfaces/activity-log.interface';
 
 import { Transaction } from 'sequelize';
-import { assertPermissions } from '@Utilities/permission.utility';
+import { TypedLogger } from '@Logger/logger.service';
+import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ActivityLogRepository } from './activity-log.repository';
 import { Project } from '@Modules/project/entities/project.entity';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 
 @Injectable()
 export class ActivityLogService {
+  private readonly logger = new TypedLogger(ActivityLogService.name);
   constructor(private readonly activityLogRepository: ActivityLogRepository) {}
 
   record(
@@ -56,6 +64,7 @@ export class ActivityLogService {
       text,
       actorId,
       projectId,
+      kind: 'note',
       entityId: projectId,
       entityType: ActivityEntityType.PROJECT,
     });
@@ -102,8 +111,73 @@ export class ActivityLogService {
       text,
       entityId,
       entityType,
+      kind: 'note',
       projectId: null,
       actorId: actor.id,
     });
+  }
+
+  /** Records an automatic event; a failure to log never fails the action that caused it. */
+  async recordEvent(
+    entityType: ActivityEntityType,
+    entityId: string,
+    text: string,
+    actorId: string | null,
+    projectId: string | null = null,
+  ): Promise<void> {
+    try {
+      await this.record({
+        text,
+        actorId,
+        entityId,
+        projectId,
+        entityType,
+        kind: 'event',
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Activity event could not be recorded',
+        error,
+      });
+    }
+  }
+
+  async updateNote(
+    id: string,
+    text: string,
+    actor: IAuthorizedUser,
+  ): Promise<void> {
+    await this.ownedNote(id, actor);
+    await this.activityLogRepository.updateText(
+      id,
+      text.slice(0, ACTIVITY_TEXT_MAX_LENGTH),
+    );
+  }
+
+  async deleteNote(id: string, actor: IAuthorizedUser): Promise<void> {
+    await this.ownedNote(id, actor);
+    await this.activityLogRepository.remove(id);
+  }
+
+  /** Only hand-written notes change, by their author or a settings manager, with write access to the entity. */
+  private async ownedNote(id: string, actor: IAuthorizedUser): Promise<void> {
+    const entry = await this.activityLogRepository.findById(id);
+    if (!entry || entry.kind !== 'note') {
+      throw new NotFoundException('ההערה אינה זמינה');
+    }
+    const write =
+      entry.entityType === ActivityEntityType.PROJECT
+        ? PERMISSIONS.PROJECTS_UPDATE
+        : ENTITY_LOG_RULES[entry.entityType as TEntityLogType]?.write;
+    if (!write) {
+      throw new NotFoundException('ההערה אינה זמינה');
+    }
+    assertPermissions(actor, write);
+    if (
+      entry.actorId !== actor.id &&
+      !hasPermission(actor, PERMISSIONS.SETTINGS_MANAGE)
+    ) {
+      throw new ForbiddenException('אפשר לערוך רק הערות שכתבת');
+    }
   }
 }

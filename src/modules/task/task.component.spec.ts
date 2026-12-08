@@ -30,6 +30,7 @@ import { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { ITask, TTaskUpdateAttributes } from './interfaces/task.interface';
 import { TASK_SORTS, TASK_SORT_VALUES } from './constants/task-sort.constant';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { TaskStatusTransitionRepository } from './task-status-transition.repository';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -142,6 +143,10 @@ describe('Task HTTP permission boundaries', () => {
       controllers: [TaskController],
       providers: [
         { provide: QuotationService, useValue: {} },
+        {
+          provide: ActivityLogService,
+          useValue: { recordEvent: jest.fn().mockResolvedValue(undefined) },
+        },
         TaskService,
         { provide: TaskRepository, useValue: repository },
         { provide: TaskStatusTransitionRepository, useValue: transitions },

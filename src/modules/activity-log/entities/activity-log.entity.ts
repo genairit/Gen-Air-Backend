@@ -57,6 +57,10 @@ export class ActivityLog
   })
   declare text: string;
 
+  @Default('event')
+  @Column({ allowNull: false, type: DataType.STRING(10) })
+  declare kind: 'event' | 'note';
+
   @Column(DataType.UUID)
   declare actorId: string | null;
 

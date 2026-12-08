@@ -21,9 +21,11 @@ import { QuotationService } from '../../modules/quotation/quotation.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { QuotationController } from '../../modules/quotation/quotation.controller';
 import { QuotationPdfService } from '../../modules/quotation/quotation-pdf.service';
+import { ActivityLogService } from '../../modules/activity-log/activity-log.service';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import { QUOTATION_STATUS } from '../../modules/quotation/constants/quotation.constant';
+import { QuotationExportService } from '../../modules/quotation/quotation-export.service';
 import { ArchitectQuotationService } from '@Modules/quotation/architect-quotation.service';
 import { CatalogueItemController } from '@Modules/catalogue-item/catalogue-item.controller';
 import { QuotationRuleController } from '@Modules/quotation-rule/quotation-rule.controller';
@@ -201,6 +203,11 @@ beforeAll(async () => {
       { provide: ArchitectAnalysisRepository, useValue: {} },
       { provide: ArchitectQuotationService, useValue: {} },
       { provide: CommercialIntakeRepository, useValue: {} },
+      { provide: QuotationExportService, useValue: {} },
+      {
+        provide: ActivityLogService,
+        useValue: { recordEvent: jest.fn().mockResolvedValue(undefined) },
+      },
       { provide: CatalogueItemService, useValue: catalogue },
       { provide: QuotationRuleService, useValue: rules },
     ],

@@ -42,7 +42,7 @@ export class ActivityLogRepository {
     }
 
     return database.query<IEntityLogEntry>(
-      `SELECT log.id, log.text, log.created_at AS "createdAt",
+      `SELECT log.id, log.text, log.kind, log.actor_id AS "actorId", log.created_at AS "createdAt",
               NULLIF(TRIM(CONCAT(actor.first_name, ' ', actor.last_name)), '') AS "actorName"
          FROM activity_logs log
          LEFT JOIN users actor ON actor.id = log.actor_id
@@ -51,6 +51,18 @@ export class ActivityLogRepository {
         LIMIT ${ACTIVITY_LOG_MAX_ROWS}`,
       { bind: { entityType, entityId }, type: QueryTypes.SELECT },
     );
+  }
+
+  findById(id: string): Promise<ActivityLog | null> {
+    return ActivityLog.findByPk(id);
+  }
+
+  async updateText(id: string, text: string): Promise<void> {
+    await ActivityLog.update({ text }, { where: { id } });
+  }
+
+  async remove(id: string): Promise<void> {
+    await ActivityLog.destroy({ where: { id } });
   }
 
   /** Whether the row exists and is not deleted; the table name comes from a fixed whitelist. */

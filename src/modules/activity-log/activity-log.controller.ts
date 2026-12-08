@@ -2,8 +2,11 @@ import {
   Get,
   Post,
   Body,
+  Patch,
   Query,
   Param,
+  Delete,
+  HttpCode,
   Controller,
   ParseUUIDPipe,
 } from '@nestjs/common';
@@ -22,6 +25,7 @@ import {
 import { ParseEnumPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { ActivityLogService } from './activity-log.service';
+import { UpdateActivityNoteDto } from './dto/update-note.dto';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { GetActivityLogsDto } from './dto/get-activity-logs.dto';
 import { CreateEntityNoteDto } from './dto/create-entity-note.dto';
@@ -81,6 +85,27 @@ export class ActivityLogController {
       dto.text,
       user,
     );
+  }
+
+  @Patch(':id')
+  @HttpCode(204)
+  @RequirePermissions()
+  updateNote(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateActivityNoteDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<void> {
+    return this.activityLogService.updateNote(id, dto.text, user);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @RequirePermissions()
+  deleteNote(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<void> {
+    return this.activityLogService.deleteNote(id, user);
   }
 
   @Get()

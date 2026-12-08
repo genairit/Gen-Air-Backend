@@ -59,13 +59,16 @@ import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { canProcessArchitectUpload } from './constants/architect-quotation.constant';
 import { RetryQuotationPublicationDto } from './dto/retry-quotation-publication.dto';
 import { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
+import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
 import { commercialCostingWorkbook } from './commercial-pricing/commercial-costing-workbook';
 import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
 import { ExpectedCommercialSheetsDto } from './commercial-pricing/expected-commercial-sheets.dto';
+import { ACTIVITY_EVENT_TEXT } from '@Modules/activity-log/constants/activity-event-text.constant';
 
 @Controller('quotation')
 export class QuotationController {
@@ -77,6 +80,7 @@ export class QuotationController {
     private readonly architectQuotation: ArchitectQuotationService,
     private readonly commercialIntakes: CommercialIntakeRepository,
     private readonly exports: QuotationExportService,
+    private readonly activity: ActivityLogService,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -410,6 +414,12 @@ export class QuotationController {
     user: IAuthorizedUser,
   ): ReturnType<QuotationService['create']> {
     const quotation = await this.service.create(input, user);
+    await this.activity.recordEvent(
+      ActivityEntityType.QUOTATION,
+      quotation.id,
+      ACTIVITY_EVENT_TEXT.QUOTATION_CREATED,
+      user.id,
+    );
     return this.service.projectDetailsForActor(quotation, user);
   }
   @Post(':id/clone-recommended')

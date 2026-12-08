@@ -7,6 +7,7 @@ export interface IActivityLog {
   updatedAt: Date;
   entityId: string;
   actorId: string | null;
+  kind: 'event' | 'note';
   projectId: string | null;
   entityType: ActivityEntityType;
 }
@@ -14,7 +15,8 @@ export interface IActivityLog {
 export type TActivityLogWrite = Pick<
   IActivityLog,
   'text' | 'actorId' | 'entityId' | 'projectId' | 'entityType'
->;
+> &
+  Partial<Pick<IActivityLog, 'kind'>>;
 
 export interface IActivityLogFilter {
   entityId: string | null;
@@ -48,5 +50,7 @@ export interface IEntityLogEntry {
   id: string;
   text: string;
   createdAt: Date;
+  kind: 'event' | 'note';
+  actorId: string | null;
   actorName: string | null;
 }
