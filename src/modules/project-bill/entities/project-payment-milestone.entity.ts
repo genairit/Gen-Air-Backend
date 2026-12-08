@@ -17,6 +17,7 @@ import {
 
 import { Project } from '@Modules/project/entities/project.entity';
 import { PROJECT_MILESTONE } from '../constants/project-payment-milestone.constant';
+import type { MilestoneTriggerType } from '../constants/project-payment-milestone.constant';
 
 @Table({ tableName: 'project_payment_milestones' })
 export class ProjectPaymentMilestone
@@ -47,6 +48,10 @@ export class ProjectPaymentMilestone
   @Default(false)
   @Column({ allowNull: false, type: DataType.BOOLEAN })
   declare isReached: boolean;
+
+  @Default('manual')
+  @Column({ allowNull: false, type: DataType.STRING(20) })
+  declare triggerEvent: MilestoneTriggerType;
 
   @CreatedAt
   declare createdAt: Date;

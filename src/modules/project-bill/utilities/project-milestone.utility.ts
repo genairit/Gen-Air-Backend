@@ -80,6 +80,7 @@ export const toMilestoneWrites = (
     label: milestone.label,
     percent: milestone.percent,
     isReached: milestone.isReached,
+    triggerEvent: milestone.triggerEvent ?? 'manual',
   }));
 
 export const toDueNow = (
