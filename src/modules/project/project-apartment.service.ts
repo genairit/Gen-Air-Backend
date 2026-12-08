@@ -39,6 +39,7 @@ import { CURSOR_DIRECTIONS } from '@Constants/pagination.constant';
 import { EMPTY_CONTACT } from './constants/project-intake.constant';
 import { resolveApartment } from './utilities/project-inheritance.utility';
 import { GetApartmentsByFilterDto } from './dto/get-apartments-by-filter.dto';
+import { defaultApartmentOwnership } from './utilities/tama-apartments.utility';
 import { toProjectStageCounts } from './utilities/project-stage-counts.utility';
 import { EMPTY_CUSTOMER_DETAILS } from './constants/project-customer-details.constant';
 
@@ -85,7 +86,12 @@ export class ProjectApartmentService {
       ...EMPTY_CUSTOMER_DETAILS,
       ...EMPTY_CONTACT,
       customerId: apartment.customerId,
-      apartmentOwnership: apartment.apartmentOwnership ?? null,
+      apartmentOwnership:
+        apartment.apartmentOwnership ??
+        defaultApartmentOwnership(
+          building.tamaApartments,
+          apartment.customerApartment,
+        ),
       apartmentCredit: apartment.apartmentCredit ?? null,
       developerAgreedPrice: apartment.developerAgreedPrice ?? null,
       customerBuilding: apartment.customerBuilding ?? null,

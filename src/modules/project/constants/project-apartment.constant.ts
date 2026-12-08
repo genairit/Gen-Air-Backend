@@ -50,6 +50,7 @@ export const DEVELOPER_ORDER_FIELDS = [
   'developerRetentionTerms',
   'developerInsuranceTerms',
   'tenantSheetUrl',
+  'tamaApartments',
 ] as const satisfies readonly (keyof UpdateProjectDto)[];
 
 export const APARTMENT_REQUIRED_FIELDS: readonly (keyof UpdateProjectDto)[] = [

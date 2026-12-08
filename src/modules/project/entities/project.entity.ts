@@ -93,6 +93,9 @@ export class Project
   @Column(DataType.STRING(APARTMENT_COMMERCIAL.UNIT_STATUS_MAX_LENGTH))
   declare unitStatus: string | null;
 
+  @Column(DataType.STRING(APARTMENT_COMMERCIAL.TAMA_LIST_MAX_LENGTH))
+  declare tamaApartments: string | null;
+
   @PrimaryKey
   @Default(DataType.UUIDV4)
   @Column(DataType.UUID)

@@ -217,6 +217,7 @@ Table projects {
   apartment_credit numeric [note: 'Optional nonnegative ILS amount; at most 2 decimal places; blank remains null']
   developer_agreed_price numeric [note: 'Apartments only: the price agreed with the developer for this apartment (הזמנת יזם), ILS, at most 2 decimal places']
   customer_building varchar(10) [note: 'Apartments only: building letter or number inside the project, informational; apartment numbers stay unique per project']
+  tama_apartments varchar(500) [note: 'Buildings only: TAMA 38 apartment numbers ("19,20,25-28"; "אין" = none); drives the default owner type of new apartments']
   unit_status varchar(60) [note: 'Apartments only: status from the admin list in settings (prototype unit statuses); free text so a renamed status keeps old values']
   developer_profit_pct numeric [note: 'Buildings only: developer profit percentage, 0 to 100']
   developer_payment_terms varchar(500) [note: 'Buildings only: payment terms with the developer']
