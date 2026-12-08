@@ -270,6 +270,7 @@ describe('Engineering estimate listing amounts', (): void => {
     updatedAt: new Date(),
     status: 'draft',
     projectId: null,
+    projectName: null,
     areas: [],
     scope: ESTIMATE_SCOPE.HVAC,
     createdByName: 'כפיר מור',

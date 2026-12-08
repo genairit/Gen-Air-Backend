@@ -24,7 +24,7 @@ describe('engineering estimate project listing on PostgreSQL', () => {
   beforeAll(async () => {
     const database = await postgres.start();
     await database.query(`
-      CREATE TABLE projects (id uuid PRIMARY KEY, deleted_at timestamptz);
+      CREATE TABLE projects (id uuid PRIMARY KEY, name text, deleted_at timestamptz);
       CREATE TABLE engineering_estimates (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         name text, project_id uuid, created_by_id uuid, updated_at timestamptz, version integer DEFAULT 1,
         contents jsonb NOT NULL DEFAULT '{"scope":"hvac","areas":[]}');
@@ -34,7 +34,7 @@ describe('engineering estimate project listing on PostgreSQL', () => {
       CREATE TABLE quotation_projects (quotation_id uuid, project_id uuid, is_primary boolean);
     `);
     await database.query(
-      'INSERT INTO projects VALUES ($projectId, NULL), ($otherProjectId, NULL), ($deletedProjectId, now())',
+      "INSERT INTO projects VALUES ($projectId, 'פרויקט א', NULL), ($otherProjectId, 'פרויקט ב', NULL), ($deletedProjectId, 'נמחק', now())",
       { bind: { projectId, otherProjectId, deletedProjectId } },
     );
     await database.query("INSERT INTO users VALUES ($actorId, 'כפיר', 'מור')", {
