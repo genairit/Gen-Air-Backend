@@ -20,6 +20,7 @@ import { UserService } from '@Modules/user/user.service';
 import defaultTerms from './constants/quotation-pdf-terms.json';
 import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
+import { isOptionLine } from './utilities/quotation-option-line.utility';
 import { quotationView } from './utilities/quotation-calculation.utility';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
 import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
@@ -177,6 +178,9 @@ export class QuotationPdfSnapshotService {
               .times(item.quotedPrice)
               .toFixed(2),
             capacityBtu: item.capacityBtu,
+            ...(isOptionLine(item.quantity, item.quotedPrice) && {
+              isOption: true,
+            }),
           })),
         })),
         totals: {
