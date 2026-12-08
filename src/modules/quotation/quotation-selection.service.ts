@@ -49,8 +49,8 @@ export class QuotationSelectionService {
       catalogueItems.map((item) => [item.id, item]),
     );
     const snapshots = selections.map(({ section, item, displayOrder }) => {
-      if (!new Decimal(item.quantity).gt(0)) {
-        throw new BadRequestException('כמות חייבת להיות גדולה מאפס');
+      if (new Decimal(item.quantity).isNegative()) {
+        throw new BadRequestException('כמות לא יכולה להיות שלילית');
       }
       const catalogue = catalogueById.get(item.catalogueItemId);
       if (!catalogue) {
