@@ -14,6 +14,8 @@ export interface IQuotationItem {
   circuit: string | null;
   deletedAt: Date | null;
   catalogueStatus: string;
+  /** The catalogue wording at read time, so a client can mark the words a person added; absent on approved snapshots. */
+  catalogueDescription?: string;
   catalogueItemId: string;
   includesRemote: boolean;
   controlKind: string | null;

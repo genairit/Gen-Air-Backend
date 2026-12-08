@@ -1727,7 +1727,12 @@ export class QuotationService {
       transaction,
     );
     const primaryProjects = await this.links.primaryProjects(ids, transaction);
-    const statuses = new Map(catalogue.map((item) => [item.id, item.status]));
+    const statuses = new Map(
+      catalogue.map((item) => [
+        item.id,
+        { status: item.status, description: item.description },
+      ]),
+    );
     const documents = page.map((row) => ({
       ...row.toJSON(),
       projectId: primaryProjects.get(row.id)?.id ?? null,
@@ -1854,12 +1859,17 @@ export class QuotationService {
       ),
       transaction,
     );
-    const statuses = new Map(rows.map((item) => [item.id, item.status]));
+    const statuses = new Map(
+      rows.map((item) => [
+        item.id,
+        { status: item.status, description: item.description },
+      ]),
+    );
     return this.overlayCatalogueStatuses(quotation, statuses);
   }
   private overlayCatalogueStatuses(
     quotation: IQuotationDocument,
-    statuses: Map<string, string>,
+    statuses: Map<string, { status: string; description: string }>,
   ): IQuotationDocument {
     return {
       ...quotation,
@@ -1868,7 +1878,8 @@ export class QuotationService {
         items: section.items.map((item) => ({
           ...item,
           catalogueStatus:
-            statuses.get(item.catalogueItemId) ?? item.catalogueStatus,
+            statuses.get(item.catalogueItemId)?.status ?? item.catalogueStatus,
+          catalogueDescription: statuses.get(item.catalogueItemId)?.description,
         })),
       })),
     };
