@@ -27,6 +27,8 @@ import type { SaveExecutionTeamDto } from './dto/save-execution-team.dto';
 import type { SaveExecutionTermsDto } from './dto/save-execution-terms.dto';
 import type { SaveExecutionMarksDto } from './dto/save-execution-marks.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
+import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
 
 interface IProjectRow {
   id: string;
@@ -39,6 +41,7 @@ interface IProjectRow {
 export class ProjectExecutionService {
   constructor(
     @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
+    private readonly activity: ActivityLogService,
   ) {}
 
   async get(
@@ -188,6 +191,14 @@ export class ProjectExecutionService {
           stages: JSON.stringify(stages),
         },
       },
+    );
+
+    await this.activity.recordEvent(
+      ActivityEntityType.PROJECT,
+      project.buildingId,
+      `עודכנו שלבי הביצוע והתשלום (${stages.length} שלבים, ${stages.reduce((sum, stage) => sum + stage.pct, 0)}%)`,
+      user.id,
+      project.buildingId,
     );
 
     return this.get(projectId, user);

@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { ProjectExecutionService } from './project-execution.service';
 import { ProjectExecutionController } from './project-execution.controller';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, ActivityLogModule],
   controllers: [ProjectExecutionController],
   providers: [ProjectExecutionService],
 })

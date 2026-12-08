@@ -4,6 +4,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectExecutionService } from './project-execution.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { EmbeddedPostgresFixture } from '../../testing/embedded-postgres.fixture';
+import type { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 
 jest.setTimeout(TIME_UNITS.MINUTE_MS);
 
@@ -17,6 +18,7 @@ describe('project execution on PostgreSQL', () => {
   const outsider = randomUUID();
   const asUser = (id: string, permissions: string[] = []) =>
     ({ id, permissions }) as unknown as IAuthorizedUser;
+  const activity = { recordEvent: jest.fn().mockResolvedValue(undefined) };
   const run = async (statement: string, bind?: Record<string, unknown>) => {
     await postgres
       .database()
@@ -52,7 +54,10 @@ describe('project execution on PostgreSQL', () => {
   afterAll(() => postgres.stop());
 
   it('lets a manager pick the team, then only the team ticks items', async () => {
-    const service = new ProjectExecutionService(postgres.database());
+    const service = new ProjectExecutionService(
+      postgres.database(),
+      activity as unknown as ActivityLogService,
+    );
     const admin = asUser(manager, [PERMISSIONS.SETTINGS_MANAGE]);
 
     const empty = await service.get(building, asUser(worker));
@@ -82,7 +87,10 @@ describe('project execution on PostgreSQL', () => {
   });
 
   it('marks, overwrites and clears items and records who and when', async () => {
-    const service = new ProjectExecutionService(postgres.database());
+    const service = new ProjectExecutionService(
+      postgres.database(),
+      activity as unknown as ActivityLogService,
+    );
     const worked = asUser(worker);
 
     await service.setMarks(
@@ -113,7 +121,10 @@ describe('project execution on PostgreSQL', () => {
   });
 
   it('keeps a single row for a project without apartments and rejects team edits on an apartment', async () => {
-    const service = new ProjectExecutionService(postgres.database());
+    const service = new ProjectExecutionService(
+      postgres.database(),
+      activity as unknown as ActivityLogService,
+    );
     const admin = asUser(manager, [PERMISSIONS.SETTINGS_MANAGE]);
 
     expect(
@@ -128,7 +139,10 @@ describe('project execution on PostgreSQL', () => {
   });
 
   it('rewrites the building stages, keeps keys of unchanged items and only accepts known items', async () => {
-    const service = new ProjectExecutionService(postgres.database());
+    const service = new ProjectExecutionService(
+      postgres.database(),
+      activity as unknown as ActivityLogService,
+    );
     const admin = asUser(manager, [PERMISSIONS.SETTINGS_MANAGE]);
     const worked = asUser(worker);
 
@@ -147,6 +161,13 @@ describe('project execution on PostgreSQL', () => {
         ],
       },
       admin,
+    );
+    expect(activity.recordEvent).toHaveBeenCalledWith(
+      'project',
+      building,
+      expect.stringContaining('2 שלבים, 100%'),
+      manager,
+      building,
     );
     expect(view.stages.map((stage) => stage.id)).toEqual(['s1', 's2']);
     expect(view.stages[0].items[0].key).toBe('el');
@@ -170,7 +191,17 @@ describe('project execution on PostgreSQL', () => {
       ),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      service.setTerms(apartments[0], { stages: view.stages }, admin),
+      service.setTerms(
+        apartments[0],
+        {
+          stages: view.stages.map((stage) => ({
+            name: stage.name,
+            pct: stage.pct,
+            items: stage.items.map((item) => item.label),
+          })),
+        },
+        admin,
+      ),
     ).rejects.toMatchObject({ status: 400 });
     expect((await service.get(apartments[0], worked)).stages).toHaveLength(2);
   });
