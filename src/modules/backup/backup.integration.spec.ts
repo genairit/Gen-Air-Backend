@@ -1,3 +1,4 @@
+import { Workbook } from 'exceljs';
 import { BackupService } from './backup.service';
 import { TIME_UNITS } from '@Constants/time.constant';
 import { EmbeddedPostgresFixture } from '../../testing/embedded-postgres.fixture';
@@ -42,7 +43,6 @@ describe('backup export on PostgreSQL', () => {
     const { buffer, filename } = await service.exportWorkbook(
       new Date('2026-12-08T00:00:00Z'),
     );
-    const { Workbook } = await import('exceljs');
     const book = new Workbook();
     await book.xlsx.load(buffer as unknown as ArrayBuffer);
 
