@@ -23,9 +23,12 @@ describe('customer merge on PostgreSQL', () => {
 
   beforeAll(async () => {
     await postgres.start();
-    await run(`CREATE TABLE customers (id uuid PRIMARY KEY, name text, tax_id varchar(9) UNIQUE, phone text,
+    await run(`CREATE TABLE customers (id uuid PRIMARY KEY, name text, tax_id varchar(9), phone text,
       email text, contact_name text, address text NOT NULL DEFAULT '', priority_id text,
       updated_at timestamptz, deleted_at timestamptz)`);
+    await run(
+      'CREATE UNIQUE INDEX uq_customers_tax_id ON customers (tax_id) WHERE deleted_at IS NULL',
+    );
     await run(`CREATE TABLE customer_contacts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid,
       name text, phone text, email text, role text, created_at timestamptz DEFAULT now(), deleted_at timestamptz)`);
     await run(
@@ -121,7 +124,7 @@ describe('customer merge on PostgreSQL', () => {
       { d: drop },
     );
     expect(gone.deleted_at).not.toBeNull();
-    expect(gone.tax_id).toBeNull();
+    expect(gone.tax_id).toBe('515772564');
     const live = await rows(
       'SELECT name FROM customer_contacts WHERE customer_id = $k AND deleted_at IS NULL ORDER BY name',
       { k: keep },

@@ -65,9 +65,12 @@ export class CustomerMergeService {
         );
       }
 
-      // the duplicate's tax id is unique: clear it before the kept customer may take it
+      // retire the duplicate first: the tax id is only unique among live customers, so the kept one may take it
+      // while the duplicate keeps its own value for a later restore from the trash
       const dropTaxId = rows.find((row) => row.id === dropId)?.taxId ?? null;
-      await run('UPDATE customers SET tax_id = NULL WHERE id = $drop');
+      await run(
+        'UPDATE customers SET deleted_at = now(), updated_at = now() WHERE id = $drop',
+      );
       await run(
         `UPDATE customers k SET
            tax_id = COALESCE(k.tax_id, $taxId::varchar),
@@ -126,9 +129,6 @@ export class CustomerMergeService {
       );
       await run(
         `UPDATE activity_logs SET entity_id = $keep WHERE entity_type = 'customer' AND entity_id = $drop`,
-      );
-      await run(
-        `UPDATE customers SET deleted_at = now(), updated_at = now() WHERE id = $drop`,
       );
 
       return { projects, quotations, tasks, contacts };

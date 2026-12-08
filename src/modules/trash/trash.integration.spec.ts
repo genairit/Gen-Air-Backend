@@ -5,6 +5,9 @@ import { EmbeddedPostgresFixture } from '../../testing/embedded-postgres.fixture
 
 jest.setTimeout(TIME_UNITS.MINUTE_MS);
 
+const orphanQuotation = '00000000-0000-4000-8000-0000000000a1';
+const orphanCustomer = '00000000-0000-4000-8000-0000000000a2';
+
 describe('trash on PostgreSQL', () => {
   const postgres = new EmbeddedPostgresFixture([]);
   const deletedCustomer = randomUUID();
@@ -25,21 +28,24 @@ describe('trash on PostgreSQL', () => {
       'CREATE UNIQUE INDEX uq_live_customer_name ON customers (name) WHERE deleted_at IS NULL',
     );
     await run(
-      'CREATE TABLE projects (id uuid PRIMARY KEY, name text, deleted_at timestamptz)',
+      'CREATE TABLE projects (id uuid PRIMARY KEY, name text, customer_id uuid, deleted_at timestamptz)',
     );
     await run(
-      'CREATE TABLE quotations (id uuid PRIMARY KEY, number text, deleted_at timestamptz)',
+      'CREATE TABLE quotations (id uuid PRIMARY KEY, number text, customer_id uuid, version int DEFAULT 1, deleted_at timestamptz)',
     );
     await run(
-      'CREATE TABLE tasks (id uuid PRIMARY KEY, title text, deleted_at timestamptz)',
+      'CREATE TABLE tasks (id uuid PRIMARY KEY, title text, customer_id uuid, project_id uuid, deleted_at timestamptz)',
     );
     await run(
       "INSERT INTO customers VALUES ($a, 'אלון', '2026-12-01'), ($b, 'דנה', NULL)",
       { a: deletedCustomer, b: liveCustomer },
     );
-    await run("INSERT INTO tasks VALUES ($a, 'לשלוח הצעה', '2026-12-05')", {
-      a: deletedTask,
-    });
+    await run(
+      "INSERT INTO tasks VALUES ($a, 'לשלוח הצעה', NULL, NULL, '2026-12-05')",
+      {
+        a: deletedTask,
+      },
+    );
   });
 
   afterAll(() => postgres.stop());
@@ -73,5 +79,26 @@ describe('trash on PostgreSQL', () => {
     await expect(
       service.restore('customer', duplicateDeleted),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('refuses to restore a row whose customer is still deleted', async () => {
+    await run(
+      "INSERT INTO quotations VALUES ($q, 'Q-1', $c, 4, '2026-12-06')",
+      { q: orphanQuotation, c: orphanCustomer },
+    );
+    await run("INSERT INTO customers VALUES ($c, 'נעמי', '2026-12-06')", {
+      c: orphanCustomer,
+    });
+    const service = new TrashService(postgres.database());
+
+    await expect(
+      service.restore('quotation', orphanQuotation),
+    ).rejects.toMatchObject({ status: 409 });
+    await service.restore('customer', orphanCustomer);
+    await service.restore('quotation', orphanQuotation);
+    const [restored] = await postgres
+      .database()
+      .query('SELECT version FROM quotations', { type: 'SELECT' as never });
+    expect(restored).toEqual({ version: 5 });
   });
 });

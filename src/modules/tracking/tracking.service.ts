@@ -24,7 +24,7 @@ export class TrackingService {
                 t.task_type::text AS "taskType",
                 COUNT(*)::int AS open,
                 COUNT(*) FILTER (
-                  WHERE t.is_urgent OR (t.due_date IS NOT NULL AND t.due_date::date <= CURRENT_DATE)
+                  WHERE t.is_urgent OR (t.due_date IS NOT NULL AND (t.due_date AT TIME ZONE 'Asia/Jerusalem')::date <= (now() AT TIME ZONE 'Asia/Jerusalem')::date)
                 )::int AS urgent
            FROM tasks t
            LEFT JOIN users u ON u.id = t.assignee_id
