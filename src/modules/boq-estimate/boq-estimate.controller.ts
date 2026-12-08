@@ -24,6 +24,11 @@ import type {
 } from './boq-estimate.interface';
 
 import {
+  type TBoqDriveSave,
+  BoqEstimateDriveService,
+} from './boq-estimate-drive.service';
+
+import {
   type IBoqQuotationResult,
   BoqEstimateQuotationService,
 } from './boq-estimate-quotation.service';
@@ -45,6 +50,7 @@ export class BoqEstimateController {
     private readonly service: BoqEstimateService,
     private readonly exporter: BoqEstimateExportService,
     private readonly quotationProducer: BoqEstimateQuotationService,
+    private readonly driveSaver: BoqEstimateDriveService,
   ) {}
 
   @Get('boq-estimate/settings')
@@ -136,11 +142,16 @@ export class BoqEstimateController {
     PERMISSIONS.PROJECT_BOQ_MANAGE,
     PERMISSIONS.QUOTATIONS_CREATE,
   )
-  produceQuotation(
+  async produceQuotation(
     @Param('id', ParseUUIDPipe) id: string,
     @AuthenticatedUser() user: IAuthorizedUser,
-  ): Promise<IBoqQuotationResult> {
-    return this.quotationProducer.produce(id, user);
+  ): Promise<IBoqQuotationResult & { drive: TBoqDriveSave }> {
+    const result = await this.quotationProducer.produce(id, user);
+
+    return {
+      ...result,
+      drive: await this.driveSaver.save(id, result.quotationId),
+    };
   }
 
   @Get('boq-estimates/:id/export')

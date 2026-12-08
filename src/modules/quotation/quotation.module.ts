@@ -81,6 +81,6 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     PublicationBrokerService,
     PublicationExecutorService,
   ],
-  exports: [QuotationService],
+  exports: [QuotationService, QuotationPdfService],
 })
 export class QuotationModule {}
