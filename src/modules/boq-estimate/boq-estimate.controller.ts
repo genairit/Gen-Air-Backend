@@ -18,6 +18,11 @@ import {
   SaveBoqSmokeItemsDto,
 } from './dto/boq-estimate.dto';
 
+import type {
+  IBoqEstimate,
+  IBoqEstimateResult,
+} from './boq-estimate.interface';
+
 import { BOQ_XLSX_MIME } from './boq-estimate.constant';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
@@ -26,10 +31,6 @@ import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { BoqEstimateService, type IBoqSettings } from './boq-estimate.service';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
-import type {
-  IBoqEstimate,
-  IBoqEstimateResult,
-} from './boq-estimate.interface';
 
 @ApiTags('boq-estimate')
 @ApiBearerAuth()
