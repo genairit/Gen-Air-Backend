@@ -43,3 +43,10 @@ export interface IProjectTimelineEntry {
   kind: ProjectTimelineKind;
   fromStatus: string | null;
 }
+
+export interface IEntityLogEntry {
+  id: string;
+  text: string;
+  createdAt: Date;
+  actorName: string | null;
+}

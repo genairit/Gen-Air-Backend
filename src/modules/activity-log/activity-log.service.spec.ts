@@ -1,9 +1,15 @@
+import {
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+
 import { mock } from 'jest-mock-extended';
 import { ActivityLogService } from './activity-log.service';
 import { ActivityLogRepository } from './activity-log.repository';
 import { Project } from '@Modules/project/entities/project.entity';
 import { ActivityEntityType } from './constants/activity-log.constant';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 
 describe('ActivityLogService', () => {
   const repository = mock<ActivityLogRepository>();
@@ -75,5 +81,75 @@ describe('ActivityLogService project timeline', () => {
 
     await expect(service.getProjectTimeline('p1')).resolves.toBe(entries);
     expect(repository.findProjectTimeline).toHaveBeenCalledWith('p1');
+  });
+});
+
+describe('ActivityLogService entity logs', () => {
+  const repository = mock<ActivityLogRepository>();
+  const service = new ActivityLogService(repository);
+  const actor = (permissions: string[]) =>
+    ({ id: 'user-1', permissions }) as unknown as IAuthorizedUser;
+
+  beforeEach(() => jest.resetAllMocks());
+
+  it('reads a customer log only with customers.read', async () => {
+    repository.findEntityEntries.mockResolvedValue([]);
+
+    await expect(
+      service.getEntityLog(ActivityEntityType.CUSTOMER, 'c1', actor([])),
+    ).rejects.toThrow(ForbiddenException);
+    await service.getEntityLog(
+      ActivityEntityType.CUSTOMER,
+      'c1',
+      actor(['customers.read']),
+    );
+    expect(repository.findEntityEntries.mock.calls[0]).toEqual([
+      'customer',
+      'c1',
+    ]);
+  });
+
+  it('writes a task note with the actor and no project', async () => {
+    repository.entityExists.mockResolvedValue(true);
+    repository.create.mockResolvedValue({} as never);
+
+    await service.addEntityNote(
+      ActivityEntityType.TASK,
+      't1',
+      'called',
+      actor(['tasks.update']),
+    );
+
+    expect(repository.create.mock.calls[0][0]).toMatchObject({
+      entityType: 'task',
+      entityId: 't1',
+      actorId: 'user-1',
+      projectId: null,
+    });
+  });
+
+  it('refuses a note on a missing or deleted quotation', async () => {
+    repository.entityExists.mockResolvedValue(false);
+
+    await expect(
+      service.addEntityNote(
+        ActivityEntityType.QUOTATION,
+        'q1',
+        'x',
+        actor(['quotations.update']),
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(repository.entityExists.mock.calls[0]).toEqual(['quotations', 'q1']);
+  });
+
+  it('refuses a note without the update permission', async () => {
+    await expect(
+      service.addEntityNote(
+        ActivityEntityType.CUSTOMER,
+        'c1',
+        'x',
+        actor(['customers.read']),
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

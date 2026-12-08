@@ -4,6 +4,7 @@ import {
 } from './constants/activity-log.constant';
 
 import {
+  IEntityLogEntry,
   TActivityLogWrite,
   IActivityLogFilter,
 } from './interfaces/activity-log.interface';
@@ -28,6 +29,42 @@ export class ActivityLogRepository {
       order: [['createdAt', 'DESC']],
       limit: ACTIVITY_LOG_MAX_ROWS,
     });
+  }
+
+  /** Entries of one entity with the actor's name, newest first. */
+  async findEntityEntries(
+    entityType: string,
+    entityId: string,
+  ): Promise<IEntityLogEntry[]> {
+    const database = ActivityLog.sequelize;
+    if (!database) {
+      throw new Error('Activity log database unavailable');
+    }
+
+    return database.query<IEntityLogEntry>(
+      `SELECT log.id, log.text, log.created_at AS "createdAt",
+              NULLIF(TRIM(CONCAT(actor.first_name, ' ', actor.last_name)), '') AS "actorName"
+         FROM activity_logs log
+         LEFT JOIN users actor ON actor.id = log.actor_id
+        WHERE log.entity_type = $entityType AND log.entity_id = $entityId
+        ORDER BY log.created_at DESC
+        LIMIT ${ACTIVITY_LOG_MAX_ROWS}`,
+      { bind: { entityType, entityId }, type: QueryTypes.SELECT },
+    );
+  }
+
+  /** Whether the row exists and is not deleted; the table name comes from a fixed whitelist. */
+  async entityExists(table: string, id: string): Promise<boolean> {
+    const database = ActivityLog.sequelize;
+    if (!database) {
+      throw new Error('Activity log database unavailable');
+    }
+    const rows = await database.query(
+      `SELECT 1 FROM ${table} WHERE id = $id AND deleted_at IS NULL`,
+      { bind: { id }, type: QueryTypes.SELECT },
+    );
+
+    return rows.length > 0;
   }
 
   /** Stage moves, task and quotation status changes and logged notes of one project, newest first. */
