@@ -1028,6 +1028,14 @@ Table project_execution_team {
   Note: 'Execution team per building, set by a manager (settings.manage). RLS enabled, no public grants.'
 }
 
+Table project_execution_terms {
+  project_id uuid [pk, not null, ref: - projects.id, note: 'The building']
+  stages jsonb [not null, note: 'Array of {id, name, pct, items: [{key, label}]}; missing row = default stages']
+  updated_by uuid [ref: > users.id]
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Execution payment stages per building, edited by a manager (settings.manage). RLS enabled, no public grants.'
+}
+
 Table boq_price_items {
   code varchar(40) [pk, note: 'Price list code such as MC-54000 or IN-PI; referenced by the types of a BOQ estimate']
   description varchar(300) [not null]

@@ -1,5 +1,6 @@
 import {
   IsIn,
+  Matches,
   IsArray,
   IsOptional,
   ArrayMaxSize,
@@ -8,7 +9,7 @@ import {
 
 import {
   EXECUTION_STATES,
-  EXECUTION_ITEM_KEYS,
+  EXECUTION_ITEM_KEY_PATTERN,
 } from '../project-execution.constant';
 
 import { Type } from 'class-transformer';
@@ -16,8 +17,8 @@ import { Type } from 'class-transformer';
 export class SaveExecutionMarksDto {
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(EXECUTION_ITEM_KEYS.length)
-  @IsIn(EXECUTION_ITEM_KEYS, { each: true })
+  @ArrayMaxSize(60)
+  @Matches(EXECUTION_ITEM_KEY_PATTERN, { each: true })
   declare itemKeys: string[];
 
   /** null clears the marks. */

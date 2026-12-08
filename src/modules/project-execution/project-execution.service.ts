@@ -6,6 +6,11 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
+import {
+  EXECUTION_STAGES,
+  type IExecutionStageDefinition,
+} from './project-execution.constant';
+
 import type {
   IExecutionRow,
   IExecutionMark,
@@ -14,10 +19,12 @@ import type {
 } from './project-execution.interface';
 
 import { QueryTypes } from 'sequelize';
+import { randomBytes } from 'node:crypto';
 import { Sequelize } from 'sequelize-typescript';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProviderNames } from '@Providers/database/provider-names';
 import type { SaveExecutionTeamDto } from './dto/save-execution-team.dto';
+import type { SaveExecutionTermsDto } from './dto/save-execution-terms.dto';
 import type { SaveExecutionMarksDto } from './dto/save-execution-marks.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 
@@ -41,13 +48,16 @@ export class ProjectExecutionService {
     const project = await this.project(projectId);
     const team = await this.team(project.buildingId);
     const rows = await this.rows(project);
+    const stages = await this.stages(project.buildingId);
     const isManager = user.permissions.includes(PERMISSIONS.SETTINGS_MANAGE);
 
     return {
       buildingId: project.buildingId,
       team,
       rows,
+      stages,
       canEditTeam: isManager && project.isBuilding,
+      canEditTerms: isManager && project.isBuilding,
       canMark: isManager || team.some((member) => member.userId === user.id),
     };
   }
@@ -67,6 +77,12 @@ export class ProjectExecutionService {
       current.rows.some((row) => row.projectId !== projectId)
     ) {
       throw new BadRequestException('יש לסמן ביצוע בדירה עצמה');
+    }
+    const known = new Set(
+      current.stages.flatMap((stage) => stage.items.map((item) => item.key)),
+    );
+    if (input.itemKeys.some((key) => !known.has(key))) {
+      throw new BadRequestException('סעיף ביצוע לא מוכר');
     }
     const state = input.state ?? null;
     const bind = { id: projectId, keys: input.itemKeys, user: user.id };
@@ -121,6 +137,73 @@ export class ProjectExecutionService {
     });
 
     return this.get(projectId, user);
+  }
+
+  /** Rewrites the building's stages; an item whose text is unchanged keeps its key, so its marks survive. */
+  async setTerms(
+    projectId: string,
+    input: SaveExecutionTermsDto,
+    user: IAuthorizedUser,
+  ): Promise<IProjectExecution> {
+    const project = await this.project(projectId);
+    if (!project.isBuilding) {
+      throw new BadRequestException('שלבי הביצוע נקבעים בבניין');
+    }
+    const existing = new Map(
+      (await this.stages(project.buildingId))
+        .flatMap((stage) => stage.items)
+        .map((item) => [item.label, item.key]),
+    );
+    const used = new Set<string>();
+    const keyFor = (label: string): string => {
+      let key = existing.get(label);
+      while (!key || used.has(key)) {
+        key = `x${randomBytes(4).toString('hex')}`;
+      }
+      used.add(key);
+
+      return key;
+    };
+    const stages: IExecutionStageDefinition[] = input.stages.map(
+      (stage, index) => ({
+        id: `s${index + 1}`,
+        name: stage.name.trim(),
+        pct: stage.pct,
+        items: stage.items.map((label) => ({
+          label: label.trim(),
+          key: keyFor(label.trim()),
+        })),
+      }),
+    );
+    await this.sequelize.query(
+      `INSERT INTO project_execution_terms (project_id, stages, updated_by, updated_at)
+       VALUES ($id, $stages::jsonb, $user, now())
+       ON CONFLICT (project_id) DO UPDATE
+         SET stages = EXCLUDED.stages, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      {
+        type: QueryTypes.INSERT,
+        bind: {
+          id: project.buildingId,
+          user: user.id,
+          stages: JSON.stringify(stages),
+        },
+      },
+    );
+
+    return this.get(projectId, user);
+  }
+
+  private async stages(
+    buildingId: string,
+  ): Promise<IExecutionStageDefinition[]> {
+    const [row] = await this.sequelize.query<{
+      stages: IExecutionStageDefinition[];
+    }>('SELECT stages FROM project_execution_terms WHERE project_id = $id', {
+      type: QueryTypes.SELECT,
+      bind: { id: buildingId },
+    });
+
+    return row?.stages ?? EXECUTION_STAGES;
   }
 
   private async project(projectId: string): Promise<IProjectRow> {

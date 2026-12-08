@@ -12,6 +12,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { SaveExecutionTeamDto } from './dto/save-execution-team.dto';
 import { ProjectExecutionService } from './project-execution.service';
 import type { IProjectExecution } from './project-execution.interface';
+import { SaveExecutionTermsDto } from './dto/save-execution-terms.dto';
 import { SaveExecutionMarksDto } from './dto/save-execution-marks.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
@@ -50,5 +51,15 @@ export class ProjectExecutionController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IProjectExecution> {
     return this.service.setTeam(id, input, user);
+  }
+
+  @Put('terms')
+  @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
+  setTerms(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveExecutionTermsDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<IProjectExecution> {
+    return this.service.setTerms(id, input, user);
   }
 }

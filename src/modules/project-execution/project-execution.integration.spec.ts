@@ -35,6 +35,8 @@ describe('project execution on PostgreSQL', () => {
       marked_at timestamptz DEFAULT now(), PRIMARY KEY (project_id, item_key))`);
     await run(`CREATE TABLE project_execution_team (project_id uuid REFERENCES projects(id),
       user_id uuid REFERENCES users(id), PRIMARY KEY (project_id, user_id))`);
+    await run(`CREATE TABLE project_execution_terms (project_id uuid PRIMARY KEY REFERENCES projects(id),
+      stages jsonb NOT NULL, updated_by uuid, updated_at timestamptz DEFAULT now())`);
     await run(
       `INSERT INTO users VALUES ($w, 'דנה', 'כהן', NULL), ($m, 'רון', 'לוי', NULL), ($o, 'גיל', 'בר', NULL)`,
       { w: worker, m: manager, o: outsider },
@@ -123,5 +125,53 @@ describe('project execution on PostgreSQL', () => {
     await expect(
       service.setTeam(building, { userIds: [randomUUID()] }, admin),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('rewrites the building stages, keeps keys of unchanged items and only accepts known items', async () => {
+    const service = new ProjectExecutionService(postgres.database());
+    const admin = asUser(manager, [PERMISSIONS.SETTINGS_MANAGE]);
+    const worked = asUser(worker);
+
+    expect((await service.get(building, admin)).stages).toHaveLength(5);
+    await service.setMarks(
+      apartments[0],
+      { itemKeys: ['el'], state: 'done' },
+      worked,
+    );
+    const view = await service.setTerms(
+      building,
+      {
+        stages: [
+          { name: 'שלב א', pct: 60, items: ['חשמל לפי תוכנית', 'סעיף חדש'] },
+          { name: 'שלב ב', pct: 40, items: ['צנרת פנים'] },
+        ],
+      },
+      admin,
+    );
+    expect(view.stages.map((stage) => stage.id)).toEqual(['s1', 's2']);
+    expect(view.stages[0].items[0].key).toBe('el');
+    expect(view.stages[1].items[0].key).toBe('pin');
+    const added = view.stages[0].items[1].key;
+    expect(added).toMatch(/^x[0-9a-f]{8}$/);
+    expect(
+      view.rows.find((r) => r.projectId === apartments[0])?.marks.el.state,
+    ).toBe('done');
+
+    await service.setMarks(
+      apartments[0],
+      { itemKeys: [added], state: 'done' },
+      worked,
+    );
+    await expect(
+      service.setMarks(
+        apartments[0],
+        { itemKeys: ['plumb'], state: 'done' },
+        worked,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.setTerms(apartments[0], { stages: view.stages }, admin),
+    ).rejects.toMatchObject({ status: 400 });
+    expect((await service.get(apartments[0], worked)).stages).toHaveLength(2);
   });
 });

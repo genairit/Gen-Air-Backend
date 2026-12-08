@@ -1,4 +1,7 @@
-import type { ExecutionStateType } from './project-execution.constant';
+import type {
+  ExecutionStateType,
+  IExecutionStageDefinition,
+} from './project-execution.constant';
 
 export interface IExecutionMark {
   by: string;
@@ -26,6 +29,10 @@ export interface IProjectExecution {
   /** The building that owns the team (the project itself, or the parent of an apartment). */
   buildingId: string;
   canEditTeam: boolean;
+  /** Manager of a building: may rewrite the payment stages. */
+  canEditTerms: boolean;
   rows: IExecutionRow[];
   team: IExecutionTeamMember[];
+  /** The building's own stages, or the defaults until a manager edits them. */
+  stages: IExecutionStageDefinition[];
 }
