@@ -51,6 +51,7 @@ const createService = async () => {
     findById: jest.fn().mockResolvedValue(CUSTOMER),
     softDelete: jest.fn().mockResolvedValue(true),
     findByFilter: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    countsFor: jest.fn().mockResolvedValue([]),
     countBySyncStatus: jest
       .fn()
       .mockResolvedValue([
@@ -92,9 +93,30 @@ describe('CustomerService.getByFilter', () => {
     await service.getByFilter({});
 
     expect(customerRepository.findByFilter).toHaveBeenCalledWith(
-      { search: null, prioritySyncStatus: null },
+      { search: null, clientKind: null, prioritySyncStatus: null },
       { batchCursor: null, batchSize: 50 },
     );
+  });
+});
+
+describe('CustomerService.getByFilter counts', () => {
+  it('adds project and open quotation counts to each customer', async () => {
+    const { service, customerRepository } = await createService();
+    customerRepository.findByFilter.mockResolvedValue({
+      items: [{ id: 'c1', get: () => ({ id: 'c1', name: 'לקוח' }) }],
+      nextCursor: null,
+    });
+    customerRepository.countsFor.mockResolvedValue([
+      { customerId: 'c1', projectCount: 3, openQuotationCount: 2 },
+    ]);
+
+    const page = await service.getByFilter({ clientKind: 'developer' });
+
+    expect(customerRepository.countsFor).toHaveBeenCalledWith(['c1']);
+    expect(page.items[0]).toMatchObject({
+      projectCount: 3,
+      openQuotationCount: 2,
+    });
   });
 });
 

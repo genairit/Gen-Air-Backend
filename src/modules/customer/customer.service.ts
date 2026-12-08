@@ -140,16 +140,31 @@ export class CustomerService {
     return created;
   }
 
-  getByFilter(
+  async getByFilter(
     filter: GetCustomersByFilterDto,
   ): Promise<ICursorPage<ICustomer>> {
-    return this.customerRepository.findByFilter(
+    const page = await this.customerRepository.findByFilter(
       {
         search: filter.search ?? null,
+        clientKind: filter.clientKind ?? null,
         prioritySyncStatus: filter.prioritySyncStatus ?? null,
       },
       toCursorBatch(filter),
     );
+    const counts = await this.customerRepository.countsFor(
+      page.items.map((customer) => customer.id),
+    );
+    const byCustomer = new Map(counts.map((row) => [row.customerId, row]));
+
+    return {
+      ...page,
+      items: page.items.map((customer) => ({
+        ...customer.get({ plain: true }),
+        projectCount: byCustomer.get(customer.id)?.projectCount ?? 0,
+        openQuotationCount:
+          byCustomer.get(customer.id)?.openQuotationCount ?? 0,
+      })),
+    };
   }
 
   async getSyncStatusCounts(): Promise<TCustomerSyncStatusCounts> {

@@ -1,5 +1,6 @@
 import {
   ICustomerFilter,
+  ICustomerListCounts,
   ICustomerSyncStatusCount,
   TCustomerUpdateAttributes,
   TCustomerCreationAttributes,
@@ -114,6 +115,25 @@ export class CustomerRepository {
     return toCursorPage(rows, batch.batchSize);
   }
 
+  /** Live projects and open quotations (draft, in review or approved) per customer of one list page. */
+  async countsFor(customerIds: string[]): Promise<ICustomerListCounts[]> {
+    if (customerIds.length === 0) {
+      return [];
+    }
+
+    return this.sequelize.query<ICustomerListCounts>(
+      `SELECT c.id AS "customerId",
+              (SELECT count(*)::int FROM projects p
+                WHERE p.customer_id = c.id AND p.deleted_at IS NULL) AS "projectCount",
+              (SELECT count(*)::int FROM quotations q
+                WHERE q.customer_id = c.id AND q.deleted_at IS NULL
+                  AND q.status IN ('draft', 'review', 'approved')) AS "openQuotationCount"
+         FROM customers c
+        WHERE c.id IN (:customerIds)`,
+      { type: QueryTypes.SELECT, replacements: { customerIds } },
+    );
+  }
+
   async countBySyncStatus(): Promise<ICustomerSyncStatusCount[]> {
     const groupedCounts = await Customer.count({
       group: ['prioritySyncStatus'],
@@ -157,6 +177,7 @@ export class CustomerRepository {
       ...whereWhenPresent(filter.prioritySyncStatus, (prioritySyncStatus) => ({
         prioritySyncStatus,
       })),
+      ...whereWhenPresent(filter.clientKind, (clientKind) => ({ clientKind })),
       ...whereWhenPresent(filter.search, (search) =>
         this.buildSearchWhere(search),
       ),

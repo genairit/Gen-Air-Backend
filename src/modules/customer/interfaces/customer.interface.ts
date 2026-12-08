@@ -34,7 +34,14 @@ export interface ICustomer {
 
 export interface ICustomerFilter {
   search: string | null;
+  clientKind: string | null;
   prioritySyncStatus: PrioritySyncStatusType | null;
+}
+
+export interface ICustomerListCounts {
+  customerId: string;
+  projectCount: number;
+  openQuotationCount: number;
 }
 
 export interface ICustomerSyncStatusCount {
