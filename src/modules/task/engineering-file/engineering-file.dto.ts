@@ -6,6 +6,7 @@ import {
   IsString,
   IsBoolean,
   MaxLength,
+  IsOptional,
   ArrayMaxSize,
 } from 'class-validator';
 
@@ -20,6 +21,13 @@ export class StartSlotDto {
 export class ChecklistItemDto {
   @IsString() @Matches(/\S/) @MaxLength(200) declare text: string;
   @IsBoolean() declare done: boolean;
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  declare stage?: string | null;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  declare due?: string | null;
 }
 
 export class ApartmentProgressDto {
