@@ -30,6 +30,7 @@ export interface IBuildingDeveloperDetails {
   profitPct: string | null;
   paymentTerms: string | null;
   tenantSheetUrl: string | null;
+  tamaApartments: string | null;
   retentionTerms: string | null;
   insuranceTerms: string | null;
 }

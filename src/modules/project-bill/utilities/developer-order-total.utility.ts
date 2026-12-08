@@ -35,6 +35,7 @@ export const toBuildingDeveloperDetails = (
   building: Pick<
     IProject,
     | 'tenantSheetUrl'
+    | 'tamaApartments'
     | 'developerProfitPct'
     | 'developerPaymentTerms'
     | 'developerRetentionTerms'
@@ -42,6 +43,7 @@ export const toBuildingDeveloperDetails = (
   >,
 ): IBuildingDeveloperDetails => ({
   tenantSheetUrl: building.tenantSheetUrl,
+  tamaApartments: building.tamaApartments,
   profitPct: building.developerProfitPct,
   paymentTerms: building.developerPaymentTerms,
   retentionTerms: building.developerRetentionTerms,
