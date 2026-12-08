@@ -12,6 +12,7 @@ import {
 
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { Project } from '@Modules/project/entities/project.entity';
+import type { PlanTaskSyncService } from './plan-task-sync.service';
 import { EngineeringDrawingService } from './engineering-drawing.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AppSettingService } from '@Modules/app-setting/app-setting.service';
@@ -81,6 +82,7 @@ function setup() {
   const milestones = {
     reach: jest.fn<Promise<number>, [string, string]>().mockResolvedValue(0),
   };
+  const planTasks = { sync: jest.fn().mockResolvedValue(0) };
   const service = new EngineeringDrawingService(
     repo as unknown as EngineeringDrawingRepository,
     drive as unknown as ProjectDriveService,
@@ -88,8 +90,18 @@ function setup() {
     activity as unknown as ActivityLogService,
     settings as unknown as AppSettingService,
     milestones as unknown as ProjectMilestoneTriggerService,
+    planTasks as unknown as PlanTaskSyncService,
   );
-  return { repo, drive, service, file, activity, settings, milestones };
+  return {
+    repo,
+    drive,
+    service,
+    file,
+    activity,
+    settings,
+    milestones,
+    planTasks,
+  };
 }
 describe('Engineering drawing review', () => {
   beforeEach(() =>

@@ -24,6 +24,7 @@ import {
 
 import { randomUUID } from 'node:crypto';
 import type { Transaction } from 'sequelize';
+import { PlanTaskSyncService } from './plan-task-sync.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Project } from '@Modules/project/entities/project.entity';
@@ -46,6 +47,7 @@ export class EngineeringDrawingService {
     private readonly activity: ActivityLogService,
     private readonly settings: AppSettingService,
     private readonly milestones: ProjectMilestoneTriggerService,
+    private readonly planTasks: PlanTaskSyncService,
   ) {}
 
   /** The checklist an admin edited in settings, or the prototype default when none is stored. */
@@ -82,6 +84,7 @@ export class EngineeringDrawingService {
     transaction: Transaction,
   ) {
     await this.reachMilestones(projectId, status, transaction);
+    await this.planTasks.sync(projectId, status, actor.id, transaction);
 
     return this.activity.record(
       {
