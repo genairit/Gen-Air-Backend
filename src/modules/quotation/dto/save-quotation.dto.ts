@@ -49,7 +49,7 @@ export class QuotationItemDto {
   @IsString()
   @MaxLength(MAX_QUOTATION_CANCELLATION_REASON_LENGTH)
   declare description: string;
-  @Matches(/^\d{1,12}(?:\.\d{1,4})?$/)
+  @Matches(/^-?\d{1,12}(?:\.\d{1,4})?$/)
   declare quotedPrice: string;
   @Matches(/^\d{1,8}(?:\.\d{1,4})?$/)
   declare quantity: string;

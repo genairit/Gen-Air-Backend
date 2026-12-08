@@ -88,3 +88,6 @@ export const QUOTATION_DECIMAL = Decimal.clone({
   precision: 50,
   rounding: Decimal.ROUND_HALF_UP,
 });
+
+/** Catalogue number of the developer-credit item; the only item whose quoted price may be negative. */
+export const CREDIT_SKU = 'REFUND';

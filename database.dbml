@@ -642,7 +642,7 @@ Table quotation_items {
   sku varchar(200) [not null, note: 'Catalogue item number copied from the catalogue item when the line was created, so the offer keeps the number it was priced with']
   description varchar(1000) [not null, note: 'Line wording; the catalogue description unless the user typed their own']
   unit varchar(40) [not null, note: 'Unit of sale copied from the catalogue item']
-  quoted_price numeric(16,4) [not null, note: 'Price per unit actually quoted, nonnegative and editable; starts from the catalogue price, and a quoted price of zero raises a required warning']
+  quoted_price numeric(16,4) [not null, note: 'Price per unit actually quoted, editable; nonnegative except on the developer-credit line (sku REFUND), which carries a negative amount; starts from the catalogue price, and a quoted price of zero raises a required warning']
   quantity numeric(12,4) [not null, note: 'How many units are quoted; zero marks an option line (unit price shown, left out of the totals), never negative']
   equipment_role varchar(30) [not null, note: 'Role copied from the catalogue item: indoor, outdoor, control, header, pipe and so on; the rules use it to check system completeness']
   equipment_type varchar(100) [note: 'Chosen product variant, defaulting to the first of the catalogue equipment_types']
