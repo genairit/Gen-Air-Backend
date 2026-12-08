@@ -5,6 +5,8 @@ import { TaskModule } from '@Modules/task/task.module';
 import { AuthModule } from '@Modules/auth/auth.module';
 import { UserModule } from '@Modules/user/user.module';
 import { JennyModule } from '@Modules/jenny/jenny.module';
+import { StockModule } from '@Modules/stock/stock.module';
+import { TrashModule } from '@Modules/trash/trash.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AddressModule } from '@Modules/address/address.module';
 import { ProjectModule } from '@Modules/project/project.module';
@@ -12,10 +14,9 @@ import { MaterialModule } from '@Modules/material/material.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
 import { QuotationModule } from '@Modules/quotation/quotation.module';
 import { DatabaseModule } from './providers/database/database.module';
+import { NavCountsModule } from '@Modules/nav-counts/nav-counts.module';
 import { ProjectBoqModule } from '@Modules/project-boq/project-boq.module';
 import { AppSettingModule } from '@Modules/app-setting/app-setting.module';
-import { StockModule } from '@Modules/stock/stock.module';
-import { NavCountsModule } from '@Modules/nav-counts/nav-counts.module';
 import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { UserProfileModule } from '@Modules/user-profile/user-profile.module';
 import { ProjectTypeModule } from '@Modules/project-type/project-type.module';
@@ -61,6 +62,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     ActivityLogModule,
     AppSettingModule,
     NavCountsModule,
+    TrashModule,
     StockModule,
     ProjectTypeModule,
     TaskModule,
