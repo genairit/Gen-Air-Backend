@@ -486,8 +486,14 @@ describe('quotation project links on isolated PostgreSQL', () => {
     const buildingRow = building.items.find((row) => row.id === quotation.id);
     const apartment = await service.listByProject(four.id, {});
     const unselected = await service.listByProject(seven.id, {});
-    const global = await service.list({ search: quotation.number });
-    const counts = await service.statusCounts({ search: quotation.number });
+    const global = await service.list(
+      { search: quotation.number },
+      randomUUID(),
+    );
+    const counts = await service.statusCounts(
+      { search: quotation.number },
+      randomUUID(),
+    );
 
     expect(buildingRow).toMatchObject({
       projectRole: 'primary',
