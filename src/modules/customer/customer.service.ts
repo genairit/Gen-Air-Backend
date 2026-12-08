@@ -7,6 +7,7 @@ import {
 
 import {
   ICustomer,
+  ICustomerDuplicate,
   TCustomerSyncStatusCounts,
 } from './interfaces/customer.interface';
 
@@ -14,6 +15,12 @@ import {
   resolveCustomerPaymentUpdate,
   validateCustomerPaymentConfiguration,
 } from './utilities/customer-payment.utility';
+
+import {
+  duplicateProbe,
+  DUPLICATE_REASONS,
+  type DuplicateReasonType,
+} from './utilities/customer-duplicate.utility';
 
 import { Transaction } from 'sequelize';
 import { TypedLogger } from '@Logger/logger.service';
@@ -26,6 +33,7 @@ import { toCursorBatch } from '@Utilities/cursor-batch.utility';
 import { GetCustomersByFilterDto } from './dto/get-by-filter.dto';
 import { CustomerOwnContactService } from './customer-own-contact.service';
 import { isCustomerTaxIdConflict } from './utilities/customer-tax-id.utility';
+import { FindCustomerDuplicatesDto } from './dto/find-customer-duplicates.dto';
 import { copyPaymentConfiguration } from '@Utilities/payment-configuration.utility';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { EMPTY_CUSTOMER_SYNC_STATUS_COUNTS } from './constants/priority-sync-status.constant';
@@ -38,6 +46,35 @@ export class CustomerService {
     private readonly ownContact: CustomerOwnContactService,
     private readonly transactions: DatabaseTransactionService,
   ) {}
+
+  /** Customers that look like the entered details; advisory, the caller decides what to do. */
+  async findDuplicates(
+    query: FindCustomerDuplicatesDto,
+  ): Promise<ICustomerDuplicate[]> {
+    const probe = duplicateProbe(query);
+    if (!probe.name && !probe.phone && !probe.email && !probe.taxId) {
+      return [];
+    }
+    const rows = await this.customerRepository.findDuplicates(
+      probe,
+      query.excludeId ?? null,
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      taxId: row.taxId,
+      phone: row.phone,
+      email: row.email,
+      /** Strongest reason first: an identical tax ID is the same customer, a name alone may not be. */
+      reasons: [
+        row.byTaxId && DUPLICATE_REASONS.TAX_ID,
+        row.byPhone && DUPLICATE_REASONS.PHONE,
+        row.byEmail && DUPLICATE_REASONS.EMAIL,
+        row.byName && DUPLICATE_REASONS.NAME,
+      ].filter((reason): reason is DuplicateReasonType => reason !== false),
+    }));
+  }
 
   async getById(id: string, transaction?: Transaction): Promise<ICustomer> {
     const customer = await this.customerRepository.findById(id, transaction);

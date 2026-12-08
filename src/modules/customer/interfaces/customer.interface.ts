@@ -65,3 +65,12 @@ export type TCustomerCreationAttributes = Pick<
 export type TCustomerUpdateAttributes = Partial<
   Pick<ICustomer, TCustomerEditableField | 'primaryContactId'>
 >;
+
+export interface ICustomerDuplicate {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  taxId: string | null;
+  reasons: ('tax_id' | 'phone' | 'email' | 'name')[];
+}

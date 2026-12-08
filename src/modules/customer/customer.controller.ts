@@ -32,9 +32,11 @@ import { ICursorPage } from '@Interfaces/cursor-page.interface';
 import { GetCustomersByFilterDto } from './dto/get-by-filter.dto';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
 import type { ILinkableProject } from './customer-project-link.service';
+import type { ICustomerDuplicate } from './interfaces/customer.interface';
 import { LinkCustomerProjectsDto } from './dto/link-customer-projects.dto';
 import { CustomerProjectLinkService } from './customer-project-link.service';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
+import { FindCustomerDuplicatesDto } from './dto/find-customer-duplicates.dto';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { SetCustomerPrimaryContactDto } from './dto/set-customer-primary-contact.dto';
 
@@ -60,6 +62,14 @@ export class CustomerController {
   @RequirePermissions(PERMISSIONS.CUSTOMERS_READ)
   getSyncStatusCounts(): Promise<TCustomerSyncStatusCounts> {
     return this.customerService.getSyncStatusCounts();
+  }
+
+  @Get('duplicates')
+  @RequirePermissions(PERMISSIONS.CUSTOMERS_READ)
+  findDuplicates(
+    @Query() query: FindCustomerDuplicatesDto,
+  ): Promise<ICustomerDuplicate[]> {
+    return this.customerService.findDuplicates(query);
   }
 
   @Get(':id')

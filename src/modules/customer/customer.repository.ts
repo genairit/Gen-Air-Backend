@@ -11,6 +11,7 @@ import {
   buildCursorWhere,
 } from '@Utilities/cursor-pagination.utility';
 
+import { QueryTypes } from 'sequelize';
 import { Inject, Injectable } from '@nestjs/common';
 import { Customer } from './entities/customer.entity';
 import { User } from '@Modules/user/entities/user.entity';
@@ -20,6 +21,18 @@ import { ICursorPage, ICursorBatch } from '@Interfaces/cursor-page.interface';
 import { toContainsPattern, whereWhenPresent } from '@Utilities/query.utility';
 import { isPrioritySyncStatus } from './utilities/priority-sync-status.utility';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
+
+export interface IDuplicateRow {
+  id: string;
+  name: string;
+  byName: boolean;
+  byTaxId: boolean;
+  byPhone: boolean;
+  byEmail: boolean;
+  taxId: string | null;
+  phone: string | null;
+  email: string | null;
+}
 
 @Injectable()
 export class CustomerRepository {
@@ -35,6 +48,36 @@ export class CustomerRepository {
         { model: CustomerContact, as: 'primaryContact' },
       ],
     });
+  }
+
+  /**
+   * Live customers that look like the probe: same tax ID, phone or email (the customer's own
+   * details or its primary contact's), or the same normalised name.
+   */
+  async findDuplicates(
+    probe: { name: string; phone: string; email: string; taxId: string },
+    excludeId: string | null,
+  ): Promise<IDuplicateRow[]> {
+    const digits = (column: string) =>
+      `regexp_replace(COALESCE(${column}, ''), '\\D', '', 'g')`;
+    const rows = await this.sequelize.query<IDuplicateRow>(
+      `SELECT c.id, c.name, c.tax_id AS "taxId",
+              COALESCE(pc.phone, c.phone) AS phone, COALESCE(pc.email, c.email) AS email,
+              ($taxId <> '' AND ${digits('c.tax_id')} = $taxId) AS "byTaxId",
+              ($phone <> '' AND (${digits('pc.phone')} = $phone OR ${digits('c.phone')} = $phone)) AS "byPhone",
+              ($email <> '' AND (lower(COALESCE(pc.email, '')) = $email
+                                 OR lower(COALESCE(c.email, '')) = $email)) AS "byEmail",
+              ($name <> '' AND regexp_replace(
+                 regexp_replace(lower(c.name), '["''״׳]', '', 'g'), '\\s+', ' ', 'g') = $name) AS "byName"
+         FROM customers c
+         LEFT JOIN customer_contacts pc ON pc.id = c.primary_contact_id AND pc.deleted_at IS NULL
+        WHERE c.deleted_at IS NULL AND ($excludeId::uuid IS NULL OR c.id <> $excludeId::uuid)`,
+      { type: QueryTypes.SELECT, bind: { ...probe, excludeId } },
+    );
+
+    return rows
+      .filter((row) => row.byTaxId || row.byPhone || row.byEmail || row.byName)
+      .slice(0, 20);
   }
 
   findByTaxId(
