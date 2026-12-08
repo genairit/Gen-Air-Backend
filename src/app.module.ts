@@ -13,6 +13,7 @@ import { ProjectModule } from '@Modules/project/project.module';
 import { TrackingModule } from '@Modules/tracking/tracking.module';
 import { MaterialModule } from '@Modules/material/material.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
+import { FollowUpModule } from '@Modules/follow-up/follow-up.module';
 import { QuotationModule } from '@Modules/quotation/quotation.module';
 import { DatabaseModule } from './providers/database/database.module';
 import { NavCountsModule } from '@Modules/nav-counts/nav-counts.module';
@@ -65,6 +66,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     NavCountsModule,
     TrashModule,
     TrackingModule,
+    FollowUpModule,
     StockModule,
     ProjectTypeModule,
     TaskModule,
