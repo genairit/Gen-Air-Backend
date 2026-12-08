@@ -231,6 +231,43 @@ describe('Task HTTP permission boundaries', () => {
       .expect(201);
   });
 
+  it('creates a task that already waits for an answer, with who and a follow-up date', async () => {
+    users.manager.permissions = [PERMISSIONS.TASKS_CREATE];
+    repository.create.mockClear();
+
+    await request(server())
+      .post('/task')
+      .auth('manager', { type: 'bearer' })
+      .send({
+        ...payload,
+        assigneeId: null,
+        status: 'sent_for_approval',
+        waitingFor: ' אדריכל ',
+      })
+      .expect(201);
+    expect(repository.create.mock.calls[0][0]).toMatchObject({
+      status: 'sent_for_approval',
+      waitingFor: 'אדריכל',
+      followUpAt: expect.any(Date) as Date,
+    });
+
+    await request(server())
+      .post('/task')
+      .auth('manager', { type: 'bearer' })
+      .send({ ...payload, assigneeId: null, status: 'sent_for_approval' })
+      .expect(400);
+    await request(server())
+      .post('/task')
+      .auth('manager', { type: 'bearer' })
+      .send({
+        ...payload,
+        assigneeId: null,
+        status: 'completed',
+        waitingFor: 'x',
+      })
+      .expect(400);
+  });
+
   it('reads exact protected task slots, including a retained unavailable slot, with create permission', async () => {
     repository.findProtectedForProject.mockResolvedValueOnce([
       { ...task(), taskType: TASK_TYPES.QUOTATION, customerId: null },

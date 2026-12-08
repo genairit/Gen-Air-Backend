@@ -193,6 +193,9 @@ export class TaskService {
     }
 
     this.assertDueDateNotPast(input.dueDate ?? null);
+    if (input.status && !input.waitingFor?.trim()) {
+      throw new BadRequestException('יש לציין ממי ממתינים לתשובה');
+    }
 
     const link = this.requireTaskLink(input);
     const taskType = input.taskType ?? TASK_TYPES.GENERAL;
@@ -240,6 +243,11 @@ export class TaskService {
             assigneeId: input.assigneeId ?? null,
             description: input.description.trim(),
             dueDate: input.dueDate ? new Date(input.dueDate) : null,
+            ...(input.status && {
+              status: input.status,
+              waitingFor: input.waitingFor?.trim() ?? null,
+              followUpAt: getDateInDays(3),
+            }),
           },
           transaction,
         );
