@@ -28,6 +28,7 @@ import { ProjectStageModule } from '@Modules/project-stage/project-stage.module'
 import { ProjectMemberModule } from '@Modules/project-member/project-member.module';
 import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.module';
 import { CustomerContactModule } from '@Modules/customer-contact/customer-contact.module';
+import { ProjectProgressModule } from '@Modules/project-progress/project-progress.module';
 import { ProjectExecutionModule } from '@Modules/project-execution/project-execution.module';
 import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineering-drawing.module';
 import { EngineeringEstimateModule } from '@Modules/engineering-estimate/engineering-estimate.module';
@@ -67,6 +68,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     ProjectQuestionnaireModule,
     BoqEstimateModule,
     ProjectExecutionModule,
+    ProjectProgressModule,
     StockModule,
     ProjectTypeModule,
     TaskModule,
