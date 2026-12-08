@@ -10,6 +10,7 @@ import { TrashModule } from '@Modules/trash/trash.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AddressModule } from '@Modules/address/address.module';
 import { ProjectModule } from '@Modules/project/project.module';
+import { TrackingModule } from '@Modules/tracking/tracking.module';
 import { MaterialModule } from '@Modules/material/material.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
 import { QuotationModule } from '@Modules/quotation/quotation.module';
@@ -63,6 +64,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     AppSettingModule,
     NavCountsModule,
     TrashModule,
+    TrackingModule,
     StockModule,
     ProjectTypeModule,
     TaskModule,
