@@ -28,9 +28,11 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Project } from '@Modules/project/entities/project.entity';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
 import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -41,7 +43,22 @@ export class EngineeringDrawingService {
     private readonly drive: ProjectDriveService,
     private readonly transactions: DatabaseTransactionService,
     private readonly activity: ActivityLogService,
+    private readonly settings: AppSettingService,
   ) {}
+
+  /** The checklist an admin edited in settings, or the prototype default when none is stored. */
+  private async currentChecklist(): Promise<string[]> {
+    const stored = await this.settings.getByKey(
+      APP_SETTING_KEYS.PLAN_CHECKLIST,
+    );
+    const items = Array.isArray(stored?.value)
+      ? stored.value.filter(
+          (item): item is string =>
+            typeof item === 'string' && item.trim() !== '',
+        )
+      : [];
+    return items.length > 0 ? items : [...DRAWING_CHECKLIST];
+  }
 
   private logPlanEvent(
     projectId: string,
@@ -123,7 +140,7 @@ export class EngineeringDrawingService {
         status: 'planning',
         quotationId: null,
         quotationVersion: null,
-        checklist: [...DRAWING_CHECKLIST],
+        checklist: await this.currentChecklist(),
         events: [this.event(actor, 'planning')],
       };
       await this.drawings.insert(projectId, plan, null, transaction);
@@ -242,7 +259,7 @@ export class EngineeringDrawingService {
         status: 'review',
         quotationId: null,
         quotationVersion: null,
-        checklist: [...DRAWING_CHECKLIST],
+        checklist: await this.currentChecklist(),
         events: [this.event(actor, 'review')],
       };
       await this.drawings.insert(projectId, drawing, content, transaction);

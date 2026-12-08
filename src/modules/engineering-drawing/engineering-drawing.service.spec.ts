@@ -14,6 +14,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { Project } from '@Modules/project/entities/project.entity';
 import { EngineeringDrawingService } from './engineering-drawing.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import type { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import type { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
@@ -75,13 +76,15 @@ function setup() {
     run: jest.fn((work: (transaction: object) => Promise<unknown>) => work({})),
   };
   const activity = { record: jest.fn().mockResolvedValue({}) };
+  const settings = { getByKey: jest.fn().mockResolvedValue(null) };
   const service = new EngineeringDrawingService(
     repo as unknown as EngineeringDrawingRepository,
     drive as unknown as ProjectDriveService,
     tx as unknown as DatabaseTransactionService,
     activity as unknown as ActivityLogService,
+    settings as unknown as AppSettingService,
   );
-  return { repo, drive, service, file, activity };
+  return { repo, drive, service, file, activity, settings };
 }
 describe('Engineering drawing review', () => {
   beforeEach(() =>
@@ -247,6 +250,24 @@ describe('Engineering drawing review', () => {
     expect(entries[0].text).toContain('הוגשה לבדיקה');
     expect(entries[1].text).toContain('הוחזרה לתיקון');
     expect(entries[1].text).toContain('חסר ניקוז');
+  });
+  it('uses the checklist edited in settings for a new plan, and the default when it is empty', async () => {
+    const { service, settings, file } = setup();
+    settings.getByKey.mockResolvedValueOnce({
+      value: ['בדיקה א', '  ', 'בדיקה ב'],
+    });
+    const edited = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    expect(edited.checklist).toEqual(['בדיקה א', 'בדיקה ב']);
+
+    const other = setup();
+    other.settings.getByKey.mockResolvedValueOnce({ value: [] });
+    const fallback = await other.service.start('project', engineer);
+    expect(fallback.checklist.length).toBeGreaterThan(2);
+    expect(fallback.checklist).not.toContain('בדיקה א');
   });
   it('opens a plan before any file exists and attaches the file later', async () => {
     const { service, repo, file } = setup();
