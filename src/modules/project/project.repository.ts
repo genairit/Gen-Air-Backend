@@ -398,6 +398,35 @@ export class ProjectRepository {
     return Project.count({ where: { parentProjectId: buildingId } });
   }
 
+  /** What a project holds that must be removed first: live quotations, plans and open tasks. */
+  async countDeletionBlockers(projectId: string): Promise<{
+    plans: number;
+    openTasks: number;
+    quotations: number;
+  }> {
+    const database = Project.sequelize;
+    if (!database) {
+      throw new Error('Project model is not bound to a database');
+    }
+    const [row] = await database.query<{
+      plans: number;
+      openTasks: number;
+      quotations: number;
+    }>(
+      `SELECT
+         (SELECT count(*)::int FROM quotation_projects qp
+            JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL
+           WHERE qp.project_id = $id) AS quotations,
+         (SELECT count(*)::int FROM engineering_drawings WHERE project_id = $id)
+         + (SELECT count(*)::int FROM execution_plan_submissions WHERE project_id = $id) AS plans,
+         (SELECT count(*)::int FROM tasks
+           WHERE project_id = $id AND deleted_at IS NULL AND status <> 'completed') AS "openTasks"`,
+      { type: QueryTypes.SELECT, bind: { id: projectId } },
+    );
+
+    return row;
+  }
+
   countApartmentsEverCreated(
     buildingId: string,
     transaction?: Transaction,

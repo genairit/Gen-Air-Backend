@@ -669,6 +669,18 @@ export class ProjectService {
       );
     }
 
+    const blockers = await this.projectRepository.countDeletionBlockers(id);
+    const held = [
+      blockers.plans > 0 && `${blockers.plans} תוכניות`,
+      blockers.quotations > 0 && `${blockers.quotations} הצעות/הזמנות`,
+      blockers.openTasks > 0 && `${blockers.openTasks} משימות פתוחות`,
+    ].filter(Boolean);
+    if (held.length > 0) {
+      throw new ConflictException(
+        `אי אפשר למחוק: לפרויקט יש ${held.join(', ')}. קודם מוחקים אותם`,
+      );
+    }
+
     const isDeleted = await this.projectRepository.softDelete(id);
 
     if (!isDeleted) {
