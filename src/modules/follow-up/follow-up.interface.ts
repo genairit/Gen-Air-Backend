@@ -7,6 +7,8 @@ export interface IFollowUpNotice {
   quotationId: string;
   kind: FollowUpKindType;
   customerName: string | null;
+  /** The delivered revision, set only for quotes waiting on the customer. */
+  sourceVersion: number | null;
 }
 
 export interface IFollowUps {

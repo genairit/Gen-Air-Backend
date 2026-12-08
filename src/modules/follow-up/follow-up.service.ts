@@ -18,13 +18,14 @@ export class FollowUpService {
     const quotations = await this.sequelize.query<IFollowUpNotice>(
       `SELECT * FROM (
          SELECT 'stale_draft' AS kind, q.id AS "quotationId", q.number,
+                NULL::int AS "sourceVersion",
                 c.name AS "customerName", q.updated_at AS since
            FROM quotations q LEFT JOIN customers c ON c.id = q.customer_id
           WHERE q.deleted_at IS NULL AND q.status = 'draft'
             AND COALESCE(q.sales_agent_id, q.created_by_id) = $userId
             AND q.updated_at <= now() - make_interval(days => $days)
          UNION ALL
-         SELECT 'awaiting_customer', q.id, q.number, c.name, d.sent_at
+         SELECT 'awaiting_customer', q.id, q.number, d.source_version, c.name, d.sent_at
            FROM quotations q
            JOIN quotation_customer_deliveries d ON d.quotation_id = q.id
            LEFT JOIN customers c ON c.id = q.customer_id

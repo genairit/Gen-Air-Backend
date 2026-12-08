@@ -64,5 +64,11 @@ describe('follow-up notices on PostgreSQL', () => {
       'stale_draft:D-OLD',
     ]);
     expect(quotations[0].customerName).toBe('אלון');
+    expect(
+      quotations.find((notice) => notice.number === 'S-WAIT')?.sourceVersion,
+    ).toBe(1);
+    expect(
+      quotations.find((notice) => notice.number === 'D-OLD')?.sourceVersion,
+    ).toBeNull();
   });
 });
