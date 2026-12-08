@@ -29,6 +29,7 @@ import { ProjectMemberModule } from '@Modules/project-member/project-member.modu
 import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.module';
 import { PurchaseRecordModule } from '@Modules/purchase-record/purchase-record.module';
 import { CustomerContactModule } from '@Modules/customer-contact/customer-contact.module';
+import { ProjectExecutionModule } from '@Modules/project-execution/project-execution.module';
 import { SupplierAgreementModule } from '@Modules/supplier-agreement/supplier-agreement.module';
 import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineering-drawing.module';
 import { EngineeringEstimateModule } from '@Modules/engineering-estimate/engineering-estimate.module';
@@ -69,6 +70,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     TrackingModule,
     FollowUpModule,
     ProjectQuestionnaireModule,
+    ProjectExecutionModule,
     StockModule,
     ProjectTypeModule,
     TaskModule,
