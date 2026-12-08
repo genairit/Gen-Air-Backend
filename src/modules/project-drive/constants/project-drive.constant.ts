@@ -8,6 +8,12 @@ export const APARTMENTS_FOLDER_NAME = 'דיירים';
 
 export const MAX_FOLDER_DEPTH = 10;
 
+export const PURCHASING_FOLDERS = {
+  CACHE_TTL_MS: 5 * 60 * 1000,
+  EQUIPMENT_NAME: /רכש ציוד/,
+  ORDERS_NAME: /^הזמנות רכש(?! ציוד)/,
+} as const;
+
 export const APARTMENT_DOCUMENTS = {
   CACHE_TTL_MS: 5 * 60 * 1000,
   CONCURRENCY: 5,

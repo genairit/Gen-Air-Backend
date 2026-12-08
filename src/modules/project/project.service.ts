@@ -159,6 +159,12 @@ export class ProjectService {
     return this.projectApartmentService.resolveForRead(project);
   }
 
+  listTopLevelDriveProjects(): ReturnType<
+    ProjectRepository['findTopLevelDriveProjects']
+  > {
+    return this.projectRepository.findTopLevelDriveProjects();
+  }
+
   async getOtherProjectDriveRoots(
     projectId: string,
   ): Promise<ReadonlySet<string>> {

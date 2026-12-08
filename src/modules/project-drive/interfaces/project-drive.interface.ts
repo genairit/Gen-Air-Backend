@@ -52,3 +52,12 @@ export interface IApartmentFolderDocuments {
   apartmentId: string;
   documents: IApartmentDocuments;
 }
+
+export interface IPurchasingFolders {
+  projectId: string;
+  projectName: string;
+  phase: IProject['phase'];
+  customerName: string | null;
+  purchaseOrdersUrl: string | null;
+  equipmentOrdersUrl: string | null;
+}

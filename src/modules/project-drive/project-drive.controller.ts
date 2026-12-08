@@ -21,6 +21,7 @@ import {
 } from './constants/project-drive.constant';
 
 import {
+  IPurchasingFolders,
   IProjectDriveContents,
   IApartmentFolderDocuments,
 } from './interfaces/project-drive.interface';
@@ -94,6 +95,12 @@ export class ProjectDriveController {
   @RequirePermissions(PERMISSIONS.DRIVE_CONNECTION_CHECK)
   checkConnection(): Promise<IDriveConnectionResult> {
     return this.projectDriveService.checkConnection();
+  }
+
+  @Get('purchasing')
+  @RequirePermissions(PERMISSIONS.DRIVE_READ, PERMISSIONS.PROJECTS_READ)
+  getPurchasingFolders(): Promise<IPurchasingFolders[]> {
+    return this.projectDriveService.listPurchasingFolders();
   }
 
   @Get(':buildingId/apartment-documents')

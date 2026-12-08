@@ -11,6 +11,7 @@ import {
 
 import {
   MAX_FOLDER_DEPTH,
+  PURCHASING_FOLDERS,
   APARTMENT_DOCUMENTS,
   APARTMENTS_FOLDER_NAME,
   DRIVE_PROVISIONING_MODE,
@@ -27,6 +28,7 @@ import {
 } from '@Interfaces/google-drive.interface';
 
 import type {
+  IPurchasingFolders,
   IProjectFileDownload,
   IProjectDriveContents,
   IProjectDriveProvisioning,
@@ -59,6 +61,7 @@ import { decodeUploadedFileName } from '@Utilities/upload.utility';
 import { buildDriveFileUrl } from '@Utilities/google-drive.utility';
 import { ISharedDocument } from './interfaces/shared-document.interface';
 import { ApartmentFolderRepairDto } from './dto/apartment-folder-repair.dto';
+import { toPurchasingFolders } from './utilities/purchasing-folders.utility';
 import { SHARED_DOCUMENT_STATUS } from './constants/shared-document.constant';
 import { renderDriveFolderName } from './utilities/drive-folder-name.utility';
 import { toProjectDriveFolder } from './utilities/drive-folder-status.utility';
@@ -94,6 +97,11 @@ export class ProjectDriveService {
     string,
     { documents: IApartmentDocuments; expiresAt: number }
   >();
+
+  private purchasingCache: {
+    folders: IPurchasingFolders[];
+    expiresAt: number;
+  } | null = null;
 
   constructor(
     private readonly projectService: ProjectService,
@@ -493,6 +501,29 @@ export class ProjectDriveService {
         toProjectDriveFolder(folder, fileCounts),
       ),
     };
+  }
+
+  async listPurchasingFolders(): Promise<IPurchasingFolders[]> {
+    this.assertDriveConfigured();
+
+    if (this.purchasingCache && this.purchasingCache.expiresAt > Date.now()) {
+      return this.purchasingCache.folders;
+    }
+
+    const projects = await this.projectService.listTopLevelDriveProjects();
+    const rootIds = projects.flatMap(
+      ({ driveFolderId }) => driveFolderId ?? [],
+    );
+    const children = await this.callDrive(() =>
+      this.googleDriveService.listChildFoldersOfAny(rootIds),
+    );
+    const folders = toPurchasingFolders(projects, children);
+    this.purchasingCache = {
+      folders,
+      expiresAt: Date.now() + PURCHASING_FOLDERS.CACHE_TTL_MS,
+    };
+
+    return folders;
   }
 
   async listApartmentDocuments(

@@ -252,6 +252,26 @@ export class ProjectRepository {
     return totals;
   }
 
+  async findTopLevelDriveProjects(): Promise<
+    Pick<IProject, 'id' | 'name' | 'phase' | 'customerName' | 'driveFolderId'>[]
+  > {
+    const projects = await Project.findAll({
+      where: { driveFolderId: { [Op.ne]: null }, parentProjectId: null },
+      attributes: ['id', 'name', 'phase', 'customerName', 'driveFolderId'],
+      include: [{ model: Customer, attributes: ['name'], paranoid: false }],
+      order: [['name', 'ASC']],
+    });
+
+    return projects.map((project) => {
+      const plain = project.get({ plain: true });
+
+      return {
+        ...plain,
+        customerName: plain.customerName ?? plain.customer?.name ?? null,
+      };
+    });
+  }
+
   async findOtherProjectDriveRoots(projectId: string): Promise<string[]> {
     const projects = await Project.findAll({
       paranoid: false,
