@@ -6,6 +6,7 @@ import { ProjectBillRepository } from './project-bill.repository';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { ProjectFinanceController } from './project-finance.controller';
 import { ProjectDeveloperOrderService } from './project-developer-order.service';
+import { ProjectMilestoneTriggerService } from './project-milestone-trigger.service';
 import { ProjectPaymentMilestoneService } from './project-payment-milestone.service';
 import { ProjectDeveloperOrderController } from './project-developer-order.controller';
 import { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
@@ -22,6 +23,7 @@ import { ProjectPaymentMilestoneRepository } from './project-payment-milestone.r
   ],
   providers: [
     ProjectBillService,
+    ProjectMilestoneTriggerService,
     ProjectFinanceService,
     ProjectBillRepository,
     ProjectDeveloperOrderService,
@@ -29,5 +31,6 @@ import { ProjectPaymentMilestoneRepository } from './project-payment-milestone.r
     ProjectPaymentMilestoneService,
     ProjectPaymentMilestoneRepository,
   ],
+  exports: [ProjectMilestoneTriggerService],
 })
 export class ProjectBillModule {}

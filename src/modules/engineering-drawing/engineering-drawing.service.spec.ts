@@ -19,6 +19,7 @@ import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import type { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import type { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import type { ProjectMilestoneTriggerService } from '@Modules/project-bill/project-milestone-trigger.service';
 
 const engineer = {
   id: 'engineer',
@@ -77,14 +78,18 @@ function setup() {
   };
   const activity = { record: jest.fn().mockResolvedValue({}) };
   const settings = { getByKey: jest.fn().mockResolvedValue(null) };
+  const milestones = {
+    reach: jest.fn<Promise<number>, [string, string]>().mockResolvedValue(0),
+  };
   const service = new EngineeringDrawingService(
     repo as unknown as EngineeringDrawingRepository,
     drive as unknown as ProjectDriveService,
     tx as unknown as DatabaseTransactionService,
     activity as unknown as ActivityLogService,
     settings as unknown as AppSettingService,
+    milestones as unknown as ProjectMilestoneTriggerService,
   );
-  return { repo, drive, service, file, activity, settings };
+  return { repo, drive, service, file, activity, settings, milestones };
 }
 describe('Engineering drawing review', () => {
   beforeEach(() =>
@@ -295,6 +300,36 @@ describe('Engineering drawing review', () => {
     await expect(service.start('project', engineer)).rejects.toBeInstanceOf(
       ConflictException,
     );
+  });
+  it('marks collection stages reached when a plan is approved and when it goes to execution', async () => {
+    const { service, file, milestones } = setup();
+    const plan = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'approve' }, lead);
+    expect(milestones.reach.mock.calls.map((call) => call[1])).toEqual([
+      'plans',
+    ]);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'send', recipient: 'client' },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'accept' }, engineer);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'complete', checks: [...DRAWING_CHECKLIST] },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'execute' }, engineer);
+    expect(milestones.reach.mock.calls.map((call) => call[1])).toEqual([
+      'plans',
+      'exec',
+    ]);
   });
   it('sends an approved plan to execution and then allows a new version', async () => {
     const { service, file } = setup();

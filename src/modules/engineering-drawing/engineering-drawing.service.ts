@@ -35,6 +35,7 @@ import { ProjectDriveService } from '@Modules/project-drive/project-drive.servic
 import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
 import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import { ProjectMilestoneTriggerService } from '@Modules/project-bill/project-milestone-trigger.service';
 
 @Injectable()
 export class EngineeringDrawingService {
@@ -44,6 +45,7 @@ export class EngineeringDrawingService {
     private readonly transactions: DatabaseTransactionService,
     private readonly activity: ActivityLogService,
     private readonly settings: AppSettingService,
+    private readonly milestones: ProjectMilestoneTriggerService,
   ) {}
 
   /** The checklist an admin edited in settings, or the prototype default when none is stored. */
@@ -60,7 +62,18 @@ export class EngineeringDrawingService {
     return items.length > 0 ? items : [...DRAWING_CHECKLIST];
   }
 
-  private logPlanEvent(
+  /** Collection stages that wait for plan approval or the start of execution fall due when the plan gets there. */
+  private async reachMilestones(
+    projectId: string,
+    status: DrawingStatus,
+    transaction: Transaction,
+  ): Promise<void> {
+    const event =
+      status === 'ready' ? 'plans' : status === 'executing' ? 'exec' : null;
+    if (event) await this.milestones.reach(projectId, event, transaction);
+  }
+
+  private async logPlanEvent(
     projectId: string,
     plan: Pick<EngineeringDrawing, 'id' | 'version'>,
     status: DrawingStatus,
@@ -68,6 +81,8 @@ export class EngineeringDrawingService {
     detail: string,
     transaction: Transaction,
   ) {
+    await this.reachMilestones(projectId, status, transaction);
+
     return this.activity.record(
       {
         entityType: ActivityEntityType.PLAN,
