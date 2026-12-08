@@ -35,6 +35,7 @@ import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineeri
 import { EngineeringEstimateModule } from '@Modules/engineering-estimate/engineering-estimate.module';
 import { DriveTemplateFolderModule } from '@Modules/drive-template-folder/drive-template-folder.module';
 import { ProjectQuestionnaireModule } from '@Modules/project-questionnaire/project-questionnaire.module';
+import { CataloguePriceChangeModule } from '@Modules/catalogue-price-change/catalogue-price-change.module';
 import { ProjectStageTransitionModule } from '@Modules/project-stage-transition/project-stage-transition.module';
 import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-email/quotation-execution-email.module';
 
@@ -69,6 +70,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     FollowUpModule,
     ProjectQuestionnaireModule,
     BoqEstimateModule,
+    CataloguePriceChangeModule,
     ProjectExecutionModule,
     ProjectProgressModule,
     StockModule,

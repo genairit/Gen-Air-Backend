@@ -1082,3 +1082,22 @@ Ref: boq_engine_settings.updated_by_id > users.id [delete: restrict]
 Ref: project_boq_estimates.project_id > projects.id [delete: restrict]
 Ref: project_boq_estimates.created_by_id > users.id [delete: restrict]
 Ref: project_boq_estimates.updated_by_id > users.id [delete: restrict]
+
+Table catalogue_price_changes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  actor_id uuid
+  percent numeric(6,2) [not null, note: 'Percent applied to every matched price; nonzero, at most 80 in either direction']
+  rounding varchar(10) [not null, note: 'shekel, ten or none']
+  filters jsonb [not null, note: 'brand, category, system and search text that selected the items']
+  summary varchar(500) [not null, note: 'Human readable description shown in the change log']
+  item_count integer [not null]
+  previous_prices jsonb [not null, note: 'Object of catalogue item id to price before the change']
+  new_prices jsonb [not null, note: 'Object of catalogue item id to price after the change']
+  created_at timestamptz [not null, default: `now()`]
+  undone_at timestamptz [note: 'Set when the change was undone']
+  undone_by_id uuid
+  Note: 'Change log of bulk catalogue price changes; only the latest change can be undone.'
+}
+
+Ref: catalogue_price_changes.actor_id > users.id [delete: restrict]
+Ref: catalogue_price_changes.undone_by_id > users.id [delete: restrict]
