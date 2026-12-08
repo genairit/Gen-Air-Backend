@@ -16,9 +16,22 @@ CREATE TABLE public.app_settings (
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.app_settings FROM PUBLIC, anon, authenticated;
 
-INSERT INTO permissions (key, feature, action)
-VALUES ('settings.manage', 'settings', 'manage')
-ON CONFLICT (key) DO NOTHING;
+-- permissions.feature / .action were dropped by 2026-11-08; older databases may still have them.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'permissions' AND column_name = 'feature'
+  ) THEN
+    INSERT INTO public.permissions (key, feature, action)
+    VALUES ('settings.manage', 'settings', 'manage')
+    ON CONFLICT (key) DO NOTHING;
+  ELSE
+    INSERT INTO public.permissions (key)
+    VALUES ('settings.manage')
+    ON CONFLICT (key) DO NOTHING;
+  END IF;
+END $$;
 
 INSERT INTO role_permissions (role, permission_key)
 VALUES ('system_admin', 'settings.manage')

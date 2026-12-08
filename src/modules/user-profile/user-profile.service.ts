@@ -1,8 +1,12 @@
+import {
+  IUserProfile,
+  IFlaggedPerson,
+} from './interfaces/user-profile.interface';
+
 import { Injectable } from '@nestjs/common';
 import { UserService } from '@Modules/user/user.service';
 import { SaveUserProfileDto } from './dto/save-user-profile.dto';
 import { UserProfileRepository } from './user-profile.repository';
-import { IUserProfile } from './interfaces/user-profile.interface';
 
 @Injectable()
 export class UserProfileService {
@@ -13,6 +17,40 @@ export class UserProfileService {
 
   getAll(): Promise<IUserProfile[]> {
     return this.userProfileRepository.findAll();
+  }
+
+  async getFlaggedPeople(): Promise<IFlaggedPerson[]> {
+    const profiles = (await this.userProfileRepository.findAll()).filter(
+      (profile) =>
+        profile.isConsultant ||
+        profile.isPlanApprover ||
+        profile.isQuoteApprover,
+    );
+    if (profiles.length === 0) {
+      return [];
+    }
+    const users = await this.userService.findByIds(
+      profiles.map((profile) => profile.userId),
+    );
+    const namesById = new Map(
+      users
+        .filter((user) => user.deletedAt === null)
+        .map((user) => [user.id, `${user.firstName} ${user.lastName}`.trim()]),
+    );
+    return profiles.flatMap((profile) => {
+      const name = namesById.get(profile.userId);
+      return name
+        ? [
+            {
+              userId: profile.userId,
+              name,
+              isConsultant: profile.isConsultant,
+              isPlanApprover: profile.isPlanApprover,
+              isQuoteApprover: profile.isQuoteApprover,
+            },
+          ]
+        : [];
+    });
   }
 
   async save(userId: string, dto: SaveUserProfileDto): Promise<IUserProfile> {

@@ -30,4 +30,45 @@ describe('UserProfileService', () => {
       signatureImageUrl: null,
     });
   });
+
+  describe('getFlaggedPeople', () => {
+    const profile = (userId: string, flags: Partial<UserProfile>) =>
+      ({
+        userId,
+        isConsultant: false,
+        isPlanApprover: false,
+        isQuoteApprover: false,
+        ...flags,
+      }) as UserProfile;
+
+    it('returns only flagged, live users with their names', async () => {
+      repository.findAll.mockResolvedValue([
+        profile('a', { isQuoteApprover: true }),
+        profile('b', {}),
+        profile('c', { isConsultant: true }),
+      ]);
+      userService.findByIds.mockResolvedValue([
+        { id: 'a', firstName: 'דנה', lastName: 'כהן', deletedAt: null },
+        { id: 'c', firstName: 'רון', lastName: 'לוי', deletedAt: new Date() },
+      ] as never);
+
+      await expect(service.getFlaggedPeople()).resolves.toEqual([
+        {
+          userId: 'a',
+          name: 'דנה כהן',
+          isConsultant: false,
+          isPlanApprover: false,
+          isQuoteApprover: true,
+        },
+      ]);
+      expect(userService.findByIds.mock.calls).toEqual([[['a', 'c']]]);
+    });
+
+    it('skips the user lookup when nobody is flagged', async () => {
+      repository.findAll.mockResolvedValue([profile('b', {})]);
+
+      await expect(service.getFlaggedPeople()).resolves.toEqual([]);
+      expect(userService.findByIds.mock.calls).toHaveLength(0);
+    });
+  });
 });

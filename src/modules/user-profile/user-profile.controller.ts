@@ -7,11 +7,15 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 
+import {
+  IUserProfile,
+  IFlaggedPerson,
+} from './interfaces/user-profile.interface';
+
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { UserProfileService } from './user-profile.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { SaveUserProfileDto } from './dto/save-user-profile.dto';
-import { IUserProfile } from './interfaces/user-profile.interface';
 import { Authenticated } from '@Decorators/authenticated.decorator';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 
@@ -25,6 +29,12 @@ export class UserProfileController {
   @Authenticated()
   getAll(): Promise<IUserProfile[]> {
     return this.userProfileService.getAll();
+  }
+
+  @Get('flagged')
+  @Authenticated()
+  getFlaggedPeople(): Promise<IFlaggedPerson[]> {
+    return this.userProfileService.getFlaggedPeople();
   }
 
   @Put(':userId')

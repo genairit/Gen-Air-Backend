@@ -10,3 +10,11 @@ export interface IUserProfile {
 }
 
 export type TUserProfileWrite = Omit<IUserProfile, 'createdAt' | 'updatedAt'>;
+
+export interface IFlaggedPerson {
+  name: string;
+  userId: string;
+  isConsultant: boolean;
+  isPlanApprover: boolean;
+  isQuoteApprover: boolean;
+}
