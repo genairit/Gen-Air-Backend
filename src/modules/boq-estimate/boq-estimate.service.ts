@@ -13,6 +13,7 @@ import type {
   IBoqSmokeItem,
   IBoqEstimateData,
   IBoqModelMapEntry,
+  IBoqEstimateResult,
   IBoqPricingContext,
   IBoqCatalogueFallback,
 } from './boq-estimate.interface';
@@ -161,6 +162,13 @@ export class BoqEstimateService {
     );
 
     return this.settings();
+  }
+
+  /** Prices an unsaved draft so the editor can show live totals. */
+  async preview(input: SaveBoqEstimateDto): Promise<IBoqEstimateResult> {
+    const data = validateEstimateData(input.data);
+
+    return computeEstimate(data, input.scope, await this.context(data));
   }
 
   async list(projectId: string): Promise<IBoqEstimate[]> {
