@@ -33,3 +33,15 @@ describe('ActivityLogService', () => {
     ).toThrow(BadRequestException);
   });
 });
+
+describe('ActivityLogService project timeline', () => {
+  it('delegates to the repository for the project', async () => {
+    const repository = mock<ActivityLogRepository>();
+    const entries = [{ id: 'task:1', kind: 'task' }] as never;
+    repository.findProjectTimeline.mockResolvedValue(entries);
+    const service = new ActivityLogService(repository);
+
+    await expect(service.getProjectTimeline('p1')).resolves.toBe(entries);
+    expect(repository.findProjectTimeline).toHaveBeenCalledWith('p1');
+  });
+});

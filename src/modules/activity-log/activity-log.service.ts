@@ -2,6 +2,7 @@ import {
   IActivityLog,
   TActivityLogWrite,
   IActivityLogFilter,
+  IProjectTimelineEntry,
 } from './interfaces/activity-log.interface';
 
 import { Transaction } from 'sequelize';
@@ -21,6 +22,10 @@ export class ActivityLogService {
       { ...entry, text: entry.text.slice(0, ACTIVITY_TEXT_MAX_LENGTH) },
       transaction,
     );
+  }
+
+  getProjectTimeline(projectId: string): Promise<IProjectTimelineEntry[]> {
+    return this.activityLogRepository.findProjectTimeline(projectId);
   }
 
   getByFilter(filter: IActivityLogFilter): Promise<IActivityLog[]> {

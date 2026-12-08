@@ -21,3 +21,25 @@ export interface IActivityLogFilter {
   projectId: string | null;
   entityType: ActivityEntityType | null;
 }
+
+export const PROJECT_TIMELINE_KINDS = {
+  STAGE: 'stage',
+  TASK: 'task',
+  QUOTATION: 'quotation',
+  NOTE: 'note',
+} as const;
+
+export type ProjectTimelineKind =
+  (typeof PROJECT_TIMELINE_KINDS)[keyof typeof PROJECT_TIMELINE_KINDS];
+
+/** One line of a project's merged history: stage moves, task and quotation status changes, and logged notes. */
+export interface IProjectTimelineEntry {
+  at: Date;
+  id: string;
+  /** Task title, quotation number, stage name or the logged text. */
+  subject: string;
+  toStatus: string | null;
+  actorName: string | null;
+  kind: ProjectTimelineKind;
+  fromStatus: string | null;
+}
