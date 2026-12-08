@@ -39,4 +39,10 @@ export class ApartmentCommercialDetailsDto {
   @IsString()
   @MaxLength(APARTMENT_COMMERCIAL.BUILDING_MAX_LENGTH)
   declare customerBuilding?: string | null;
+
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(APARTMENT_COMMERCIAL.UNIT_STATUS_MAX_LENGTH)
+  declare unitStatus?: string | null;
 }

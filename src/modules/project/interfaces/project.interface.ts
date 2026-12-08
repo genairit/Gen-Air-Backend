@@ -76,6 +76,8 @@ export interface IProject
   parentProject?: IProject;
   customerId: string | null;
   priorityId: string | null;
+  /** Apartments only: one of the statuses an admin keeps in settings (free text so a renamed status keeps old values). */
+  unitStatus: string | null;
   projectType?: IProjectType;
   members?: IProjectMember[];
   driveFolderLinked?: boolean;
@@ -142,6 +144,7 @@ export type TProjectCreationAttributes = IProjectCustomerDetails &
       | 'developerInsuranceTerms'
       | 'tenantSheetUrl'
       | 'customerBuilding'
+      | 'unitStatus'
       | 'developerProfitPct'
       | 'developerAgreedPrice'
     >
@@ -166,6 +169,7 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'developerInsuranceTerms'
         | 'tenantSheetUrl'
         | 'customerBuilding'
+        | 'unitStatus'
         | 'developerProfitPct'
         | 'developerAgreedPrice'
         | 'notes'

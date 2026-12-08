@@ -90,6 +90,9 @@ export class Project
   @Column(DataType.STRING(APARTMENT_COMMERCIAL.BUILDING_MAX_LENGTH))
   declare customerBuilding: string | null;
 
+  @Column(DataType.STRING(APARTMENT_COMMERCIAL.UNIT_STATUS_MAX_LENGTH))
+  declare unitStatus: string | null;
+
   @PrimaryKey
   @Default(DataType.UUIDV4)
   @Column(DataType.UUID)
