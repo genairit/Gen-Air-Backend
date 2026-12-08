@@ -17,20 +17,18 @@ import { FollowUpModule } from '@Modules/follow-up/follow-up.module';
 import { QuotationModule } from '@Modules/quotation/quotation.module';
 import { DatabaseModule } from './providers/database/database.module';
 import { NavCountsModule } from '@Modules/nav-counts/nav-counts.module';
-import { ProjectBoqModule } from '@Modules/project-boq/project-boq.module';
 import { AppSettingModule } from '@Modules/app-setting/app-setting.module';
 import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { UserProfileModule } from '@Modules/user-profile/user-profile.module';
 import { ProjectTypeModule } from '@Modules/project-type/project-type.module';
 import { ProjectBillModule } from '@Modules/project-bill/project-bill.module';
+import { BoqEstimateModule } from '@Modules/boq-estimate/boq-estimate.module';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 import { ProjectStageModule } from '@Modules/project-stage/project-stage.module';
 import { ProjectMemberModule } from '@Modules/project-member/project-member.module';
 import { ExecutionPlanModule } from '@Modules/execution-plan/execution-plan.module';
-import { PurchaseRecordModule } from '@Modules/purchase-record/purchase-record.module';
 import { CustomerContactModule } from '@Modules/customer-contact/customer-contact.module';
 import { ProjectExecutionModule } from '@Modules/project-execution/project-execution.module';
-import { SupplierAgreementModule } from '@Modules/supplier-agreement/supplier-agreement.module';
 import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineering-drawing.module';
 import { EngineeringEstimateModule } from '@Modules/engineering-estimate/engineering-estimate.module';
 import { DriveTemplateFolderModule } from '@Modules/drive-template-folder/drive-template-folder.module';
@@ -55,10 +53,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     DriveTemplateFolderModule,
     JennyModule,
     ProjectModule,
-    ProjectBoqModule,
     ProjectBillModule,
-    PurchaseRecordModule,
-    SupplierAgreementModule,
     ProjectDriveModule,
     ProjectMemberModule,
     ProjectStageModule,
@@ -70,6 +65,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     TrackingModule,
     FollowUpModule,
     ProjectQuestionnaireModule,
+    BoqEstimateModule,
     ProjectExecutionModule,
     StockModule,
     ProjectTypeModule,

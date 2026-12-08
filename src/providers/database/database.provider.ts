@@ -7,13 +7,11 @@ import { Sequelize, SequelizeOptions } from 'sequelize-typescript';
 import { Project } from '@Modules/project/entities/project.entity';
 import { Customer } from '@Modules/customer/entities/customer.entity';
 import { Material } from '@Modules/material/entities/material.entity';
+import { StockItem } from '@Modules/stock/entities/stock-item.entity';
 import { UserRole } from '@Modules/user-role/entities/user-role.entity';
 import { Quotation } from '@Modules/quotation/entities/quotation.entity';
 import { Permission } from '@Modules/permission/entities/permission.entity';
-import { ProjectBoq } from '@Modules/project-boq/entities/project-boq.entity';
 import { AppSetting } from '@Modules/app-setting/entities/app-setting.entity';
-import { Supplier } from '@Modules/supplier-agreement/entities/supplier.entity';
-import { StockItem } from '@Modules/stock/entities/stock-item.entity';
 import { ActivityLog } from '@Modules/activity-log/entities/activity-log.entity';
 import { UserProfile } from '@Modules/user-profile/entities/user-profile.entity';
 import { EnvironmentManager } from '../../utilities/environment-manager.utility';
@@ -24,36 +22,27 @@ import { QuotationRule } from '@Modules/quotation-rule/entities/quotation-rule.e
 import { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
 import { QuotationItem } from '@Modules/quotation-item/entities/quotation-item.entity';
 import { ProjectMember } from '@Modules/project-member/entities/project-member.entity';
-import { ProjectBoqLine } from '@Modules/project-boq/entities/project-boq-line.entity';
 import { UserRoleAudit } from '@Modules/user-role-audit/entities/user-role-audit.entity';
-import { PurchaseRecord } from '@Modules/purchase-record/entities/purchase-record.entity';
 import { RolePermission } from '@Modules/role-permission/entities/role-permission.entity';
 import { TaskStatusTransition } from '@Modules/task/entities/task-status-transition.entity';
 import { ProjectDocument } from '@Modules/project-document/entities/project-document.entity';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
-import { ProjectBoqRevision } from '@Modules/project-boq/entities/project-boq-revision.entity';
 import { QuotationSection } from '@Modules/quotation-section/entities/quotation-section.entity';
 import { QuotationProject } from '@Modules/quotation-project/entities/quotation-project.entity';
 import { CatalogueItemMaterial } from '@Modules/material/entities/catalogue-item-material.entity';
 import { QuotationCloneCommand } from '@Modules/quotation/entities/quotation-clone-command.entity';
-import { PurchaseRecordLine } from '@Modules/purchase-record/entities/purchase-record-line.entity';
 import { ProjectContactLink } from '@Modules/project-contact/entities/project-contact-link.entity';
-import { PurchaseRecordEvent } from '@Modules/purchase-record/entities/purchase-record-event.entity';
 import { ProjectDeveloperOrder } from '@Modules/project-bill/entities/project-developer-order.entity';
 import { ProjectDocumentPage } from '@Modules/project-document/entities/project-document-page.entity';
 import { QuotationLifecycleEvent } from '@Modules/quotation/entities/quotation-lifecycle-event.entity';
 import { CatalogueItemUsage } from '@Modules/catalogue-item-usage/entities/catalogue-item-usage.entity';
 import { ExecutionPlanTemplate } from '@Modules/execution-plan/entities/execution-plan-template.entity';
 import { ProjectPaymentMilestone } from '@Modules/project-bill/entities/project-payment-milestone.entity';
-import { PurchaseOrderLineTerm } from '@Modules/purchase-record/entities/purchase-order-line-term.entity';
 import { DriveTemplateFolder } from '@Modules/drive-template-folder/entities/drive-template-folder.entity';
 import { ExecutionPlanSubmission } from '@Modules/execution-plan/entities/execution-plan-submission.entity';
-import { PurchaseRecordCorrection } from '@Modules/purchase-record/entities/purchase-record-correction.entity';
-import { ProjectSupplierAgreement } from '@Modules/supplier-agreement/entities/project-supplier-agreement.entity';
 import { CatalogueItemMaterialRevision } from '@Modules/material/entities/catalogue-item-material-revision.entity';
 import { ProjectStageTransition } from '@Modules/project-stage-transition/entities/project-stage-transition.entity';
 import { QuotationExecutionEmail } from '@Modules/quotation-execution-email/entities/quotation-execution-email.entity';
-import { ProjectSupplierAgreementRevision } from '@Modules/supplier-agreement/entities/project-supplier-agreement-revision.entity';
 
 const logger = new TypedLogger('DatabaseProvider');
 
@@ -134,22 +123,11 @@ export const DatabaseProvider: Provider = {
       UserRole,
       UserRoleAudit,
       Project,
-      ProjectBoq,
-      ProjectBoqLine,
-      ProjectBoqRevision,
       ProjectDocument,
       ProjectDocumentPage,
       ProjectBill,
       ProjectDeveloperOrder,
       ProjectPaymentMilestone,
-      PurchaseRecord,
-      PurchaseRecordLine,
-      PurchaseOrderLineTerm,
-      PurchaseRecordEvent,
-      PurchaseRecordCorrection,
-      Supplier,
-      ProjectSupplierAgreement,
-      ProjectSupplierAgreementRevision,
       Customer,
       CustomerContact,
       ProjectContactLink,
