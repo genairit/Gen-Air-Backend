@@ -6,11 +6,12 @@ import {
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { EngineeringDrawingService } from './engineering-drawing.service';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 
 @Module({
-  imports: [DatabaseModule, ProjectDriveModule],
+  imports: [DatabaseModule, ProjectDriveModule, ActivityLogModule],
   controllers: [EngineeringDrawingListController, EngineeringDrawingController],
   providers: [EngineeringDrawingRepository, EngineeringDrawingService],
   exports: [EngineeringDrawingService],

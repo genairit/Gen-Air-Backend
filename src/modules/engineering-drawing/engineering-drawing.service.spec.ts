@@ -14,6 +14,7 @@ import { PERMISSIONS } from '@Constants/authorization.constant';
 import { Project } from '@Modules/project/entities/project.entity';
 import { EngineeringDrawingService } from './engineering-drawing.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import type { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import type { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -73,12 +74,14 @@ function setup() {
     lockKey: jest.fn(),
     run: jest.fn((work: (transaction: object) => Promise<unknown>) => work({})),
   };
+  const activity = { record: jest.fn().mockResolvedValue({}) };
   const service = new EngineeringDrawingService(
     repo as unknown as EngineeringDrawingRepository,
     drive as unknown as ProjectDriveService,
     tx as unknown as DatabaseTransactionService,
+    activity as unknown as ActivityLogService,
   );
-  return { repo, drive, service, file };
+  return { repo, drive, service, file, activity };
 }
 describe('Engineering drawing review', () => {
   beforeEach(() =>
@@ -219,6 +222,32 @@ describe('Engineering drawing review', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('writes each plan step to the project activity log', async () => {
+    const { service, file, activity } = setup();
+    const plan = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'return', note: 'חסר ניקוז' },
+      lead,
+    );
+    const entries = activity.record.mock.calls.map(
+      ([entry]: [Record<string, unknown>]) => entry,
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      entityType: 'plan',
+      projectId: 'project',
+      actorId: engineer.id,
+    });
+    expect(entries[0].text).toContain('הוגשה לבדיקה');
+    expect(entries[1].text).toContain('הוחזרה לתיקון');
+    expect(entries[1].text).toContain('חסר ניקוז');
+  });
   it('opens a plan before any file exists and attaches the file later', async () => {
     const { service, repo, file } = setup();
     const plan = await service.start('project', engineer);

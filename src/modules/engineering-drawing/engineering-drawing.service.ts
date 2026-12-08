@@ -14,19 +14,24 @@ import type {
 import {
   DRAWING_CHECKLIST,
   type DrawingEvent,
+  type DrawingStatus,
   DRAWING_TRANSITIONS,
   type EngineeringDrawing,
+  DRAWING_STATUS_LOG_LABELS,
   APPROVED_DRAWING_STATUSES,
   REOPENABLE_DRAWING_STATUSES,
 } from './engineering-drawing.constant';
 
 import { randomUUID } from 'node:crypto';
+import type { Transaction } from 'sequelize';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Project } from '@Modules/project/entities/project.entity';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
+import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
 @Injectable()
@@ -35,7 +40,28 @@ export class EngineeringDrawingService {
     private readonly drawings: EngineeringDrawingRepository,
     private readonly drive: ProjectDriveService,
     private readonly transactions: DatabaseTransactionService,
+    private readonly activity: ActivityLogService,
   ) {}
+
+  private logPlanEvent(
+    projectId: string,
+    plan: Pick<EngineeringDrawing, 'id' | 'version'>,
+    status: DrawingStatus,
+    actor: IAuthorizedUser,
+    detail: string,
+    transaction: Transaction,
+  ) {
+    return this.activity.record(
+      {
+        entityType: ActivityEntityType.PLAN,
+        entityId: plan.id,
+        projectId,
+        actorId: actor.id,
+        text: `תוכנית גרסה ${plan.version}: ${DRAWING_STATUS_LOG_LABELS[status]}${detail ? ` — ${detail}` : ''}`,
+      },
+      transaction,
+    );
+  }
 
   private async requireProject(projectId: string) {
     if (!(await Project.findByPk(projectId, { attributes: ['id'] })))
@@ -101,6 +127,14 @@ export class EngineeringDrawingService {
         events: [this.event(actor, 'planning')],
       };
       await this.drawings.insert(projectId, plan, null, transaction);
+      await this.logPlanEvent(
+        projectId,
+        plan,
+        'planning',
+        actor,
+        '',
+        transaction,
+      );
       return plan;
     });
   }
@@ -212,6 +246,14 @@ export class EngineeringDrawingService {
         events: [this.event(actor, 'review')],
       };
       await this.drawings.insert(projectId, drawing, content, transaction);
+      await this.logPlanEvent(
+        projectId,
+        drawing,
+        'review',
+        actor,
+        file.name,
+        transaction,
+      );
       return drawing;
     });
   }
@@ -271,6 +313,14 @@ export class EngineeringDrawingService {
       if (current.status !== transition.from)
         throw new ConflictException('הסטטוס השתנה. יש לרענן את התוכנית');
       await this.drawings.advance(id, event, transaction);
+      await this.logPlanEvent(
+        projectId,
+        current,
+        event.status,
+        actor,
+        [recipient && `נמען: ${recipient}`, note].filter(Boolean).join(' · '),
+        transaction,
+      );
       return {
         ...current,
         status: event.status,

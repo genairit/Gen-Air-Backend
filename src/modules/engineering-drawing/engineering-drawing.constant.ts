@@ -12,6 +12,17 @@ export type DrawingAction = keyof typeof DRAWING_TRANSITIONS;
 /** `planning` is the state before any file was submitted. */
 export type DrawingStatus =
   'planning' | (typeof DRAWING_TRANSITIONS)[DrawingAction]['from' | 'to'];
+/** Short Hebrew labels used in the project activity log. */
+export const DRAWING_STATUS_LOG_LABELS: Record<DrawingStatus, string> = {
+  planning: 'התחלת תכנון',
+  review: 'הוגשה לבדיקה',
+  ready: 'אושרה, מוכנה לשליחה',
+  sent: 'נשלחה ללקוח',
+  returned: 'הוחזרה לתיקון',
+  accepted: 'אושרה ע״י הלקוח',
+  complete: 'הושלמה',
+  executing: 'הועברה לביצוע',
+};
 /** Statuses from which a new plan version may be opened. */
 export const REOPENABLE_DRAWING_STATUSES: readonly DrawingStatus[] = [
   'returned',
