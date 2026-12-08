@@ -14,6 +14,7 @@ import { QuotationModule } from '@Modules/quotation/quotation.module';
 import { DatabaseModule } from './providers/database/database.module';
 import { ProjectBoqModule } from '@Modules/project-boq/project-boq.module';
 import { AppSettingModule } from '@Modules/app-setting/app-setting.module';
+import { StockModule } from '@Modules/stock/stock.module';
 import { NavCountsModule } from '@Modules/nav-counts/nav-counts.module';
 import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { UserProfileModule } from '@Modules/user-profile/user-profile.module';
@@ -60,6 +61,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     ActivityLogModule,
     AppSettingModule,
     NavCountsModule,
+    StockModule,
     ProjectTypeModule,
     TaskModule,
     UserModule,
