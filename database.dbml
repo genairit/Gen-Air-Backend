@@ -1250,3 +1250,11 @@ Table user_profiles {
   created_at          timestamptz  [not null, default: `now()`]
   updated_at          timestamptz  [not null, default: `now()`]
 }
+
+Table project_questionnaires {
+  project_id uuid [pk, ref: - projects.id, note: 'The building the answers belong to']
+  answers jsonb [not null, default: `'{}'`, note: 'Fixed building questions: tenantChanges, lightingLowering, mamad, standardBrand, payWith, payHow, sprinklers, special; only non-empty answers are stored']
+  updated_by uuid [ref: > users.id, note: 'Who last saved the answers']
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Answers to the prototype building questionnaire; every apartment of the building shows them next to the building notes.'
+}
