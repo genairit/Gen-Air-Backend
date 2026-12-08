@@ -11,6 +11,7 @@ import {
   HttpStatus,
   Controller,
   ParseIntPipe,
+  ParseEnumPipe,
   ParseUUIDPipe,
   StreamableFile,
   NotFoundException,
@@ -28,6 +29,11 @@ import {
   AcknowledgeWarningsDto,
   QuotationCancellationDto,
 } from './dto/save-quotation.dto';
+
+import {
+  QuotationExportService,
+  type TQuotationExportFormat,
+} from './quotation-export.service';
 
 import {
   SendCustomerQuotationDto,
@@ -70,6 +76,7 @@ export class QuotationController {
     private readonly architectAnalysis: ArchitectAnalysisRepository,
     private readonly architectQuotation: ArchitectQuotationService,
     private readonly commercialIntakes: CommercialIntakeRepository,
+    private readonly exports: QuotationExportService,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -213,6 +220,24 @@ export class QuotationController {
     user: IAuthorizedUser,
   ): ReturnType<QuotationService['getForActor']> {
     return this.service.getForActor(id, user);
+  }
+  @Get(':id/export/:format')
+  @Header('Access-Control-Expose-Headers', 'Content-Disposition')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_EXPORT,
+  )
+  async exportSheet(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('format', new ParseEnumPipe(['xlsx', 'tsv']))
+    format: TQuotationExportFormat,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<StreamableFile> {
+    const file = await this.exports.export(id, format, user);
+    return new StreamableFile(file.buffer, {
+      type: file.mime,
+      disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+    });
   }
   @Get(':id/document-preview')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
