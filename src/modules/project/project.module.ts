@@ -13,9 +13,11 @@ import { CustomerProjectController } from './customer-project.controller';
 import { CustomerProjectRepository } from './customer-project.repository';
 import { ProjectTypeModule } from '@Modules/project-type/project-type.module';
 import { GoogleDriveModule } from '@Providers/google-drive/google-drive.module';
+import { ProjectBuildingImportService } from './project-building-import.service';
 import { ProjectStageModule } from '@Modules/project-stage/project-stage.module';
 import { ProjectApartmentImportService } from './project-apartment-import.service';
 import { ProjectMemberModule } from '@Modules/project-member/project-member.module';
+import { ProjectBuildingImportController } from './project-building-import.controller';
 import { ProjectContactService } from '@Modules/project-contact/project-contact.service';
 import { ProjectTaskInitializationService } from './project-task-initialization.service';
 import { ProjectApartmentImportController } from './project-apartment-import.controller';
@@ -42,6 +44,7 @@ import { ProjectStageTransitionModule } from '@Modules/project-stage-transition/
   controllers: [
     ProjectController,
     ProjectApartmentImportController,
+    ProjectBuildingImportController,
     CustomerProjectController,
     ProjectContactController,
   ],
@@ -56,6 +59,7 @@ import { ProjectStageTransitionModule } from '@Modules/project-stage-transition/
     ProjectIntakeService,
     ProjectApartmentService,
     ProjectApartmentImportService,
+    ProjectBuildingImportService,
   ],
   exports: [ProjectService],
 })
