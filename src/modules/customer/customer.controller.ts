@@ -13,12 +13,18 @@ import {
 } from '@nestjs/common';
 
 import {
+  CustomerMergeService,
+  type ICustomerMergeResult,
+} from './customer-merge.service';
+
+import {
   ICustomer,
   TCustomerSyncStatusCounts,
 } from './interfaces/customer.interface';
 
 import { CustomerService } from './customer.service';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { MergeCustomerDto } from './dto/merge-customer.dto';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { PERMISSIONS } from '@Constants/authorization.constant';
@@ -39,6 +45,7 @@ export class CustomerController {
   constructor(
     private readonly customerService: CustomerService,
     private readonly projectLinks: CustomerProjectLinkService,
+    private readonly merges: CustomerMergeService,
   ) {}
 
   @Get()
@@ -105,6 +112,19 @@ export class CustomerController {
     @Body() input: SetCustomerPrimaryContactDto,
   ): Promise<ICustomer> {
     return this.customerService.setPrimaryContact(id, input.contactId);
+  }
+
+  @Post(':id/merge')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(
+    PERMISSIONS.CUSTOMERS_UPDATE,
+    PERMISSIONS.CUSTOMERS_DELETE,
+  )
+  merge(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: MergeCustomerDto,
+  ): Promise<ICustomerMergeResult> {
+    return this.merges.merge(id, input.duplicateId);
   }
 
   @Delete(':id')

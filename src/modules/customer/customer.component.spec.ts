@@ -11,6 +11,7 @@ import { CustomerController } from './customer.controller';
 import { CustomerRepository } from './customer.repository';
 import { USER_ROLES } from '@Constants/user-role.constant';
 import { PERMISSIONS } from '@Constants/authorization.constant';
+import { CustomerMergeService } from './customer-merge.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { CustomerProjectLinkService } from './customer-project-link.service';
@@ -51,6 +52,7 @@ describe('CRM-only customer creation API', () => {
       providers: [
         CustomerService,
         { provide: CustomerProjectLinkService, useValue: {} },
+        { provide: CustomerMergeService, useValue: {} },
         ...dependencies.providers,
         { provide: CustomerRepository, useValue: customerRepository },
         { provide: APP_GUARD, useClass: AuthGuard },
