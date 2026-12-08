@@ -76,15 +76,17 @@ export class QuotationController {
   list(
     @Query()
     query: GetQuotationsDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ): ReturnType<QuotationService['list']> {
-    return this.service.list(query);
+    return this.service.list(query, actor.id);
   }
   @Get('status-counts')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   statusCounts(
     @Query() query: GetQuotationCountsDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ): ReturnType<QuotationService['statusCounts']> {
-    return this.service.statusCounts(query);
+    return this.service.statusCounts(query, actor.id);
   }
   @Get('project/:projectId')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ, PERMISSIONS.PROJECTS_READ)

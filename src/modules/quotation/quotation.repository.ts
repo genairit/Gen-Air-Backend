@@ -200,7 +200,7 @@ export class QuotationRepository {
       throw new Error('Quotation database unavailable');
     }
     return database.query(
-      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
+      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
       {
         model: Quotation,
         mapToModel: true,
@@ -208,6 +208,7 @@ export class QuotationRepository {
         bind: {
           projectId: query.projectId,
           status: query.status ?? null,
+          mine: query.mineUserId ?? null,
           search: toContainsPattern((query.search ?? '').trim()),
           cursorDate: cursor?.updatedAt ?? null,
           cursorId: cursor?.id ?? null,
@@ -216,18 +217,22 @@ export class QuotationRepository {
       },
     );
   }
-  async statusCounts(search: string): Promise<IQuotationStatusCounts> {
+  async statusCounts(
+    search: string,
+    mineUserId: string | null = null,
+  ): Promise<IQuotationStatusCounts> {
     const database = Quotation.sequelize;
     if (!database) {
       throw new Error('Quotation database unavailable');
     }
 
     const [counts] = await database.query<IQuotationStatusCounts>(
-      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH}`,
+      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine)`,
       {
         type: QueryTypes.SELECT,
         bind: {
           search: toContainsPattern(search.trim()),
+          mine: mineUserId,
           draft: QUOTATION_STATUS.DRAFT,
           review: QUOTATION_STATUS.REVIEW,
           approved: QUOTATION_STATUS.APPROVED,

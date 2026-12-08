@@ -5,4 +5,5 @@ export interface IQuotationListFilter {
   batchSize?: number;
   projectId: string | null;
   status?: TQuotationStatus;
+  mineUserId?: string | null;
 }

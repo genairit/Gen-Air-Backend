@@ -183,8 +183,14 @@ export class QuotationService {
     private readonly taskLinks: TaskQuotationLinksService,
     private readonly publications: PublicationService,
   ) {}
-  statusCounts(query: GetQuotationCountsDto): Promise<IQuotationStatusCounts> {
-    return this.repository.statusCounts(query.search ?? '');
+  statusCounts(
+    query: GetQuotationCountsDto,
+    actorId: string,
+  ): Promise<IQuotationStatusCounts> {
+    return this.repository.statusCounts(
+      query.search ?? '',
+      query.mine ? actorId : null,
+    );
   }
   async salesAgents(): Promise<IQuotationSalesAgent[]> {
     const idsByRole = await Promise.all(
@@ -202,14 +208,21 @@ export class QuotationService {
       employeeNumber,
     }));
   }
-  async list(query: GetQuotationsDto): Promise<{
+  async list(
+    query: GetQuotationsDto,
+    actorId: string,
+  ): Promise<{
     items: IQuotationView[];
     nextCursor: string | null;
   }> {
     const cursor = decodeQuotationCursor(query);
     return this.transactions.readSnapshot(async (transaction) => {
       const rows = await this.repository.list(
-        { ...query, projectId: null },
+        {
+          ...query,
+          projectId: null,
+          mineUserId: query.mine ? actorId : null,
+        },
         cursor,
         transaction,
       );
