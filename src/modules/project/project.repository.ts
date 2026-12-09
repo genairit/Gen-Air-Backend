@@ -469,6 +469,7 @@ export class ProjectRepository {
       attributes: {
         include: [
           this.buildApartmentCountAttribute(),
+          this.buildCollectedPercentAttribute(),
           [Sequelize.col('customer.name'), 'linkedCustomerName'],
         ],
       },
@@ -614,6 +615,16 @@ export class ProjectRepository {
         '(SELECT COUNT(*)::int FROM projects AS apartments WHERE apartments.parent_project_id = "Project"."id" AND apartments.deleted_at IS NULL)',
       ),
       'apartmentCount',
+    ];
+  }
+
+  /** Share of the collection milestones already reached (NULL when the project has none). */
+  private buildCollectedPercentAttribute(): [Literal, string] {
+    return [
+      Sequelize.literal(
+        '(SELECT SUM(CASE WHEN m.is_reached THEN m.percent ELSE 0 END)::float FROM project_payment_milestones AS m WHERE m.project_id = "Project"."id")',
+      ),
+      'collectedPercent',
     ];
   }
 
