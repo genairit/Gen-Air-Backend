@@ -347,6 +347,20 @@ export class QuotationRepository {
   }
 
   /** The quote's own history (prototype "יומן"): every lifecycle step with who, when, version and reason. */
+  /** A quotation of a finished project (prototype projDone: the project or its building is done) is locked. */
+  async projectIsDone(id: string, transaction?: Transaction): Promise<boolean> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    const rows = await database.query(
+      `SELECT 1 FROM quotation_projects qp
+         JOIN projects p ON p.id = qp.project_id
+         LEFT JOIN projects parent ON parent.id = p.parent_project_id
+        WHERE qp.quotation_id = $id AND (p.phase = 'done' OR parent.phase = 'done') LIMIT 1`,
+      { bind: { id }, type: QueryTypes.SELECT, transaction },
+    );
+
+    return rows.length > 0;
+  }
   /** Archive / restore without touching the version: false when the quotation is missing or waits for review. */
   async setArchived(id: string, archived: boolean): Promise<boolean> {
     const database = Quotation.sequelize;

@@ -1416,6 +1416,11 @@ export class QuotationService {
     await this.transactions.run(async (transaction): Promise<void> => {
       const current = await this.document(id, transaction);
       this.assertVersion(current, input.version);
+      if (await this.repository.projectIsDone(id, transaction)) {
+        throw new ConflictException(
+          'הפרויקט הסתיים – אי אפשר לשנות את ההצעה או ההזמנה',
+        );
+      }
       if (current.archivedAt) {
         throw new ConflictException(
           'ההצעה בארכיון – יש להחזיר אותה לפעילות לפני שינוי',
