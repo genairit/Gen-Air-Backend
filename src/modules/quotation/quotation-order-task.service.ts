@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Transaction } from 'sequelize';
+import { Task } from '@Modules/task/entities/task.entity';
 import { TaskRepository } from '@Modules/task/task.repository';
 import type { SaleTypeType } from './constants/sale-type.constant';
 import { TASK_TYPES } from '@Modules/task/constants/task-type.constant';
@@ -32,8 +33,18 @@ export class QuotationOrderTaskService {
     transaction: Transaction,
   ): Promise<number> {
     const stages = orderPaymentStages(order.saleType, order.total);
+    const planningExists = order.projectId
+      ? (await Task.count({
+          where: {
+            projectId: order.projectId,
+            taskType: TASK_TYPES.PLANNING,
+          },
+          paranoid: false,
+          transaction,
+        })) > 0
+      : true;
     const specs = [
-      ...(order.projectId
+      ...(!planningExists
         ? [
             {
               taskType: TASK_TYPES.PLANNING,
@@ -51,11 +62,14 @@ export class QuotationOrderTaskService {
       })),
     ];
     for (const spec of specs) {
+      // a typed task belongs to a project alone (check constraint); without a project it is a general task
+      const typed = order.projectId !== null;
       const task = await this.tasks.create(
         {
           ...spec,
+          taskType: typed ? spec.taskType : TASK_TYPES.GENERAL,
           createdById: actor.id,
-          customerId: order.customerId,
+          customerId: typed ? null : order.customerId,
           assigneeId: null,
           projectId: order.projectId,
         },

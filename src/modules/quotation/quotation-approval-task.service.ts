@@ -85,11 +85,11 @@ export class QuotationApprovalTaskService {
       const task = await this.tasks.create(
         {
           title,
-          taskType: TASK_TYPES.QUOTATION,
+          taskType: TASK_TYPES.GENERAL,
           description: 'ההצעה ממתינה לאישור',
           createdById: actor.id,
           assigneeId: approverId,
-          customerId: quotation.customerId,
+          customerId: quotation.projectId ? null : quotation.customerId,
           projectId: quotation.projectId,
           dueDate: null,
         },

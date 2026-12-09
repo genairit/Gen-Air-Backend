@@ -226,9 +226,10 @@ export class ProjectRepository {
       quantity: string;
       quotedPrice: string;
       sku: string;
+      description: string;
       equipmentRole: string | null;
     }>(
-      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice", i.sku, i.equipment_role AS "equipmentRole"
+      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice", i.sku, i.description, i.equipment_role AS "equipmentRole"
       FROM quotation_items i
       JOIN quotation_sections s ON s.id = i.section_id AND s.deleted_at IS NULL
       WHERE i.deleted_at IS NULL AND s.quotation_id = ANY($quotationIds::uuid[])`,

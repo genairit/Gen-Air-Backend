@@ -38,3 +38,24 @@ describe('quotationLineUnitPrice', () => {
     expect(quotationLineUnitPrice(line('-5'), '10')).toBe('-5');
   });
 });
+
+describe('pipe detection', () => {
+  it('treats the IN-PI item and a pipe description as a pipe even when the role is other', () => {
+    const base = { quantity: '1', quotedPrice: '100', equipmentRole: 'other' };
+    expect(
+      quotationLineUnitPrice(
+        { ...base, sku: 'IN-PI', description: 'גז' },
+        '10',
+      ),
+    ).toBe('150');
+    expect(
+      quotationLineUnitPrice(
+        { ...base, sku: 'X', description: 'הכנות צנרת' },
+        '10',
+      ),
+    ).toBe('150');
+    expect(
+      quotationLineUnitPrice({ ...base, sku: 'X', description: 'תעלה' }, '10'),
+    ).toBe('111.11');
+  });
+});

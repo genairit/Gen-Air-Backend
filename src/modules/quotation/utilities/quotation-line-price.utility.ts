@@ -11,8 +11,17 @@ export interface IPricedLine {
   sku?: string;
   quantity: string;
   quotedPrice: string;
+  description?: string;
   equipmentRole?: string | null;
 }
+
+const PIPE_SKU = 'IN-PI';
+
+/** A pipe line (prototype isPipe): the pipe role, the IN-PI item, or a description that says צנרת. */
+export const isPipeLine = (line: IPricedLine): boolean =>
+  line.equipmentRole === EQUIPMENT_ROLE.PIPE ||
+  line.sku === PIPE_SKU ||
+  /צנרת/.test(line.description ?? '');
 
 /** A negative quantity takes an item off the standard: 50% of its price, no developer share (prototype isStdCredit). */
 export const isStandardCredit = (line: IPricedLine): boolean =>
@@ -38,7 +47,7 @@ export const quotationLineUnitPrice = (
   if (percent.lte(0) || percent.gte(100)) {
     return price.toFixed();
   }
-  if (line.equipmentRole === EQUIPMENT_ROLE.PIPE) {
+  if (isPipeLine(line)) {
     return DEVELOPER_PIPE_PRICE;
   }
 
