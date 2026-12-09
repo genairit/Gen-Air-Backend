@@ -334,6 +334,23 @@ export class QuotationRepository {
     );
   }
 
+  /** The quote's own history (prototype "יומן"): every lifecycle step with who, when, version and reason. */
+  async lifecycleLog(id: string): Promise<IQuotationLogEntry[]> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+
+    return database.query<IQuotationLogEntry>(
+      `SELECT id, action, from_status AS "fromStatus", to_status AS "toStatus",
+              actor_name AS "actorName", occurred_at AS "occurredAt",
+              quotation_version AS version, reason
+         FROM quotation_lifecycle_events
+        WHERE quotation_id = $id ORDER BY occurred_at DESC, quotation_version DESC LIMIT 200`,
+      { type: QueryTypes.SELECT, bind: { id } },
+    );
+  }
+
   async markBillingSeen(id: string, userId: string): Promise<boolean> {
     const database = Quotation.sequelize;
     if (!database) {
@@ -373,3 +390,14 @@ export class QuotationRepository {
     await Quotation.update(changes, { where: { id }, transaction });
   }
 }
+
+export type IQuotationLogEntry = {
+  id: string;
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  actorName: string;
+  occurredAt: string;
+  version: number;
+  reason: string | null;
+};

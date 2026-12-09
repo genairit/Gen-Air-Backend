@@ -36,7 +36,6 @@ import {
 } from './quotation-export.service';
 
 import {
-  SendCustomerQuotationDto,
   RecordCustomerDeliveryDto,
   SendCustomerQuotationCopyDto,
   CustomerQuotationFollowUpDto,
@@ -230,6 +229,14 @@ export class QuotationController {
   salesAgents(): ReturnType<QuotationService['salesAgents']> {
     return this.service.salesAgents();
   }
+  @Get(':id/log')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  log(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): ReturnType<QuotationService['lifecycleLog']> {
+    return this.service.lifecycleLog(id);
+  }
+
   @Get(':id')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   get(

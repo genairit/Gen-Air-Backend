@@ -200,6 +200,10 @@ export class QuotationService {
       query.mine ? actorId : null,
     );
   }
+  lifecycleLog(id: string): ReturnType<QuotationRepository['lifecycleLog']> {
+    return this.repository.lifecycleLog(id);
+  }
+
   unseenOrders(): ReturnType<QuotationRepository['unseenOrders']> {
     return this.repository.unseenOrders();
   }
