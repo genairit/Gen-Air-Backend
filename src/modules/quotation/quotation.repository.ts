@@ -276,6 +276,34 @@ export class QuotationRepository {
     );
     return counts.total;
   }
+  /** What a new quote's sale type starts from: the customer's latest sale type and whether the project is a building. */
+  async saleTypeContext(
+    customerId: string,
+    projectId: string | null,
+    transaction: Transaction,
+  ): Promise<{ lastSaleType: string | null; isBuildingProject: boolean }> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+    const [row] = await database.query<{
+      lastSaleType: string | null;
+      isBuildingProject: boolean | null;
+    }>(
+      `SELECT (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
+                ORDER BY updated_at DESC LIMIT 1) AS "lastSaleType",
+              (SELECT p.parent_project_id IS NOT NULL OR COALESCE(pt.can_have_apartments, false)
+                 FROM projects p LEFT JOIN project_types pt ON pt.id = p.project_type_id
+                WHERE p.id = $projectId) AS "isBuildingProject"`,
+      { bind: { customerId, projectId }, type: QueryTypes.SELECT, transaction },
+    );
+
+    return {
+      lastSaleType: row?.lastSaleType ?? null,
+      isBuildingProject: row?.isBuildingProject === true,
+    };
+  }
+
   async nextNumber(prefix: string, transaction: Transaction): Promise<string> {
     const previous = await Quotation.findOne({
       where: { number: { [Op.like]: `${prefix}-%` } },

@@ -21,6 +21,7 @@ import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { isOptionLine } from './utilities/quotation-option-line.utility';
 import { quotationView } from './utilities/quotation-calculation.utility';
+import { salePaymentLines } from './utilities/quotation-sale-type.utility';
 import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
 import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
@@ -39,6 +40,19 @@ export class QuotationPdfSnapshotService {
     private readonly users: UserService,
     private readonly settings: AppSettingService,
   ) {}
+  /** The sale type's own paragraph leads (prototype: it replaces the default first payment line), then custom terms. */
+  private paymentLines(
+    sale: string[],
+    custom: string[],
+    standard: string[],
+  ): string[] {
+    if (sale.length > 0) {
+      return [...sale, ...custom, ...standard.slice(1)];
+    }
+
+    return custom.length > 0 ? [...custom, ...standard.slice(1)] : standard;
+  }
+
   private async context(
     quotation: IQuotationDocument,
     includeCustomerDetails: boolean,
@@ -114,10 +128,11 @@ export class QuotationPdfSnapshotService {
         paymentStages: quotation.paymentSchedule.map(
           (stage): string => `${stage.percent}% — ${stage.text}`,
         ),
-        payment:
-          paymentTerms.length > 0
-            ? [...paymentTerms, ...defaultTerms.payment.slice(1)]
-            : defaultTerms.payment,
+        payment: this.paymentLines(
+          salePaymentLines(quotation.saleType ?? null),
+          paymentTerms,
+          defaultTerms.payment,
+        ),
       },
     };
 

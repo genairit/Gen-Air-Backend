@@ -267,6 +267,9 @@ export class TaskQuotationFixture {
     await QuotationItem.sync();
     await QuotationProject.sync();
     await this.database().query(
+      `CREATE TABLE IF NOT EXISTS quotation_customer_deliveries (quotation_id uuid, source_version integer)`,
+    );
+    await this.database().query(
       `CREATE TABLE quotation_lifecycle_events (id uuid,quotation_id uuid,action text,from_status text,to_status text,actor_id uuid,actor_name text,occurred_at timestamptz,quotation_version integer,reason text,evidence jsonb)`,
     );
     await this.database().query(

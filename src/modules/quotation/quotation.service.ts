@@ -104,6 +104,7 @@ import { CustomerService } from '@Modules/customer/customer.service';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
 import { HTTP_ERROR_CODES } from '@Constants/http-error-code.constant';
 import { UserRoleService } from '@Modules/user-role/user-role.service';
+import { defaultSaleType } from './utilities/quotation-sale-type.utility';
 import type { SetApartmentLinksDto } from './dto/set-apartment-links.dto';
 import { QuotationSelectionService } from './quotation-selection.service';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
@@ -490,7 +491,14 @@ export class QuotationService {
         warningScopeVersion: WARNING_SCOPE_VERSION.PER_SYSTEM,
         ...payment,
         paymentTermsNote: '',
-        saleType: null,
+        saleType: defaultSaleType({
+          ...(await this.repository.saleTypeContext(
+            customer.id,
+            input.projectId ?? null,
+            transaction,
+          )),
+          clientKind: customer.clientKind,
+        }),
         discountPercent: '0',
         targetPretaxAmount: null,
         vatRate: DEFAULT_VAT_RATE,
