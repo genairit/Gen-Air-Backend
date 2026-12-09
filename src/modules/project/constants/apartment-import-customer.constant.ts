@@ -16,7 +16,11 @@ export const APARTMENT_IMPORT_CUSTOMER_FIELDS = {
 } as const satisfies Record<
   Exclude<
     keyof CreateCustomerDto,
-    'paymentTerms' | 'paymentSchedule' | 'primaryContactId' | 'clientKind'
+    | 'paymentTerms'
+    | 'paymentSchedule'
+    | 'primaryContactId'
+    | 'clientKind'
+    | 'saleType'
   >,
   ApartmentImportColumnKeyType
 >;

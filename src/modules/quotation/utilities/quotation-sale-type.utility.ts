@@ -13,11 +13,12 @@ const CONTRACTOR_KIND = 'contractor';
  */
 export const defaultSaleType = (context: {
   lastSaleType: string | null;
+  customerSaleType?: string | null;
   clientKind: string | null;
   isBuildingProject: boolean;
 }): SaleTypeType => {
   const known = Object.values(SALE_TYPES).find(
-    (type) => type === context.lastSaleType,
+    (type) => type === (context.customerSaleType ?? context.lastSaleType),
   );
   if (known) {
     return known;

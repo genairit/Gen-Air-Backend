@@ -27,6 +27,11 @@ import {
   PROJECT_DETAIL_FIELD_SET_VALUES,
 } from '@Constants/project-detail-field-set.constant';
 
+import {
+  SALE_TYPE_VALUES,
+  type SaleTypeType,
+} from '@Modules/quotation/constants/sale-type.constant';
+
 import { Type } from 'class-transformer';
 import { ValidateIf } from 'class-validator';
 import { Trim } from '@Decorators/trim.decorator';
@@ -60,6 +65,10 @@ export class CreateCustomerDto {
   @ValidateIf((_object, value) => value != null)
   @IsIn(CLIENT_KIND_VALUES)
   declare clientKind?: ClientKindType | null;
+
+  @ValidateIf((_object, value) => value != null)
+  @IsIn(SALE_TYPE_VALUES)
+  declare saleType?: SaleTypeType | null;
 
   @Trim()
   @IsNotEmpty()

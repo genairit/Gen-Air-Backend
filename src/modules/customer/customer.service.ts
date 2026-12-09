@@ -119,6 +119,7 @@ export class CustomerService {
         contactName: null,
         customerType,
         clientKind: customer.clientKind ?? null,
+        saleType: customer.saleType ?? null,
         createdById,
       },
       transaction,

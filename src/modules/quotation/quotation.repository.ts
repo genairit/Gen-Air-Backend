@@ -295,6 +295,7 @@ export class QuotationRepository {
     transaction: Transaction,
   ): Promise<{
     lastSaleType: string | null;
+    customerSaleType: string | null;
     isBuildingProject: boolean;
     developerPercent: string;
   }> {
@@ -304,10 +305,12 @@ export class QuotationRepository {
     }
     const [row] = await database.query<{
       lastSaleType: string | null;
+      customerSaleType: string | null;
       isBuildingProject: boolean | null;
       developerPercent: string | null;
     }>(
-      `SELECT (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
+      `SELECT (SELECT sale_type FROM customers WHERE id = $customerId) AS "customerSaleType",
+              (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
                 ORDER BY updated_at DESC LIMIT 1) AS "lastSaleType",
               (SELECT p.parent_project_id IS NOT NULL OR COALESCE(pt.can_have_apartments, false)
                  FROM projects p LEFT JOIN project_types pt ON pt.id = p.project_type_id
@@ -320,6 +323,7 @@ export class QuotationRepository {
 
     return {
       lastSaleType: row?.lastSaleType ?? null,
+      customerSaleType: row?.customerSaleType ?? null,
       isBuildingProject: row?.isBuildingProject === true,
       developerPercent: row?.developerPercent ?? '0',
     };
