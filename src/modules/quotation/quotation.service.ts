@@ -120,6 +120,7 @@ import { toProjectQuotationView } from './utilities/quotation-sharing.utility';
 import { quotationPaymentIssues } from './utilities/quotation-payment.utility';
 import { PERMISSIONS, PermissionType } from '@Constants/authorization.constant';
 import type { GetProjectQuotationsDto } from './dto/get-project-quotations.dto';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import { resolveQuotationBrandGroups } from './utilities/quotation-brand.utility';
 import { salesAgentDisplayName } from './utilities/quotation-sales-agent.utility';
 import { QUOTATION_SHARING_MESSAGES } from './constants/quotation-sharing.constant';
@@ -188,6 +189,7 @@ export class QuotationService {
     private readonly taskLinks: TaskQuotationLinksService,
     private readonly publications: PublicationService,
     private readonly orderTasks: QuotationOrderTaskService,
+    private readonly approvalTasks: QuotationApprovalTaskService,
   ) {}
   statusCounts(
     query: GetQuotationCountsDto,
@@ -2162,6 +2164,12 @@ export class QuotationService {
           cancellationHistory,
         },
       },
+      transaction,
+    );
+    await this.approvalTasks.sync(
+      current,
+      toStatus,
+      { id: actor.id, role: actor.role },
       transaction,
     );
     const approvalActions: QuotationLifecycleActionType[] = [

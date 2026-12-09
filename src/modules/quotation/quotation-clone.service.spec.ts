@@ -16,6 +16,7 @@ import { QuotationOrderTaskService } from './quotation-order-task.service';
 import type { UserRoleService } from '@Modules/user-role/user-role.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import type { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
 import type { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import type { QuotationItemService } from '@Modules/quotation-item/quotation-item.service';
@@ -141,6 +142,7 @@ const setup = () => {
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
     mock<QuotationOrderTaskService>(),
+    mock<QuotationApprovalTaskService>(),
   );
   jest.spyOn(service, 'document').mockResolvedValue(source);
   jest.spyOn(service, 'getById').mockResolvedValue(mock({ id: randomUUID() }));

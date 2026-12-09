@@ -13,6 +13,7 @@ import { quotationDocumentFixture } from '../../testing/quotation.fixture';
 import type { UserRoleService } from '@Modules/user-role/user-role.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import type { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import type { ICustomer } from '@Modules/customer/interfaces/customer.interface';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
 import type { IPaymentConfiguration } from '@Interfaces/payment-configuration.interface';
@@ -77,6 +78,7 @@ const setup = (configuration: IPaymentConfiguration) => {
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
     mock<QuotationOrderTaskService>(),
+    mock<QuotationApprovalTaskService>(),
   );
   jest.spyOn(service, 'getById').mockResolvedValue(mock({ id: randomUUID() }));
   jest.spyOn(service, 'document').mockResolvedValue(current);

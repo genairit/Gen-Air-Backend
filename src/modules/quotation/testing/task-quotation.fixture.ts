@@ -28,6 +28,7 @@ import { CustomerRepository } from '@Modules/customer/customer.repository';
 import { QuotationSelectionService } from '../quotation-selection.service';
 import { QuotationOrderTaskService } from '../quotation-order-task.service';
 import { TaskQuotationLinksService } from '../task-quotation-links.service';
+import { QuotationApprovalTaskService } from '../quotation-approval-task.service';
 import { IPaymentConfiguration } from '@Interfaces/payment-configuration.interface';
 import { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
@@ -199,6 +200,7 @@ export class TaskQuotationFixture {
       this.links(),
       mock<PublicationService>(),
       mock<QuotationOrderTaskService>(),
+      mock<QuotationApprovalTaskService>(),
     );
   }
 

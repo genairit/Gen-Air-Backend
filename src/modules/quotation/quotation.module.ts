@@ -25,6 +25,7 @@ import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
 import { GoogleDriveModule } from '@Providers/google-drive/google-drive.module';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 import { QuotationRuleModule } from '@Modules/quotation-rule/quotation-rule.module';
 import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.module';
@@ -69,6 +70,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
   controllers: [QuotationController],
   providers: [
     QuotationOrderTaskService,
+    QuotationApprovalTaskService,
     ArchitectEstimateWriter,
     EngineeringEstimateRepository,
     QuotationService,
