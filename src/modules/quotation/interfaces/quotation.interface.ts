@@ -1,8 +1,8 @@
 import type {
   TQuotationStatus,
+  QuotationKindType,
   TQuotationRestorableStatus,
   TQuotationCancellationKind,
-  QuotationKindType,
 } from '../constants/quotation.constant';
 
 import type { SaleTypeType } from '../constants/sale-type.constant';
@@ -24,27 +24,27 @@ export interface IQuotation {
   issuerName: string;
   createdById: string;
   updatedById: string;
-  internalNotes: string;
   /** Text printed for the customer before the standard terms. */
   customerNote: string;
+  internalNotes: string;
   deletedAt: Date | null;
-  discountPercent: string;
-  developerPercent?: string;
   remindAt?: Date | null;
+  discountPercent: string;
   approvedAt: Date | null;
+  orderedAt?: Date | null;
   status: TQuotationStatus;
   paymentTermsNote: string;
+  kind?: QuotationKindType;
+  developerPercent?: string;
   salesAgentId: string | null;
   warningScopeVersion: number;
   approvedById: string | null;
+  billingSeenAt?: Date | null;
+  billingSeenBy?: string | null;
   acknowledgedWarnings: string[];
   saleType?: SaleTypeType | null;
-  kind?: QuotationKindType;
   fromQuotationId?: string | null;
-  orderedAt?: Date | null;
   billingNotifiedAt?: Date | null;
-  billingSeenBy?: string | null;
-  billingSeenAt?: Date | null;
   paymentSchedule: IPaymentStage[];
   targetPretaxAmount: string | null;
   ruleConfiguration: IQuotationRule[];

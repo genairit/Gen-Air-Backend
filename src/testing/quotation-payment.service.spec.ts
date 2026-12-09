@@ -28,10 +28,12 @@ import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.ser
 import { QuotationItemService } from '@Modules/quotation-item/quotation-item.service';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
 import { QuotationSelectionService } from '@Modules/quotation/quotation-selection.service';
+import { QuotationOrderTaskService } from '@Modules/quotation/quotation-order-task.service';
 import { TaskQuotationLinksService } from '@Modules/quotation/task-quotation-links.service';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { QuotationSectionService } from '@Modules/quotation-section/quotation-section.service';
 import { QuotationProjectService } from '@Modules/quotation-project/quotation-project.service';
+import { QuotationApprovalTaskService } from '@Modules/quotation/quotation-approval-task.service';
 
 const projectId = randomUUID();
 
@@ -147,6 +149,14 @@ const createContext = async () => {
     providers: [
       QuotationService,
       { provide: PublicationService, useValue: mock<PublicationService>() },
+      {
+        provide: QuotationOrderTaskService,
+        useValue: mock<QuotationOrderTaskService>(),
+      },
+      {
+        provide: QuotationApprovalTaskService,
+        useValue: mock<QuotationApprovalTaskService>(),
+      },
       {
         provide: TaskQuotationLinksService,
         useValue: mock<TaskQuotationLinksService>(),

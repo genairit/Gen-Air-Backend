@@ -262,6 +262,7 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
       3,
       recipients,
       state.actor,
+      [],
     );
     await send().send({ version: 3, recipient: recipients[0] }).expect(201);
     expect(customerDelivery.send).toHaveBeenLastCalledWith(
@@ -269,6 +270,7 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
       3,
       recipients[0],
       state.actor,
+      [],
     );
   });
   test.each(ROUTES)(

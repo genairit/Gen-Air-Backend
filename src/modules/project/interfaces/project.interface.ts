@@ -78,12 +78,12 @@ export interface IProject
   priorityId: string | null;
   /** Apartments only: one of the statuses an admin keeps in settings (free text so a renamed status keeps old values). */
   unitStatus: string | null;
-  /** Buildings only: apartment numbers that are TAMA 38 ("19,20,25-28"); null = not set, "אין" = none. */
-  tamaApartments: string | null;
   projectType?: IProjectType;
   members?: IProjectMember[];
   driveFolderLinked?: boolean;
   driveFolderId: string | null;
+  /** Buildings only: apartment numbers that are TAMA 38 ("19,20,25-28"); null = not set, "אין" = none. */
+  tamaApartments: string | null;
   prioritySyncedAt: Date | null;
   tenantSheetUrl: string | null;
   phase: ProjectPhaseType | null;
@@ -174,7 +174,6 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'customerBuilding'
         | 'unitStatus'
         | 'tamaApartments'
-      | 'tamaApartments'
         | 'developerProfitPct'
         | 'developerAgreedPrice'
         | 'notes'
