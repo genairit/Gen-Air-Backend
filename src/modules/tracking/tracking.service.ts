@@ -6,6 +6,7 @@ import type {
 
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
+import { GetTrackingDto } from './get-tracking.dto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ProviderNames } from '@Providers/database/provider-names';
 
@@ -16,7 +17,8 @@ export class TrackingService {
   ) {}
 
   /** Open tasks per employee and type (urgent = flagged or due today or earlier) plus quotations per status. */
-  async get(): Promise<ITracking> {
+  async get(range: GetTrackingDto = {}): Promise<ITracking> {
+    const bind = { from: range.from ?? null, to: range.to ?? null };
     const [tasks, quotations] = await Promise.all([
       this.sequelize.query<ITrackingTaskRow>(
         `SELECT t.assignee_id AS "assigneeId",
@@ -29,14 +31,18 @@ export class TrackingService {
            FROM tasks t
            LEFT JOIN users u ON u.id = t.assignee_id
           WHERE t.deleted_at IS NULL AND t.status::text <> 'completed'
+            AND ($from::date IS NULL OR (t.created_at AT TIME ZONE 'Asia/Jerusalem')::date >= $from::date)
+            AND ($to::date IS NULL OR (t.created_at AT TIME ZONE 'Asia/Jerusalem')::date <= $to::date)
           GROUP BY t.assignee_id, u.first_name, u.last_name, t.task_type`,
-        { type: QueryTypes.SELECT },
+        { type: QueryTypes.SELECT, bind },
       ),
       this.sequelize.query<ITrackingQuotationRow>(
         `SELECT status::text AS status, COUNT(*)::int AS count
            FROM quotations WHERE deleted_at IS NULL
+            AND ($from::date IS NULL OR (created_at AT TIME ZONE 'Asia/Jerusalem')::date >= $from::date)
+            AND ($to::date IS NULL OR (created_at AT TIME ZONE 'Asia/Jerusalem')::date <= $to::date)
           GROUP BY status ORDER BY count DESC`,
-        { type: QueryTypes.SELECT },
+        { type: QueryTypes.SELECT, bind },
       ),
     ]);
 
