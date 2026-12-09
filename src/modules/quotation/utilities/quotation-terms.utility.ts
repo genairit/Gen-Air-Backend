@@ -47,7 +47,7 @@ export const termsFromSettings = <T extends IQuotationTerms>(
     const section = HEADINGS[heading];
     if (section) {
       if (rest.length > 0) {
-        (result[section] as string[]) = rest;
+        result[section] = rest;
       }
     } else {
       extra.push(heading, ...rest);
