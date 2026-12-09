@@ -495,6 +495,11 @@ export class QuotationService {
     );
     const payment = customerPaymentSnapshot(customer);
     await this.validateProject(input.customerId, input.projectId, transaction);
+    const defaults = await this.repository.saleTypeContext(
+      customer.id,
+      input.projectId ?? null,
+      transaction,
+    );
     const id = randomUUID();
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
@@ -518,13 +523,10 @@ export class QuotationService {
         ...payment,
         paymentTermsNote: '',
         saleType: defaultSaleType({
-          ...(await this.repository.saleTypeContext(
-            customer.id,
-            input.projectId ?? null,
-            transaction,
-          )),
+          ...defaults,
           clientKind: customer.clientKind,
         }),
+        developerPercent: defaults?.developerPercent ?? '0',
         discountPercent: '0',
         targetPretaxAmount: null,
         vatRate: DEFAULT_VAT_RATE,

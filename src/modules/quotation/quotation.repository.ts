@@ -293,7 +293,11 @@ export class QuotationRepository {
     customerId: string,
     projectId: string | null,
     transaction: Transaction,
-  ): Promise<{ lastSaleType: string | null; isBuildingProject: boolean }> {
+  ): Promise<{
+    lastSaleType: string | null;
+    isBuildingProject: boolean;
+    developerPercent: string;
+  }> {
     const database = Quotation.sequelize;
     if (!database) {
       throw new Error('Quotation database unavailable');
@@ -301,18 +305,23 @@ export class QuotationRepository {
     const [row] = await database.query<{
       lastSaleType: string | null;
       isBuildingProject: boolean | null;
+      developerPercent: string | null;
     }>(
       `SELECT (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
                 ORDER BY updated_at DESC LIMIT 1) AS "lastSaleType",
               (SELECT p.parent_project_id IS NOT NULL OR COALESCE(pt.can_have_apartments, false)
                  FROM projects p LEFT JOIN project_types pt ON pt.id = p.project_type_id
-                WHERE p.id = $projectId) AS "isBuildingProject"`,
+                WHERE p.id = $projectId) AS "isBuildingProject",
+              (SELECT LEAST(COALESCE(p.developer_profit_pct, parent.developer_profit_pct, 0), 99.99)::text
+                 FROM projects p LEFT JOIN projects parent ON parent.id = p.parent_project_id
+                WHERE p.id = $projectId) AS "developerPercent"`,
       { bind: { customerId, projectId }, type: QueryTypes.SELECT, transaction },
     );
 
     return {
       lastSaleType: row?.lastSaleType ?? null,
       isBuildingProject: row?.isBuildingProject === true,
+      developerPercent: row?.developerPercent ?? '0',
     };
   }
 
