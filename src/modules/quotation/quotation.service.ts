@@ -198,6 +198,12 @@ export class QuotationService {
       query.mine ? actorId : null,
     );
   }
+  unseenOrders(): ReturnType<QuotationRepository['unseenOrders']> {
+    return this.repository.unseenOrders();
+  }
+  async markBillingSeen(id: string, userId: string): Promise<void> {
+    await this.repository.markBillingSeen(id, userId);
+  }
   async salesAgents(): Promise<IQuotationSalesAgent[]> {
     const idsByRole = await Promise.all(
       QUOTATION_AGENT_ELIGIBLE_ROLES.map((role) =>

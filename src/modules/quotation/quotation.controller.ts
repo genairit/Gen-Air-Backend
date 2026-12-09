@@ -101,6 +101,19 @@ export class QuotationController {
   ): ReturnType<QuotationService['statusCounts']> {
     return this.service.statusCounts(query, actor.id);
   }
+  @Get('unseen-orders')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  unseenOrders(): ReturnType<QuotationService['unseenOrders']> {
+    return this.service.unseenOrders();
+  }
+  @Post(':id/billing-seen')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  async billingSeen(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<void> {
+    await this.service.markBillingSeen(id, user.id);
+  }
   @Get('project/:projectId')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ, PERMISSIONS.PROJECTS_READ)
   listByProject(

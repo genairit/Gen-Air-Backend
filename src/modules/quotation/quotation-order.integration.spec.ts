@@ -4,6 +4,7 @@ import {
 } from './constants/quotation.constant';
 
 import { TIME_UNITS } from '@Constants/time.constant';
+import { QuotationRepository } from './quotation.repository';
 import { TaskQuotationFixture } from './testing/task-quotation.fixture';
 
 const fixture = new TaskQuotationFixture();
@@ -47,6 +48,14 @@ describe('opening an order from a quote on PostgreSQL', (): void => {
     const source = await service.getById(quote.id);
     expect(source.status).toBe(QUOTATION_STATUS.CANCELLED);
     expect(source.cancellationHistory.at(-1)?.reason).toBe('עבר להזמנה');
+
+    const repository = new QuotationRepository();
+    const unseen = await repository.unseenOrders();
+    expect(unseen.map((row) => row.id)).toContain(order.id);
+    await repository.markBillingSeen(order.id, fixture.actor.id);
+    expect(
+      (await repository.unseenOrders()).map((row) => row.id),
+    ).not.toContain(order.id);
   });
 
   it('refuses a quote that is not approved and an order', async () => {

@@ -24,6 +24,15 @@ const protectedEstimate = (
       OR EXISTS (SELECT 1 FROM engineering_estimate_revisions r WHERE r.estimate_id=e.id AND r.version=e.version)))
 )`;
 
+export interface IUnseenOrder {
+  id: string;
+  number: string;
+  customerName: string;
+  orderedAt: string | null;
+  orderedBy: string | null;
+  projectName: string | null;
+}
+
 @Injectable()
 export class QuotationRepository {
   async appendLifecycleEvent(
@@ -302,6 +311,41 @@ export class QuotationRepository {
       lastSaleType: row?.lastSaleType ?? null,
       isBuildingProject: row?.isBuildingProject === true,
     };
+  }
+
+  /** Orders whose "new order" notice the billing department has not acknowledged yet. */
+  async unseenOrders(): Promise<IUnseenOrder[]> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+
+    return database.query<IUnseenOrder>(
+      `SELECT q.id, q.number, q.ordered_at AS "orderedAt", c.name AS "customerName",
+              p.name AS "projectName", q.issuer_name AS "orderedBy"
+         FROM quotations q
+         JOIN customers c ON c.id = q.customer_id
+         LEFT JOIN quotation_projects qp ON qp.quotation_id = q.id AND qp.is_primary
+         LEFT JOIN projects p ON p.id = qp.project_id
+        WHERE q.kind = 'order' AND q.deleted_at IS NULL AND q.status <> 'cancelled'
+          AND q.billing_notified_at IS NOT NULL AND q.billing_seen_at IS NULL
+        ORDER BY q.ordered_at DESC LIMIT 100`,
+      { type: QueryTypes.SELECT },
+    );
+  }
+
+  async markBillingSeen(id: string, userId: string): Promise<boolean> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+    const [, count] = await database.query(
+      `UPDATE quotations SET billing_seen_by = $userId, billing_seen_at = now()
+        WHERE id = $id AND kind = 'order' AND billing_seen_at IS NULL`,
+      { bind: { id, userId } },
+    );
+
+    return Number(count) > 0;
   }
 
   async nextNumber(prefix: string, transaction: Transaction): Promise<string> {
