@@ -156,6 +156,7 @@ export class TaskRepository {
       ...whereWhenPresent(filter.unassigned, (unassigned) => ({
         assigneeId: unassigned ? { [Op.is]: null } : { [Op.ne]: null },
       })),
+      ...whereWhenPresent(filter.taskType, (taskType) => ({ taskType })),
       ...whereWhenPresent(filter.assigneeId, (assigneeId) => ({ assigneeId })),
       ...whereWhenPresent(filter.projectId, (projectId) => ({ projectId })),
       ...whereWhenPresent(filter.customerId, (customerId) =>

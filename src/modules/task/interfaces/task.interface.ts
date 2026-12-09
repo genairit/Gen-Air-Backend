@@ -69,6 +69,7 @@ export interface ITaskFilter {
   assigneeId: string | null;
   customerId: string | null;
   unassigned: boolean | null;
+  taskType?: TaskType | null;
   status: TaskStatusType | null;
   includeQueueQuotation?: boolean;
 }

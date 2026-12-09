@@ -107,6 +107,7 @@ export class TaskService {
       isUrgent: filter.isUrgent ?? null,
       assigneeId: filter.assigneeId ?? null,
       unassigned: filter.unassigned ?? null,
+      taskType: filter.taskType ?? null,
     };
     return this.taskRepository.findByFilter(
       scopedFilter,
@@ -170,6 +171,7 @@ export class TaskService {
       customerId: filter.customerId ?? null,
       assigneeId: filter.assigneeId ?? null,
       unassigned: filter.unassigned ?? null,
+      taskType: filter.taskType ?? null,
       status: null,
       isUrgent: null,
     });
