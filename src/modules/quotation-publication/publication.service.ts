@@ -24,6 +24,11 @@ import {
 } from './utilities/publication-hash.utility';
 
 import {
+  QUOTATION_KIND,
+  QUOTATION_STATUS,
+} from '@Modules/quotation/constants/quotation.constant';
+
+import {
   publicationProjectLockKey,
   publicationQuotationLockKey,
 } from '@Modules/quotation-publication/utilities/publication-lock.utility';
@@ -32,7 +37,6 @@ import { Transaction } from 'sequelize';
 import { createHash, randomUUID } from 'node:crypto';
 import { PublicationRepository } from './publication.repository';
 import { PERMISSIONS, PermissionType } from '@Constants/authorization.constant';
-import { QUOTATION_STATUS } from '@Modules/quotation/constants/quotation.constant';
 import type { IPublicationRootConfiguration } from './interfaces/publication.interface';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import { QuotationPdfSnapshotService } from '@Modules/quotation/quotation-pdf-snapshot.service';
@@ -74,7 +78,10 @@ export class PublicationService {
       return;
     }
 
-    const kind = PUBLICATION_KIND.QUOTATION;
+    const kind =
+      document.kind === QUOTATION_KIND.ORDER
+        ? PUBLICATION_KIND.ORDER
+        : PUBLICATION_KIND.QUOTATION;
     const cycleId = active?.id ?? randomUUID();
     const generation = (active?.generation ?? 0) + 1;
     await this.transactions.lockKey(

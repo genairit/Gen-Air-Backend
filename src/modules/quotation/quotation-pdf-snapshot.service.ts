@@ -16,6 +16,7 @@ import {
 import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '@Modules/user/user.service';
+import { QUOTATION_KIND } from './constants/quotation.constant';
 import defaultTerms from './constants/quotation-pdf-terms.json';
 import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
@@ -94,7 +95,10 @@ export class QuotationPdfSnapshotService {
 
     const payload = {
       number: quotation.number,
-      title: QUOTATION_FILENAME.TITLE.QUOTATION,
+      title:
+        quotation.kind === QUOTATION_KIND.ORDER
+          ? QUOTATION_FILENAME.TITLE.ORDER
+          : QUOTATION_FILENAME.TITLE.QUOTATION,
       quotationDate: new Intl.DateTimeFormat('he-IL', {
         timeZone: 'UTC',
       }).format(new Date(`${quotation.date}T00:00:00Z`)),

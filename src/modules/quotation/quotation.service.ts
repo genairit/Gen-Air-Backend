@@ -807,6 +807,7 @@ export class QuotationService {
         transaction,
         reason: ORDER_CANCEL_REASON,
       });
+      await this.publishOrder(id, source, actor, transaction);
       await this.orderTasks.open(
         {
           number: source.number,
@@ -821,6 +822,48 @@ export class QuotationService {
     });
 
     return this.getById(id);
+  }
+  /** The order starts approved at version 1: record that in its history and queue its PDF for the project's order folder. */
+  private async publishOrder(
+    id: string,
+    source: IQuotationDocument,
+    actor: IAuthorizedUser,
+    transaction: Transaction,
+  ): Promise<void> {
+    const eventId = randomUUID();
+    await this.repository.appendLifecycleEvent(
+      {
+        id: eventId,
+        quotationId: id,
+        action: QUOTATION_LIFECYCLE_ACTION.APPROVE,
+        fromStatus: QUOTATION_STATUS.APPROVED,
+        toStatus: QUOTATION_STATUS.APPROVED,
+        actorId: actor.id,
+        actorName: quotationActorName(actor),
+        occurredAt: new Date().toISOString(),
+        quotationVersion: 1,
+        reason: ORDER_CANCEL_REASON,
+        evidence: {
+          approvedAt: source.approvedAt,
+          approvedById: source.approvedById,
+          acknowledgedWarnings: source.acknowledgedWarnings,
+          ruleConfiguration: source.ruleConfiguration,
+          paymentTerms: source.paymentTerms,
+          paymentTermsNote: source.paymentTermsNote,
+          paymentSchedule: source.paymentSchedule,
+          rejectionHistory: [],
+          cancellationHistory: [],
+        },
+      },
+      transaction,
+    );
+    await this.publications.lifecycle({
+      eventId,
+      permission: PERMISSIONS.QUOTATIONS_UPDATE,
+      actorId: actor.id,
+      transaction,
+      document: await this.document(id, transaction),
+    });
   }
   private async createOrderCopy(
     id: string,

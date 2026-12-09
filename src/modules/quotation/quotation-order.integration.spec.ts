@@ -1,9 +1,10 @@
-import { TIME_UNITS } from '@Constants/time.constant';
-import { TaskQuotationFixture } from './testing/task-quotation.fixture';
 import {
   QUOTATION_KIND,
   QUOTATION_STATUS,
 } from './constants/quotation.constant';
+
+import { TIME_UNITS } from '@Constants/time.constant';
+import { TaskQuotationFixture } from './testing/task-quotation.fixture';
 
 const fixture = new TaskQuotationFixture();
 jest.setTimeout(2 * TIME_UNITS.MINUTE_MS);
