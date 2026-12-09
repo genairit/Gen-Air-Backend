@@ -8,6 +8,7 @@ import type { QuotationRepository } from './quotation.repository';
 import { PAYMENT_TERMS } from '@Constants/payment-terms.constant';
 import type { ProjectService } from '@Modules/project/project.service';
 import type { CustomerService } from '@Modules/customer/customer.service';
+import { QuotationOrderTaskService } from './quotation-order-task.service';
 import { quotationDocumentFixture } from '../../testing/quotation.fixture';
 import type { UserRoleService } from '@Modules/user-role/user-role.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -75,6 +76,7 @@ const setup = (configuration: IPaymentConfiguration) => {
     userRoles,
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
+    mock<QuotationOrderTaskService>(),
   );
   jest.spyOn(service, 'getById').mockResolvedValue(mock({ id: randomUUID() }));
   jest.spyOn(service, 'document').mockResolvedValue(current);

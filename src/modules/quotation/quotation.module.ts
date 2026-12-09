@@ -5,6 +5,7 @@ import { UserModule } from '@Modules/user/user.module';
 import { QuotationRepository } from './quotation.repository';
 import { QuotationController } from './quotation.controller';
 import { QuotationPdfService } from './quotation-pdf.service';
+import { TaskDataModule } from '@Modules/task/task-data.module';
 import { ProjectModule } from '@Modules/project/project.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
 import { UnitStatusSyncService } from './unit-status-sync.service';
@@ -14,6 +15,7 @@ import { UserRoleModule } from '@Modules/user-role/user-role.module';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { ArchitectQuotationService } from './architect-quotation.service';
 import { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationOrderTaskService } from './quotation-order-task.service';
 import { AppSettingModule } from '@Modules/app-setting/app-setting.module';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
 import { ProjectBillModule } from '@Modules/project-bill/project-bill.module';
@@ -54,6 +56,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     ProjectModule,
     ProjectBillModule,
     AppSettingModule,
+    TaskDataModule,
     ProjectDriveModule,
     CatalogueItemModule,
     CatalogueItemUsageModule,
@@ -65,6 +68,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
   ],
   controllers: [QuotationController],
   providers: [
+    QuotationOrderTaskService,
     ArchitectEstimateWriter,
     EngineeringEstimateRepository,
     QuotationService,

@@ -43,6 +43,7 @@ import {
 } from './dto/quotation-customer-delivery.dto';
 
 import { Query } from '@nestjs/common';
+import { OpenOrderDto } from './dto/open-order.dto';
 import { QuotationService } from './quotation.service';
 import { GetQuotationsDto } from './dto/get-quotations.dto';
 import { hasPermission } from '@Utilities/permission.utility';
@@ -461,6 +462,19 @@ export class QuotationController {
   ): ReturnType<QuotationService['save']> {
     const quotation = await this.service.save(id, input, user);
     return this.service.projectDetailsForActor(quotation, user);
+  }
+  @Post(':id/open-order')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_UPDATE,
+    PERMISSIONS.QUOTATIONS_CREATE,
+  )
+  async openOrder(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: OpenOrderDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): ReturnType<QuotationService['openOrder']> {
+    const order = await this.service.openOrder(id, input, user);
+    return this.service.projectDetailsForActor(order, user);
   }
   @Post(':id/cancel')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_UPDATE)

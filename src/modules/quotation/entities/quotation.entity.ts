@@ -15,6 +15,7 @@ import type {
   TQuotationRestorableStatus,
 } from '../constants/quotation.constant';
 
+import type { QuotationKindType } from '../constants/quotation.constant';
 import type { SaleTypeType } from '../constants/sale-type.constant';
 import type { IQuotation } from '../interfaces/quotation.interface';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
@@ -70,6 +71,18 @@ export class Quotation
 
   @Column({ type: DataType.STRING(20), allowNull: true })
   declare saleType: SaleTypeType | null;
+  @Column({ type: DataType.STRING(10), allowNull: false, defaultValue: 'quote' })
+  declare kind: QuotationKindType;
+  @Column({ type: DataType.UUID, allowNull: true })
+  declare fromQuotationId: string | null;
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare orderedAt: Date | null;
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare billingNotifiedAt: Date | null;
+  @Column({ type: DataType.UUID, allowNull: true })
+  declare billingSeenBy: string | null;
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare billingSeenAt: Date | null;
   @Column({ type: DataType.DECIMAL(7, 4), allowNull: false })
   declare vatRate: string;
   @Column({ type: DataType.STRING(5000), allowNull: false })

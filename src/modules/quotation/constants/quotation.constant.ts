@@ -18,7 +18,12 @@ export const QUOTATION_STATUS = {
 } as const;
 export const QUOTATION_CANCELLATION_KIND = {
   MANUAL: 'manual',
+  MOVED_TO_ORDER: 'moved_to_order',
 } as const;
+export const QUOTATION_KIND = { QUOTE: 'quote', ORDER: 'order' } as const;
+export type QuotationKindType =
+  (typeof QUOTATION_KIND)[keyof typeof QUOTATION_KIND];
+export const ORDER_CANCEL_REASON = 'עבר להזמנה';
 export const WARNING_SCOPE_VERSION = { LEGACY: 1, PER_SYSTEM: 2 } as const;
 export const SYSTEM_TYPE = {
   VRF: 'VRF',

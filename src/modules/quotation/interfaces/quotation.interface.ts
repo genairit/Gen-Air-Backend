@@ -2,6 +2,7 @@ import type {
   TQuotationStatus,
   TQuotationRestorableStatus,
   TQuotationCancellationKind,
+  QuotationKindType,
 } from '../constants/quotation.constant';
 
 import type { SaleTypeType } from '../constants/sale-type.constant';
@@ -36,6 +37,12 @@ export interface IQuotation {
   approvedById: string | null;
   acknowledgedWarnings: string[];
   saleType?: SaleTypeType | null;
+  kind?: QuotationKindType;
+  fromQuotationId?: string | null;
+  orderedAt?: Date | null;
+  billingNotifiedAt?: Date | null;
+  billingSeenBy?: string | null;
+  billingSeenAt?: Date | null;
   paymentSchedule: IPaymentStage[];
   targetPretaxAmount: string | null;
   ruleConfiguration: IQuotationRule[];
