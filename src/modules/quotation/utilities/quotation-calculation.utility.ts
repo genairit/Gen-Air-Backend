@@ -8,13 +8,18 @@ import type {
 import { createHash } from 'node:crypto';
 import { QUOTATION_DECIMAL as Decimal } from '../constants/quotation.constant';
 import { QUOTATION_RULE_EVALUATORS } from './quotation-rule-evaluators.utility';
+import {
+  quotationLineUnitPrice,
+  type IPricedLine,
+} from './quotation-line-price.utility';
 import { validateRuleConfiguration } from '@Modules/quotation-rule/utilities/quotation-rule.utility';
 
 export interface IQuotationPricingInput extends Pick<
   IQuotationDocument,
   'vatRate' | 'discountPercent' | 'targetPretaxAmount'
 > {
-  sections: { items: { quantity: string; quotedPrice: string }[] }[];
+  developerPercent?: string;
+  sections: { items: IPricedLine[] }[];
 }
 
 export const calculateQuotation = (
@@ -26,7 +31,9 @@ export const calculateQuotation = (
       (sum, item) =>
         sum.plus(
           new Decimal(item.quantity)
-            .times(item.quotedPrice)
+            .times(
+              quotationLineUnitPrice(item, quotation.developerPercent ?? '0'),
+            )
             .toDecimalPlaces(2, Decimal.ROUND_HALF_UP),
         ),
       new Decimal(0),

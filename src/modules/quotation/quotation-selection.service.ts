@@ -50,9 +50,6 @@ export class QuotationSelectionService {
       catalogueItems.map((item) => [item.id, item]),
     );
     const snapshots = selections.map(({ section, item, displayOrder }) => {
-      if (new Decimal(item.quantity).isNegative()) {
-        throw new BadRequestException('כמות לא יכולה להיות שלילית');
-      }
       const catalogue = catalogueById.get(item.catalogueItemId);
       if (!catalogue) {
         throw new BadRequestException('פריט קטלוג לא נמצא');

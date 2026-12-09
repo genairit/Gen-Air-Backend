@@ -57,6 +57,7 @@ interface IOrderedQuotationRow {
   projectId: string;
   quotationId: string;
   discountPercent: string;
+  developerPercent: string;
   targetPretaxAmount: string | null;
 }
 
@@ -96,7 +97,7 @@ export class ProjectRepository {
       ),
       database.query<IOrderedQuotationRow>(
         `SELECT DISTINCT ON (qp.project_id) qp.project_id AS "projectId", q.id AS "quotationId",
-          q.discount_percent AS "discountPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
+          q.discount_percent AS "discountPercent", q.developer_percent AS "developerPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
         FROM quotation_projects qp
         JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL AND q.status = 'approved'
         LEFT JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version
@@ -224,8 +225,10 @@ export class ProjectRepository {
       quotationId: string;
       quantity: string;
       quotedPrice: string;
+      sku: string;
+      equipmentRole: string | null;
     }>(
-      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice"
+      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice", i.sku, i.equipment_role AS "equipmentRole"
       FROM quotation_items i
       JOIN quotation_sections s ON s.id = i.section_id AND s.deleted_at IS NULL
       WHERE i.deleted_at IS NULL AND s.quotation_id = ANY($quotationIds::uuid[])`,

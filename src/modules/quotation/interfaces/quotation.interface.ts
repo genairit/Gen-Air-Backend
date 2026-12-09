@@ -29,6 +29,7 @@ export interface IQuotation {
   customerNote: string;
   deletedAt: Date | null;
   discountPercent: string;
+  developerPercent?: string;
   approvedAt: Date | null;
   status: TQuotationStatus;
   paymentTermsNote: string;

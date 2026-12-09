@@ -1,8 +1,9 @@
-import { SALE_CANCEL_CLAUSE } from '../constants/sale-type-payment.constant';
 import {
   defaultSaleType,
   salePaymentLines,
 } from './quotation-sale-type.utility';
+
+import { SALE_CANCEL_CLAUSE } from '../constants/sale-type-payment.constant';
 
 describe('defaultSaleType', () => {
   it('keeps what the customer was last quoted with', () => {

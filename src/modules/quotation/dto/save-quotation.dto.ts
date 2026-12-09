@@ -52,7 +52,7 @@ export class QuotationItemDto {
   declare description: string;
   @Matches(/^-?\d{1,12}(?:\.\d{1,4})?$/)
   declare quotedPrice: string;
-  @Matches(/^\d{1,8}(?:\.\d{1,4})?$/)
+  @Matches(/^-?\d{1,8}(?:\.\d{1,4})?$/)
   declare quantity: string;
   @IsString()
   @MaxLength(200)
@@ -137,6 +137,9 @@ export class SaveQuotationDto {
   declare paymentSchedule: PaymentStageDto[];
   @Matches(/^(?:100|[0-9]{1,2})(?:\.[0-9]{1,4})?$/)
   declare discountPercent: string;
+  @IsOptional()
+  @Matches(/^(?:[0-9]|[1-9][0-9])(?:\.[0-9]{1,4})?$/)
+  declare developerPercent?: string;
   @ValidateIf((_o, v) => v !== null)
   @Matches(/^\d{1,14}(?:\.\d{1,2})?$/)
   declare targetPretaxAmount: string | null;

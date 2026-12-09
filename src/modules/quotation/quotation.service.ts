@@ -1313,6 +1313,7 @@ export class QuotationService {
         paymentTermsNote: source.paymentTermsNote,
         paymentSchedule: source.paymentSchedule,
         discountPercent: '0',
+        developerPercent: source.developerPercent ?? '0',
         targetPretaxAmount: null,
         vatRate: source.vatRate,
         apartmentOfferType: source.apartmentOfferType ?? null,

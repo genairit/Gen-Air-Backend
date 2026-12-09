@@ -13,6 +13,11 @@ import {
   quotationFilenameInputs,
 } from './utilities/quotation-filename.utility';
 
+import {
+  isStandardCredit,
+  quotationLineUnitPrice,
+} from './utilities/quotation-line-price.utility';
+
 import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '@Modules/user/user.service';
@@ -34,6 +39,7 @@ import { PUBLICATION_POLICY } from '@Modules/quotation-publication/constants/pub
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
 
 const QUOTATION_VALID_DAYS = 30;
+const STANDARD_CREDIT_LABEL = 'זיכוי מיזוג סטנדרט';
 
 @Injectable()
 export class QuotationPdfSnapshotService {
@@ -206,20 +212,29 @@ export class QuotationPdfSnapshotService {
           floorId: section.floorId ?? null,
           floorName: section.floorName ?? null,
           brand: section.brand,
-          lines: section.items.map((item): IQuotationPdfLine => ({
-            sku: item.sku,
-            unit: item.unit,
-            quantity: item.quantity,
-            description: item.description,
-            unitPrice: item.quotedPrice,
-            totalPrice: new Decimal(item.quantity)
-              .times(item.quotedPrice)
-              .toFixed(2),
-            capacityBtu: item.capacityBtu,
-            ...(isOptionLine(item.quantity, item.quotedPrice) && {
-              isOption: true,
-            }),
-          })),
+          lines: section.items.map((item): IQuotationPdfLine => {
+            const unitPrice = quotationLineUnitPrice(
+              item,
+              quotation.developerPercent ?? '0',
+            );
+
+            return {
+              sku: item.sku,
+              unit: item.unit,
+              quantity: item.quantity,
+              description: isStandardCredit(item)
+                ? `${STANDARD_CREDIT_LABEL} – ${item.description}`
+                : item.description,
+              unitPrice,
+              totalPrice: new Decimal(item.quantity)
+                .times(unitPrice)
+                .toFixed(2),
+              capacityBtu: item.capacityBtu,
+              ...(isOptionLine(item.quantity, unitPrice) && {
+                isOption: true,
+              }),
+            };
+          }),
         })),
         totals: {
           subtotal: quotation.totals.subtotal,

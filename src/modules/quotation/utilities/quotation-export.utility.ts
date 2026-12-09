@@ -1,3 +1,4 @@
+import { quotationLineUnitPrice } from './quotation-line-price.utility';
 import type { IQuotationDetailView } from '../interfaces/quotation-document.interface';
 
 const UNSAFE_FILE_CHARACTERS = /[\\/:*?"<>|]/g;
@@ -48,7 +49,9 @@ export const quotationRows = (
     rows.push([section.title]);
     section.items.forEach((item) => {
       const quantity = toNumber(item.quantity);
-      const price = toNumber(item.quotedPrice);
+      const price = toNumber(
+        quotationLineUnitPrice(item, quotation.developerPercent ?? '0'),
+      );
       rows.push([
         item.sku,
         item.location

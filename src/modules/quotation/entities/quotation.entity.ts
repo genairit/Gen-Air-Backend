@@ -71,6 +71,8 @@ export class Quotation
 
   @Column({ type: DataType.STRING(20), allowNull: true })
   declare saleType: SaleTypeType | null;
+  @Column({ type: DataType.DECIMAL(7, 4), allowNull: false, defaultValue: 0 })
+  declare developerPercent: string;
   @Column({ type: DataType.STRING(10), allowNull: false, defaultValue: 'quote' })
   declare kind: QuotationKindType;
   @Column({ type: DataType.UUID, allowNull: true })
