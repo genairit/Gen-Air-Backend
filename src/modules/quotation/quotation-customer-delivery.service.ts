@@ -327,6 +327,11 @@ export class QuotationCustomerDeliveryService {
     actor: IAuthorizedUser,
     carbonCopy: string[] = [],
   ) {
+    if ((await this.settings.getByKey('mailEnabled'))?.value === false) {
+      throw new ConflictException(
+        'שליחת מיילים כבויה בהגדרות – לא ניתן לשלוח את ההצעה',
+      );
+    }
     const requested = Array.isArray(selection) ? selection : [selection];
     const recipients = [
       ...new Set(requested.map((email) => email.trim().toLowerCase())),
