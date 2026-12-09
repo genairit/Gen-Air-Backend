@@ -638,6 +638,10 @@ export class ProjectRepository {
           ? { [Op.in]: projectTypeId.split(',') }
           : projectTypeId,
       })),
+      ...whereWhenPresent(filter.phase, (phase) => ({
+        // A project with no phase set counts as "not started" (as the cards show it).
+        phase: phase === 'not_started' ? { [Op.or]: [phase, null] } : phase,
+      })),
       ...whereWhenPresent(filter.projectIds, (projectIds) => ({
         id: { [Op.in]: projectIds },
       })),

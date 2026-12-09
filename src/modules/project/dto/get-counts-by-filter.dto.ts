@@ -7,6 +7,11 @@ import {
   IsOptional,
 } from 'class-validator';
 
+import {
+  PROJECT_PHASE_VALUES,
+  type ProjectPhaseType,
+} from '../constants/project-phase.constant';
+
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 
 /** One project type id, or several separated by commas (a kind group of the projects list). */
@@ -23,6 +28,10 @@ export class GetProjectCountsByFilterDto {
   @IsString()
   @Matches(TYPE_ID_LIST_PATTERN)
   declare projectTypeId?: string;
+
+  @IsOptional()
+  @IsIn(PROJECT_PHASE_VALUES)
+  declare phase?: ProjectPhaseType;
 
   @IsOptional()
   @IsUUID()

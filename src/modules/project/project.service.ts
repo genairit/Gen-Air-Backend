@@ -202,6 +202,7 @@ export class ProjectService {
         parentProjectId: null,
         search: filter.search ?? null,
         stageId: filter.stageId ?? null,
+        phase: filter.phase ?? null,
         projectTypeId: filter.projectTypeId ?? null,
         archived: filter.archived === 'true',
       },
@@ -230,6 +231,7 @@ export class ProjectService {
       stageId: null,
       parentProjectId: null,
       search: filter.search ?? null,
+      phase: filter.phase ?? null,
       projectTypeId: filter.projectTypeId ?? null,
       archived: filter.archived === 'true',
     });

@@ -121,6 +121,7 @@ export interface IProjectFilter {
   search: string | null;
   stageId: string | null;
   projectIds: string[] | null;
+  phase?: ProjectPhaseType | null;
   projectTypeId: string | null;
   parentProjectId: string | null;
 }
