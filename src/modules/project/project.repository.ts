@@ -634,7 +634,9 @@ export class ProjectRepository {
       ...(filter.archived ? [] : [{ archivedAt: null }]),
       ...whereWhenPresent(filter.stageId, (stageId) => ({ stageId })),
       ...whereWhenPresent(filter.projectTypeId, (projectTypeId) => ({
-        projectTypeId,
+        projectTypeId: projectTypeId.includes(',')
+          ? { [Op.in]: projectTypeId.split(',') }
+          : projectTypeId,
       })),
       ...whereWhenPresent(filter.projectIds, (projectIds) => ({
         id: { [Op.in]: projectIds },

@@ -1,5 +1,17 @@
+import {
+  IsIn,
+  IsUUID,
+  Matches,
+  IsString,
+  MaxLength,
+  IsOptional,
+} from 'class-validator';
+
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
-import { IsIn, IsUUID, IsString, MaxLength, IsOptional } from 'class-validator';
+
+/** One project type id, or several separated by commas (a kind group of the projects list). */
+const TYPE_ID_LIST_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,9}$/i;
 
 export class GetProjectCountsByFilterDto {
   @IsOptional()
@@ -8,7 +20,8 @@ export class GetProjectCountsByFilterDto {
   declare search?: string;
 
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @Matches(TYPE_ID_LIST_PATTERN)
   declare projectTypeId?: string;
 
   @IsOptional()
