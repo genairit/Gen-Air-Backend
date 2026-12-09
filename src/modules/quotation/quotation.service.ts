@@ -1497,6 +1497,7 @@ export class QuotationService {
           ruleConfiguration: configuration.rules,
           version: version + 1,
           status: QUOTATION_STATUS.DRAFT,
+          remindAt: null,
           salesAgentId,
           acknowledgedWarnings: [],
           approvedAt: null,

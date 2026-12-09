@@ -339,13 +339,14 @@ export class QuotationRepository {
     if (!database) {
       throw new Error('Quotation database unavailable');
     }
-    const [, count] = await database.query(
+    const [rows] = await database.query(
       `UPDATE quotations SET billing_seen_by = $userId, billing_seen_at = now()
-        WHERE id = $id AND kind = 'order' AND billing_seen_at IS NULL`,
+        WHERE id = $id AND kind = 'order' AND billing_seen_at IS NULL
+        RETURNING id`,
       { bind: { id, userId } },
     );
 
-    return Number(count) > 0;
+    return Array.isArray(rows) && rows.length > 0;
   }
 
   async nextNumber(prefix: string, transaction: Transaction): Promise<string> {

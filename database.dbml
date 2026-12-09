@@ -577,6 +577,7 @@ Table quotations {
   target_pretax_amount numeric(16,2) [note: 'Nonnegative pretax total the offer is forced to, overriding discount_percent including when zero; null means the percentage applies']
   apartment_offer_type text [note: 'Optional engineering offer for an apartment, standard or upgrade']
   sale_type varchar(20) [note: 'Prototype sale type that selects the printed payment-terms paragraph: private, large, contractor, monthly, institution, design, service, heating, commercial, building or buildingLarge; null when not chosen']
+  remind_at timestamptz [note: 'Draft owner chose to leave it for later: the stale-draft follow-up waits until this time']
   developer_percent numeric(7,4) [not null, default: 0, note: 'Developer share of the final price; lines are priced price / (1 - percent), pipes fixed at 150. 0 = no developer']
   kind varchar(10) [not null, default: 'quote', note: 'quote or order; an order is the approved quote copied for execution']
   from_quotation_id uuid [ref: > quotations.id, note: 'The quote an order was opened from']

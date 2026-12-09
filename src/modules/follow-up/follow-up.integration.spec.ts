@@ -31,7 +31,7 @@ describe('follow-up notices on PostgreSQL', () => {
     await postgres.start();
     await run(`CREATE TABLE customers (id uuid PRIMARY KEY, name text)`);
     await run(`CREATE TABLE quotations (id uuid PRIMARY KEY, number text, customer_id uuid,
-      sales_agent_id uuid, created_by_id uuid, status text, updated_at timestamptz, deleted_at timestamptz)`);
+      sales_agent_id uuid, created_by_id uuid, status text, updated_at timestamptz, deleted_at timestamptz, remind_at timestamptz)`);
     await run(`CREATE TABLE quotation_customer_deliveries (quotation_id uuid, source_version int,
       sent_at timestamptz, follow_up_at timestamptz, accepted_at timestamptz)`);
     await run(`INSERT INTO customers VALUES ($c, 'אלון')`, { c: customer });
@@ -70,5 +70,23 @@ describe('follow-up notices on PostgreSQL', () => {
     expect(
       quotations.find((notice) => notice.number === 'D-OLD')?.sourceVersion,
     ).toBeNull();
+  });
+
+  it('waits for a draft left for later, and only for its owner', async () => {
+    const service = new FollowUpService(postgres.database());
+    const [row] = await postgres
+      .database()
+      .query<{ id: string }>(
+        `SELECT id FROM quotations WHERE number = 'D-OLD'`,
+        { type: 'SELECT' as never },
+      );
+
+    expect(await service.remindLater(row.id, other)).toBe(false);
+    expect(await service.remindLater(row.id, me)).toBe(true);
+    const numbers = (await service.forUser(me)).quotations.map(
+      (notice) => notice.number,
+    );
+    expect(numbers).not.toContain('D-OLD');
+    expect(numbers).toContain('D-CREATOR');
   });
 });

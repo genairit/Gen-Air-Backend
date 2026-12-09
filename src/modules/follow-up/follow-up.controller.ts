@@ -1,4 +1,12 @@
-import { Get, Controller } from '@nestjs/common';
+import {
+  Get,
+  Post,
+  Param,
+  HttpCode,
+  Controller,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+
 import { FollowUpService } from './follow-up.service';
 import type { IFollowUps } from './follow-up.interface';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -12,6 +20,16 @@ import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 @Controller('follow-ups')
 export class FollowUpController {
   constructor(private readonly service: FollowUpService) {}
+
+  @Post('drafts/:id/remind-later')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_UPDATE)
+  async remindLater(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<void> {
+    await this.service.remindLater(id, user.id);
+  }
 
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)

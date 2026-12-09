@@ -13,6 +13,19 @@ export class FollowUpService {
     @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
   ) {}
 
+  /** "Leave as a draft": the follow-up for this draft waits another few days. */
+  async remindLater(quotationId: string, userId: string): Promise<boolean> {
+    const [rows] = await this.sequelize.query(
+      `UPDATE quotations SET remind_at = now() + make_interval(days => $days)
+        WHERE id = $quotationId AND status = 'draft' AND deleted_at IS NULL
+          AND COALESCE(sales_agent_id, created_by_id) = $userId
+        RETURNING id`,
+      { bind: { quotationId, userId, days: FOLLOW_UP_DAYS } },
+    );
+
+    return Array.isArray(rows) && rows.length > 0;
+  }
+
   /** The user's own quotations (sales agent, or creator when none is set) that need a nudge. */
   async forUser(userId: string): Promise<IFollowUps> {
     const quotations = await this.sequelize.query<IFollowUpNotice>(
@@ -23,7 +36,7 @@ export class FollowUpService {
            FROM quotations q LEFT JOIN customers c ON c.id = q.customer_id
           WHERE q.deleted_at IS NULL AND q.status = 'draft'
             AND COALESCE(q.sales_agent_id, q.created_by_id) = $userId
-            AND q.updated_at <= now() - make_interval(days => $days)
+            AND COALESCE(q.remind_at, q.updated_at + make_interval(days => $days)) <= now()
          UNION ALL
          SELECT 'awaiting_customer', q.id, q.number, d.source_version, c.name, d.sent_at
            FROM quotations q
