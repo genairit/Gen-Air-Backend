@@ -1,3 +1,8 @@
+import {
+  type IPricedLine,
+  quotationLineUnitPrice,
+} from './quotation-line-price.utility';
+
 import type {
   IQuotationView,
   IQuotationTotals,
@@ -8,10 +13,6 @@ import type {
 import { createHash } from 'node:crypto';
 import { QUOTATION_DECIMAL as Decimal } from '../constants/quotation.constant';
 import { QUOTATION_RULE_EVALUATORS } from './quotation-rule-evaluators.utility';
-import {
-  quotationLineUnitPrice,
-  type IPricedLine,
-} from './quotation-line-price.utility';
 import { validateRuleConfiguration } from '@Modules/quotation-rule/utilities/quotation-rule.utility';
 
 export interface IQuotationPricingInput extends Pick<
