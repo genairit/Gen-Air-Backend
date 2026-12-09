@@ -693,7 +693,7 @@ export class ProjectService {
 
     if (apartmentCount > 0) {
       throw new ConflictException(
-        `This building still has ${apartmentCount} apartments; delete them first`,
+        `אי אפשר למחוק: לבניין יש עדיין ${apartmentCount} דירות. קודם מוחקים אותן`,
       );
     }
 
