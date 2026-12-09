@@ -21,6 +21,7 @@ import {
 import type {
   IBoqEstimate,
   IBoqEstimateResult,
+  IBoqEstimateListItem,
 } from './boq-estimate.interface';
 
 import {
@@ -91,6 +92,12 @@ export class BoqEstimateController {
   @RequirePermissions(PERMISSIONS.PROJECT_BOQ_READ)
   preview(@Body() input: SaveBoqEstimateDto): Promise<IBoqEstimateResult> {
     return this.service.preview(input);
+  }
+
+  @Get('boq-estimates')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_READ)
+  listAll(): Promise<IBoqEstimateListItem[]> {
+    return this.service.listAll();
   }
 
   @Get('project/:projectId/boq-estimates')

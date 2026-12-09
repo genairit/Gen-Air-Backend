@@ -116,9 +116,22 @@ export interface ISmokeRow {
 
 export type TBoqProjectPrices = Record<string, number | string>;
 
+/** An open question to the architect / client; a permanent one becomes a standing rule for later BOQs. */
+export interface IBoqQuestion {
+  id: string;
+  title: string;
+  answer?: string;
+  permanent?: boolean;
+}
+
 export interface IBoqEstimateData {
+  /** Workflow step 1-8 (prototype BOQ_STEPS). */
+  step?: number;
+  notes?: string;
+  scale?: string;
   types: IBoqType[];
   openPrice?: string[];
+  questions?: IBoqQuestion[];
   params?: Partial<IBoqParams>;
   projPrices?: TBoqProjectPrices;
   smoke?: { margin?: number; rows?: ISmokeRow[] };
@@ -194,4 +207,19 @@ export interface IBoqEstimate {
   data: IBoqEstimateData;
   quotationId: string | null;
   result: IBoqEstimateResult;
+}
+
+/** One row of the all-projects BOQ list. */
+export interface IBoqEstimateListItem {
+  id: string;
+  name: string;
+  step: number;
+  total: number;
+  scope: TBoqScope;
+  projectId: string;
+  updatedAt: string;
+  openQuestions: number;
+  missingPrices: number;
+  ownerName: string | null;
+  projectName: string | null;
 }

@@ -15,6 +15,7 @@ import type {
   IBoqModelMapEntry,
   IBoqEstimateResult,
   IBoqPricingContext,
+  IBoqEstimateListItem,
   IBoqCatalogueFallback,
 } from './boq-estimate.interface';
 
@@ -180,6 +181,44 @@ export class BoqEstimateService {
     );
 
     return Promise.all(rows.map((row) => this.present(row)));
+  }
+
+  /** Every estimate across projects for the BOQ list page, newest first. */
+  async listAll(): Promise<IBoqEstimateListItem[]> {
+    const rows = await this.sequelize.query<
+      IEstimateRow & { projectName: string | null; ownerName: string | null }
+    >(
+      `SELECT e.id, e.project_id AS "projectId", e.quotation_id AS "quotationId", e.name, e.scope, e.data,
+              e.updated_at AS "updatedAt", p.name AS "projectName",
+              NULLIF(concat_ws(' ', u.first_name, u.last_name), '') AS "ownerName"
+         FROM project_boq_estimates e
+         LEFT JOIN projects p ON p.id = e.project_id
+         LEFT JOIN users u ON u.id = e.created_by_id
+        WHERE e.deleted_at IS NULL ORDER BY e.updated_at DESC LIMIT 500`,
+      { type: QueryTypes.SELECT },
+    );
+
+    return Promise.all(
+      rows.map(async (row) => {
+        const { result } = await this.present(row);
+
+        return {
+          id: row.id,
+          name: row.name,
+          scope: row.scope,
+          projectId: row.projectId,
+          projectName: row.projectName,
+          ownerName: row.ownerName,
+          step: row.data.step ?? 1,
+          total: result.total,
+          missingPrices: result.missing.length,
+          openQuestions: (row.data.questions ?? []).filter(
+            (question) => !question.answer,
+          ).length,
+          updatedAt: new Date(row.updatedAt).toISOString(),
+        };
+      }),
+    );
   }
 
   async get(id: string): Promise<IBoqEstimate> {

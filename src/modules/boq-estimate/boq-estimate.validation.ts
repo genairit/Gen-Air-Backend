@@ -42,7 +42,18 @@ const typeSchema = Joi.object({
   removed: Joi.array().items(Joi.string().max(BOQ_LIMITS.CODE_LENGTH)).max(100),
 });
 
+const questionSchema = Joi.object({
+  id: Joi.string().max(60).required(),
+  title: Joi.string().max(BOQ_LIMITS.TEXT_LENGTH).required(),
+  answer: text,
+  permanent: Joi.boolean(),
+});
+
 const dataSchema = Joi.object({
+  step: Joi.number().integer().min(1).max(8),
+  notes: Joi.string().allow('').max(2000),
+  scale: Joi.string().valid('1:50', '1:100'),
+  questions: Joi.array().max(100).items(questionSchema),
   types: Joi.array().items(typeSchema).max(BOQ_LIMITS.TYPES).required(),
   params: Joi.object().pattern(Joi.string(), Joi.number()),
   projPrices: Joi.object()
