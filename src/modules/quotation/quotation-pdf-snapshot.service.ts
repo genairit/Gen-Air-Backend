@@ -25,6 +25,7 @@ import { QUOTATION_KIND } from './constants/quotation.constant';
 import defaultTerms from './constants/quotation-pdf-terms.json';
 import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
+import { termsFromSettings } from './utilities/quotation-terms.utility';
 import { isOptionLine } from './utilities/quotation-option-line.utility';
 import { quotationView } from './utilities/quotation-calculation.utility';
 import { salePaymentLines } from './utilities/quotation-sale-type.utility';
@@ -77,6 +78,10 @@ export class QuotationPdfSnapshotService {
   ) {
     const company = resolveQuotationCompany(
       (await this.settings.getByKey(APP_SETTING_KEYS.COMPANY))?.value,
+    );
+    const standardTerms = termsFromSettings(
+      (await this.settings.getByKey(APP_SETTING_KEYS.QUOTE_TERMS))?.value,
+      defaultTerms,
     );
     const [customer, project, salesAgent] = await Promise.all([
       includeCustomerDetails
@@ -144,14 +149,14 @@ export class QuotationPdfSnapshotService {
         ? { customerNote: quotation.customerNote.trim() }
         : {}),
       terms: {
-        ...defaultTerms,
+        ...standardTerms,
         paymentStages: quotation.paymentSchedule.map(
           (stage): string => `${stage.percent}% — ${stage.text}`,
         ),
         payment: this.paymentLines(
           salePaymentLines(quotation.saleType ?? null),
           paymentTerms,
-          defaultTerms.payment,
+          standardTerms.payment,
         ),
       },
     };
