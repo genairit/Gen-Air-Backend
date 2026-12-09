@@ -135,6 +135,7 @@ export interface IBoqEstimateData {
   params?: Partial<IBoqParams>;
   projPrices?: TBoqProjectPrices;
   smoke?: { margin?: number; rows?: ISmokeRow[] };
+  sketch?: { approved: boolean; approvedAt?: string };
 }
 
 export interface IBoqLine {
