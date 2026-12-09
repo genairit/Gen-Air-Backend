@@ -1,0 +1,45 @@
+import type {
+  ITracking,
+  ITrackingTaskRow,
+  ITrackingQuotationRow,
+} from './tracking.interface';
+
+import { QueryTypes } from 'sequelize';
+import { Sequelize } from 'sequelize-typescript';
+import { Inject, Injectable } from '@nestjs/common';
+import { ProviderNames } from '@Providers/database/provider-names';
+
+@Injectable()
+export class TrackingService {
+  constructor(
+    @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
+  ) {}
+
+  /** Open tasks per employee and type (urgent = flagged or due today or earlier) plus quotations per status. */
+  async get(): Promise<ITracking> {
+    const [tasks, quotations] = await Promise.all([
+      this.sequelize.query<ITrackingTaskRow>(
+        `SELECT t.assignee_id AS "assigneeId",
+                NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS "assigneeName",
+                t.task_type::text AS "taskType",
+                COUNT(*)::int AS open,
+                COUNT(*) FILTER (
+                  WHERE t.is_urgent OR (t.due_date IS NOT NULL AND (t.due_date AT TIME ZONE 'Asia/Jerusalem')::date <= (now() AT TIME ZONE 'Asia/Jerusalem')::date)
+                )::int AS urgent
+           FROM tasks t
+           LEFT JOIN users u ON u.id = t.assignee_id
+          WHERE t.deleted_at IS NULL AND t.status::text <> 'completed'
+          GROUP BY t.assignee_id, u.first_name, u.last_name, t.task_type`,
+        { type: QueryTypes.SELECT },
+      ),
+      this.sequelize.query<ITrackingQuotationRow>(
+        `SELECT status::text AS status, COUNT(*)::int AS count
+           FROM quotations WHERE deleted_at IS NULL
+          GROUP BY status ORDER BY count DESC`,
+        { type: QueryTypes.SELECT },
+      ),
+    ]);
+
+    return { tasks, quotations };
+  }
+}

@@ -36,7 +36,7 @@ export const parseDriveCredentials = (
     'GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON requires service_account type, client_email and private_key',
   );
 };
-export const createDriveAuth = () => {
+export const createDriveAuth = (): InstanceType<typeof auth.GoogleAuth> => {
   const json = EnvironmentManager.get('GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON');
   return new auth.GoogleAuth({
     scopes: [GOOGLE_DRIVE.SCOPE],

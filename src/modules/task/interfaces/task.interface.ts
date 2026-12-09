@@ -21,6 +21,10 @@ export interface ICaseChecklistItem {
   id: string;
   text: string;
   done: boolean;
+  /** Due date, YYYY-MM-DD. */
+  due?: string | null;
+  /** One of the editable item stages (settings `itemStages`), e.g. "גבייה". */
+  stage?: string | null;
 }
 
 export interface ITask {
@@ -65,6 +69,7 @@ export interface ITaskFilter {
   assigneeId: string | null;
   customerId: string | null;
   unassigned: boolean | null;
+  taskType?: TaskType | null;
   status: TaskStatusType | null;
   includeQueueQuotation?: boolean;
 }

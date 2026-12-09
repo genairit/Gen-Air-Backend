@@ -25,7 +25,10 @@ export class ProjectBillService {
       this.developerOrders.total(projectId),
       this.milestones.findByProject(projectId),
     ]);
-    const milestones = toMilestoneViews(milestoneRows, orderTotal);
+    const milestones = toMilestoneViews(
+      milestoneRows.map((row) => row.get({ plain: true })),
+      orderTotal,
+    );
 
     return {
       bills,

@@ -1,5 +1,6 @@
 import type {
   DrawingEvent,
+  DrawingListEntry,
   EngineeringDrawing,
 } from './engineering-drawing.constant';
 
@@ -16,6 +17,25 @@ export class EngineeringDrawingRepository {
   constructor(
     @Inject(ProviderNames.SEQUELIZE) private readonly db: Sequelize,
   ) {}
+
+  listLatestPerProject(): Promise<DrawingListEntry[]> {
+    return this.db.query<DrawingListEntry>(
+      `SELECT DISTINCT ON (d.project_id) d.id, d.project_id AS "projectId",
+        p.name AS "projectName", p.parent_project_id AS "parentProjectId",
+        parent.name AS "parentProjectName",
+        (SELECT e.status FROM execution_plan_submissions e WHERE e.project_id = d.project_id
+          ORDER BY e.created_at DESC LIMIT 1) AS "executionStatus",
+        d.status, d.version,
+        TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS "submitterName",
+        (d.events -> -1 ->> 'at') AS "updatedAt"
+      FROM engineering_drawings d
+      JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL
+      LEFT JOIN projects parent ON parent.id = p.parent_project_id
+      LEFT JOIN users u ON u.id = d.submitter_id
+      ORDER BY d.project_id, d.version DESC`,
+      { type: QueryTypes.SELECT },
+    );
+  }
 
   list(projectId: string, latestOnly = false, transaction?: Transaction) {
     return this.db.query<EngineeringDrawing>(
@@ -59,7 +79,7 @@ export class EngineeringDrawingRepository {
   async insert(
     projectId: string,
     record: EngineeringDrawing,
-    content: Buffer,
+    content: Buffer | null,
     transaction: Transaction,
   ) {
     await this.db.query(
@@ -86,6 +106,36 @@ export class EngineeringDrawingRepository {
       {
         transaction,
         bind: { id, status: event.status, events: JSON.stringify([event]) },
+      },
+    );
+  }
+
+  /** Turns a `planning` plan into a plan under review once its file exists. */
+  async attachFile(
+    id: string,
+    file: {
+      driveId: string;
+      driveVersion: string;
+      fileName: string;
+      submitterId: string;
+    },
+    content: Buffer,
+    event: DrawingEvent,
+    transaction: Transaction,
+  ) {
+    await this.db.query(
+      `UPDATE engineering_drawings SET status=$status, drive_id=$driveId, drive_version=$driveVersion,
+      file_name=$fileName, submitter_id=$submitterId, content=$content, events=events || $events::jsonb
+      WHERE id=$id AND status='planning'`,
+      {
+        transaction,
+        bind: {
+          ...file,
+          id,
+          content,
+          status: event.status,
+          events: JSON.stringify([event]),
+        },
       },
     );
   }

@@ -79,6 +79,7 @@ describe('customer import transaction boundary', () => {
         contactName: null,
         paymentTerms: null,
         paymentSchedule: [],
+        clientKind: null,
         createdById: 'creator',
       },
       transaction,

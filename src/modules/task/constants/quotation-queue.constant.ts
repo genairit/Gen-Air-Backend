@@ -8,8 +8,8 @@ const DOCUMENT_SOURCE = `
   ORDER BY link.is_primary DESC, link.created_at, link.quotation_id LIMIT 1`;
 
 const DOCUMENT_STATUS = `CASE
-  WHEN q.status = 'review' THEN 'in_review'
-  WHEN delivery.accepted_at IS NOT NULL THEN 'proposal_sent'
+  WHEN q.status = 'review' THEN 'sent_for_approval'
+  WHEN delivery.accepted_at IS NOT NULL THEN 'completed'
   WHEN delivery.sent_at IS NOT NULL THEN 'waiting_for_response'
   ELSE NULL END`;
 

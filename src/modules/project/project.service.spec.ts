@@ -222,6 +222,9 @@ const createService = async () => {
     findById: jest.fn().mockResolvedValue(STORED_COMPANY_PROJECT),
     countByFilter: jest.fn().mockResolvedValue(0),
     countLiveApartments: jest.fn().mockResolvedValue(0),
+    countDeletionBlockers: jest
+      .fn()
+      .mockResolvedValue({ plans: 0, openTasks: 0, quotations: 0 }),
     softDelete: jest.fn().mockResolvedValue(true),
     findLiveApartmentByNumber: jest.fn().mockResolvedValue(null),
     countApartmentsEverCreated: jest.fn().mockResolvedValue(0),
@@ -1310,6 +1313,28 @@ describe('ProjectService building guards', () => {
       ConflictException,
     );
     expect(projectRepository.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('refuses to delete a project that still holds plans, quotes or open tasks', async () => {
+    const { service, projectRepository } = await createService();
+    projectRepository.countDeletionBlockers.mockResolvedValue({
+      plans: 1,
+      openTasks: 2,
+      quotations: 3,
+    });
+
+    await expect(service.delete(BUILDING_ID)).rejects.toThrow(
+      '1 תוכניות, 3 הצעות/הזמנות, 2 משימות פתוחות',
+    );
+    expect(projectRepository.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('deletes a project with nothing inside it', async () => {
+    const { service, projectRepository } = await createService();
+    projectRepository.softDelete.mockResolvedValue(true);
+
+    await expect(service.delete(BUILDING_ID)).resolves.toBeUndefined();
+    expect(projectRepository.softDelete).toHaveBeenCalledWith(BUILDING_ID);
   });
 
   it('refuses to change a building with apartments to a type without apartments', async () => {

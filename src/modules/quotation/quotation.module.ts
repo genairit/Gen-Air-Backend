@@ -5,19 +5,27 @@ import { UserModule } from '@Modules/user/user.module';
 import { QuotationRepository } from './quotation.repository';
 import { QuotationController } from './quotation.controller';
 import { QuotationPdfService } from './quotation-pdf.service';
+import { TaskDataModule } from '@Modules/task/task-data.module';
 import { ProjectModule } from '@Modules/project/project.module';
 import { CustomerModule } from '@Modules/customer/customer.module';
+import { UnitStatusSyncService } from './unit-status-sync.service';
+import { QuotationExportService } from './quotation-export.service';
 import { DatabaseModule } from '@Providers/database/database.module';
 import { UserRoleModule } from '@Modules/user-role/user-role.module';
 import { ArchitectPlanReader } from './architect-plan-reader.service';
 import { ArchitectQuotationService } from './architect-quotation.service';
 import { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationOrderTaskService } from './quotation-order-task.service';
+import { AppSettingModule } from '@Modules/app-setting/app-setting.module';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
+import { ProjectBillModule } from '@Modules/project-bill/project-bill.module';
+import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { ArchitectEstimateWriter } from './architect-estimate-writer.service';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
 import { GoogleDriveModule } from '@Providers/google-drive/google-drive.module';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import { ProjectDriveModule } from '@Modules/project-drive/project-drive.module';
 import { QuotationRuleModule } from '@Modules/quotation-rule/quotation-rule.module';
 import { CatalogueItemModule } from '@Modules/catalogue-item/catalogue-item.module';
@@ -39,6 +47,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
 @Module({
   imports: [
     ConfigModule,
+    ActivityLogModule,
     RolePermissionModule,
     PublicationDestinationModule,
     GoogleDriveModule,
@@ -46,6 +55,9 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     QuotationRuleModule,
     CustomerModule,
     ProjectModule,
+    ProjectBillModule,
+    AppSettingModule,
+    TaskDataModule,
     ProjectDriveModule,
     CatalogueItemModule,
     CatalogueItemUsageModule,
@@ -57,9 +69,12 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
   ],
   controllers: [QuotationController],
   providers: [
+    QuotationOrderTaskService,
+    QuotationApprovalTaskService,
     ArchitectEstimateWriter,
     EngineeringEstimateRepository,
     QuotationService,
+    QuotationExportService,
     ArchitectQuotationService,
     ArchitectAnalysisRepository,
     CommercialIntakeRepository,
@@ -67,6 +82,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     ArchitectPlanPricingService,
     ArchitectPlanProcessingService,
     QuotationCustomerDeliveryService,
+    UnitStatusSyncService,
     QuotationEmailTransport,
     TaskQuotationLinksService,
     QuotationRepository,
@@ -77,6 +93,6 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     PublicationBrokerService,
     PublicationExecutorService,
   ],
-  exports: [QuotationService],
+  exports: [QuotationService, QuotationPdfService],
 })
 export class QuotationModule {}

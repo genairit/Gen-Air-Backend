@@ -66,12 +66,14 @@ export class EngineeringEstimateRepository {
       `SELECT e.id, e.name, e.project_id AS "projectId", e.updated_at AS "updatedAt",
         e.updated_at AS "createdAt", e.contents,
         NULLIF(concat_ws(' ', u.first_name, u.last_name), '') AS "createdByName",
+        pr.name AS "projectName",
         COALESCE(r.snapshot->>'subtotal', e.contents->'architectDraft'->'pricing'->>'subtotal') AS "snapshotSubtotal",
         CASE WHEN r.approved_at IS NOT NULL THEN 'approved'
              WHEN r.version IS NOT NULL THEN 'sketch' ELSE 'draft' END status
         FROM engineering_estimates e
         LEFT JOIN engineering_estimate_revisions r ON r.estimate_id=e.id AND r.version=e.version
         LEFT JOIN users u ON u.id=e.created_by_id
+        LEFT JOIN projects pr ON pr.id=e.project_id AND pr.deleted_at IS NULL
         WHERE ($canReview OR e.created_by_id = $actorId)
           AND ($projectId::uuid IS NULL OR e.project_id = $projectId::uuid)
           AND (e.project_id IS NULL OR ($canReadProjects AND EXISTS (

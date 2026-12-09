@@ -11,6 +11,7 @@ import {
   HttpStatus,
   Controller,
   ParseIntPipe,
+  ParseEnumPipe,
   ParseUUIDPipe,
   StreamableFile,
   NotFoundException,
@@ -30,13 +31,19 @@ import {
 } from './dto/save-quotation.dto';
 
 import {
-  SendCustomerQuotationDto,
+  QuotationExportService,
+  type TQuotationExportFormat,
+} from './quotation-export.service';
+
+import {
   RecordCustomerDeliveryDto,
+  SendCustomerQuotationCopyDto,
   CustomerQuotationFollowUpDto,
   VerifyQuotationNondeliveryDto,
 } from './dto/quotation-customer-delivery.dto';
 
 import { Query } from '@nestjs/common';
+import { OpenOrderDto } from './dto/open-order.dto';
 import { QuotationService } from './quotation.service';
 import { GetQuotationsDto } from './dto/get-quotations.dto';
 import { hasPermission } from '@Utilities/permission.utility';
@@ -53,13 +60,16 @@ import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { canProcessArchitectUpload } from './constants/architect-quotation.constant';
 import { RetryQuotationPublicationDto } from './dto/retry-quotation-publication.dto';
 import { RecommendedCloneQuotationDto } from './dto/recommended-clone-quotation.dto';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
+import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
 import { commercialCostingWorkbook } from './commercial-pricing/commercial-costing-workbook';
 import { CommercialIntakeRepository } from './commercial-pricing/commercial-intake.repository';
 import { ExpectedCommercialSheetsDto } from './commercial-pricing/expected-commercial-sheets.dto';
+import { ACTIVITY_EVENT_TEXT } from '@Modules/activity-log/constants/activity-event-text.constant';
 
 @Controller('quotation')
 export class QuotationController {
@@ -70,21 +80,38 @@ export class QuotationController {
     private readonly architectAnalysis: ArchitectAnalysisRepository,
     private readonly architectQuotation: ArchitectQuotationService,
     private readonly commercialIntakes: CommercialIntakeRepository,
+    private readonly exports: QuotationExportService,
+    private readonly activity: ActivityLogService,
   ) {}
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   list(
     @Query()
     query: GetQuotationsDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ): ReturnType<QuotationService['list']> {
-    return this.service.list(query);
+    return this.service.list(query, actor.id);
   }
   @Get('status-counts')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   statusCounts(
     @Query() query: GetQuotationCountsDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
   ): ReturnType<QuotationService['statusCounts']> {
-    return this.service.statusCounts(query);
+    return this.service.statusCounts(query, actor.id);
+  }
+  @Get('unseen-orders')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  unseenOrders(): ReturnType<QuotationService['unseenOrders']> {
+    return this.service.unseenOrders();
+  }
+  @Post(':id/billing-seen')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  async billingSeen(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<void> {
+    await this.service.markBillingSeen(id, user.id);
   }
   @Get('project/:projectId')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ, PERMISSIONS.PROJECTS_READ)
@@ -202,6 +229,14 @@ export class QuotationController {
   salesAgents(): ReturnType<QuotationService['salesAgents']> {
     return this.service.salesAgents();
   }
+  @Get(':id/log')
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
+  log(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): ReturnType<QuotationService['lifecycleLog']> {
+    return this.service.lifecycleLog(id);
+  }
+
   @Get(':id')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   get(
@@ -211,6 +246,24 @@ export class QuotationController {
     user: IAuthorizedUser,
   ): ReturnType<QuotationService['getForActor']> {
     return this.service.getForActor(id, user);
+  }
+  @Get(':id/export/:format')
+  @Header('Access-Control-Expose-Headers', 'Content-Disposition')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_READ,
+    PERMISSIONS.QUOTATIONS_EXPORT,
+  )
+  async exportSheet(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('format', new ParseEnumPipe(['xlsx', 'tsv']))
+    format: TQuotationExportFormat,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<StreamableFile> {
+    const file = await this.exports.export(id, format, user);
+    return new StreamableFile(file.buffer, {
+      type: file.mime,
+      disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+    });
   }
   @Get(':id/document-preview')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -279,7 +332,7 @@ export class QuotationController {
   )
   sendToCustomer(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: SendCustomerQuotationDto,
+    @Body() input: SendCustomerQuotationCopyDto,
     @AuthenticatedUser() actor: IAuthorizedUser,
   ) {
     return this.delivery.send(
@@ -287,6 +340,7 @@ export class QuotationController {
       input.version,
       input.recipients ?? input.recipient ?? '',
       actor,
+      input.cc ?? [],
     );
   }
 
@@ -383,6 +437,12 @@ export class QuotationController {
     user: IAuthorizedUser,
   ): ReturnType<QuotationService['create']> {
     const quotation = await this.service.create(input, user);
+    await this.activity.recordEvent(
+      ActivityEntityType.QUOTATION,
+      quotation.id,
+      ACTIVITY_EVENT_TEXT.QUOTATION_CREATED,
+      user.id,
+    );
     return this.service.projectDetailsForActor(quotation, user);
   }
   @Post(':id/clone-recommended')
@@ -424,6 +484,19 @@ export class QuotationController {
   ): ReturnType<QuotationService['save']> {
     const quotation = await this.service.save(id, input, user);
     return this.service.projectDetailsForActor(quotation, user);
+  }
+  @Post(':id/open-order')
+  @RequirePermissions(
+    PERMISSIONS.QUOTATIONS_UPDATE,
+    PERMISSIONS.QUOTATIONS_CREATE,
+  )
+  async openOrder(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: OpenOrderDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): ReturnType<QuotationService['openOrder']> {
+    const order = await this.service.openOrder(id, input, user);
+    return this.service.projectDetailsForActor(order, user);
   }
   @Post(':id/cancel')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_UPDATE)

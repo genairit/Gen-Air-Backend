@@ -33,6 +33,8 @@ export interface IQuotationMail {
   text: string;
   html: string;
   logo: Buffer;
+  /** Visible copy recipients (customer mails only; the main recipients stay blind when more than one). */
+  cc?: string[];
   subject: string;
   replyTo: string;
   requestId: string;
@@ -115,7 +117,7 @@ export class QuotationEmailTransport {
   }
 
   async send(message: IQuotationMail): Promise<string> {
-    this.assertReady(message.to);
+    this.assertReady([...message.to, ...(message.cc ?? [])]);
     const from = EnvironmentManager.get('SMTP_FROM');
     const port = Number(EnvironmentManager.get('SMTP_PORT'));
     const user = EnvironmentManager.get('SMTP_USER');
@@ -134,6 +136,7 @@ export class QuotationEmailTransport {
     const result = await this.deliver(config, {
       from,
       ...(blindCopy ? { bcc: message.to } : { to: message.to }),
+      ...(message.cc && message.cc.length > 0 ? { cc: message.cc } : {}),
       replyTo: message.replyTo,
       subject: message.subject,
       text: message.text,
@@ -153,7 +156,7 @@ export class QuotationEmailTransport {
     const providerMessageId = result.messageId || messageId;
     if (
       result.rejected.length > 0 ||
-      result.accepted.length !== message.to.length
+      result.accepted.length !== message.to.length + (message.cc?.length ?? 0)
     ) {
       throw new PartialQuotationEmailDeliveryError(
         providerMessageId,

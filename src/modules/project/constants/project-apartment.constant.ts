@@ -17,6 +17,7 @@ export const APARTMENT_EDITABLE_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'apartmentCredit',
   'developerAgreedPrice',
   'customerBuilding',
+  'unitStatus',
   'name',
   'contacts',
   'customerId',
@@ -40,6 +41,7 @@ export const APARTMENT_ONLY_FIELDS: readonly (keyof UpdateProjectDto)[] = [
   'apartmentCredit',
   'developerAgreedPrice',
   'customerBuilding',
+  'unitStatus',
 ];
 
 export const DEVELOPER_ORDER_FIELDS = [
@@ -48,6 +50,7 @@ export const DEVELOPER_ORDER_FIELDS = [
   'developerRetentionTerms',
   'developerInsuranceTerms',
   'tenantSheetUrl',
+  'tamaApartments',
 ] as const satisfies readonly (keyof UpdateProjectDto)[];
 
 export const APARTMENT_REQUIRED_FIELDS: readonly (keyof UpdateProjectDto)[] = [

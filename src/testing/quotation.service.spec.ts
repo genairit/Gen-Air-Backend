@@ -23,7 +23,9 @@ import { PublicationService } from '@Modules/quotation-publication/publication.s
 import type { QuotationItemService } from '@Modules/quotation-item/quotation-item.service';
 import type { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import type { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
+import { QuotationOrderTaskService } from '@Modules/quotation/quotation-order-task.service';
 import { TaskQuotationLinksService } from '@Modules/quotation/task-quotation-links.service';
+import { QuotationApprovalTaskService } from '@Modules/quotation/quotation-approval-task.service';
 import type { QuotationSelectionService } from '../modules/quotation/quotation-selection.service';
 import type { IQuotationView } from '../modules/quotation/interfaces/quotation-document.interface';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -101,6 +103,8 @@ const createService = (
     userRoles,
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
+    mock<QuotationOrderTaskService>(),
+    mock<QuotationApprovalTaskService>(),
   );
   jest.spyOn(service, 'document').mockResolvedValue(quotation);
   jest.spyOn(service, 'getById').mockResolvedValue(mock<IQuotationView>());

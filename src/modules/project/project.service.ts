@@ -76,6 +76,7 @@ import { GetProjectsByFilterDto } from './dto/get-by-filter.dto';
 import { PROJECT_CODE } from './constants/project-code.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
+import { PROJECT_PHASES } from './constants/project-phase.constant';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { ProjectApartmentService } from './project-apartment.service';
 import { hasAddressChanges } from './utilities/project-intake.utility';
@@ -157,6 +158,12 @@ export class ProjectService {
     }
 
     return this.projectApartmentService.resolveForRead(project);
+  }
+
+  listTopLevelDriveProjects(): ReturnType<
+    ProjectRepository['findTopLevelDriveProjects']
+  > {
+    return this.projectRepository.findTopLevelDriveProjects();
   }
 
   async getOtherProjectDriveRoots(
@@ -475,6 +482,15 @@ export class ProjectService {
       await this.applyStageChange(stageChange, transaction);
     });
 
+    if (
+      changes.phase === PROJECT_PHASES.DONE &&
+      project.phase !== changes.phase
+    ) {
+      this.eventEmitter.emit(DOMAIN_EVENTS.PROJECT_PHASE_DONE, {
+        projectId: id,
+      });
+    }
+
     return this.getById(id);
   }
 
@@ -499,6 +515,24 @@ export class ProjectService {
     );
 
     return this.getById(id);
+  }
+
+  /** Links an existing Drive folder to a project that has none (validated like a folder chosen at creation). */
+  async linkExistingDriveFolder(
+    projectId: string,
+    reference: string,
+  ): Promise<void> {
+    const project = await this.getById(projectId);
+    if (project.driveFolderId) {
+      throw new ConflictException('לתיק כבר יש תיקיית Drive');
+    }
+    const folder = await this.driveLinkService.resolve(
+      reference,
+      project.parentProjectId,
+      projectId,
+    );
+    await this.setDriveFolderId(projectId, folder.id);
+    await this.projectRepository.markDriveFolderLinked(projectId);
   }
 
   async setDriveFolderId(
@@ -659,7 +693,19 @@ export class ProjectService {
 
     if (apartmentCount > 0) {
       throw new ConflictException(
-        `This building still has ${apartmentCount} apartments; delete them first`,
+        `אי אפשר למחוק: לבניין יש עדיין ${apartmentCount} דירות. קודם מוחקים אותן`,
+      );
+    }
+
+    const blockers = await this.projectRepository.countDeletionBlockers(id);
+    const held = [
+      blockers.plans > 0 && `${blockers.plans} תוכניות`,
+      blockers.quotations > 0 && `${blockers.quotations} הצעות/הזמנות`,
+      blockers.openTasks > 0 && `${blockers.openTasks} משימות פתוחות`,
+    ].filter(Boolean);
+    if (held.length > 0) {
+      throw new ConflictException(
+        `אי אפשר למחוק: לפרויקט יש ${held.join(', ')}. קודם מוחקים אותם`,
       );
     }
 
@@ -917,6 +963,7 @@ export class ProjectService {
       ...resolveProjectLightingChanges(changes, project),
       name: changes.name?.trim(),
       notes: changes.notes,
+      phase: changes.phase,
       customerId: changes.customerId,
       projectTypeId: changes.projectTypeId,
       ...pickDeveloperOrderChanges(changes),

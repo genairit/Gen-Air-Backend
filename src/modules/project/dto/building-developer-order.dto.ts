@@ -6,8 +6,12 @@ import {
   IsOptional,
 } from 'class-validator';
 
+import {
+  DEVELOPER_ORDER,
+  APARTMENT_COMMERCIAL,
+} from '../constants/apartment-commercial.constant';
+
 import { Trim } from '@Decorators/trim.decorator';
-import { DEVELOPER_ORDER } from '../constants/apartment-commercial.constant';
 
 export class BuildingDeveloperOrderDto {
   @Trim()
@@ -33,6 +37,12 @@ export class BuildingDeveloperOrderDto {
   @IsString()
   @MaxLength(DEVELOPER_ORDER.TERMS_MAX_LENGTH)
   declare developerInsuranceTerms?: string | null;
+
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(APARTMENT_COMMERCIAL.TAMA_LIST_MAX_LENGTH)
+  declare tamaApartments?: string | null;
 
   @Trim()
   @IsOptional()

@@ -9,6 +9,7 @@ import { QUOTATION_STATUS } from './constants/quotation.constant';
 import { authorizedUser } from '../../testing/authorization.fixture';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { quotationDocumentFixture } from '../../testing/quotation.fixture';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
@@ -74,6 +75,10 @@ beforeAll(async (): Promise<void> => {
         },
       },
       { provide: ProjectDriveService, useValue: drive },
+      {
+        provide: AppSettingService,
+        useValue: { getByKey: jest.fn().mockResolvedValue(null) },
+      },
     ],
   }).compile();
   state.service = module.get(QuotationPdfService);
@@ -223,6 +228,18 @@ it('uses the quotation title and stored number after internal approval in render
   expect(result.filename).toBe('הצעת מחיר - 2610-000001 - לקוח - אלקטרה.pdf');
   expect(workerPayload()).toHaveProperty('title', 'הצעת מחיר');
   expect(workerPayload()).toHaveProperty('number', '2610-000001');
+});
+
+it('sends the customer note to the worker only when it has text', async (): Promise<void> => {
+  document.customerNote = '  המחירים כוללים התקנה  ';
+  await exportPdf();
+  expect(workerPayload()).toHaveProperty(
+    'customerNote',
+    'המחירים כוללים התקנה',
+  );
+  document.customerNote = '   ';
+  await exportPdf();
+  expect(workerPayload()).not.toHaveProperty('customerNote');
 });
 
 it('captures v2 naming inputs once alongside the final publication filename', async (): Promise<void> => {

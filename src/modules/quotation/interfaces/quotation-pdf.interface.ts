@@ -4,6 +4,8 @@ export interface IQuotationPdfLine {
   quantity: string;
   unitPrice: string;
   totalPrice: string;
+  /** Quantity 0 with a price: printed as "אופציה" with no line total. */
+  isOption?: boolean;
   description: string;
   capacityBtu: number | null;
 }

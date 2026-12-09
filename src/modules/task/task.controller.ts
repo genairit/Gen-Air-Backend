@@ -38,7 +38,10 @@ import { CreateTaskQuotationDto } from './dto/create-task-quotation.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { ITaskStatusTransition } from './interfaces/task-status-transition.interface';
+import { ActivityEntityType } from '@Modules/activity-log/constants/activity-log.constant';
+import { ACTIVITY_EVENT_TEXT } from '@Modules/activity-log/constants/activity-event-text.constant';
 
 @ApiTags('task')
 @ApiBearerAuth()
@@ -47,6 +50,7 @@ export class TaskController {
   constructor(
     private readonly taskService: TaskService,
     private readonly quotations: QuotationService,
+    private readonly activity: ActivityLogService,
   ) {}
   @Get(':id/quotations')
   @RequirePermissions(PERMISSIONS.TASKS_READ, PERMISSIONS.QUOTATIONS_READ)
@@ -117,11 +121,19 @@ export class TaskController {
   }
   @Post()
   @RequirePermissions(PERMISSIONS.TASKS_CREATE)
-  create(
+  async create(
     @Body() input: CreateTaskDto,
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<ITask> {
-    return this.taskService.create(input, user);
+    const task = await this.taskService.create(input, user);
+    await this.activity.recordEvent(
+      ActivityEntityType.TASK,
+      task.id,
+      ACTIVITY_EVENT_TEXT.TASK_CREATED,
+      user.id,
+    );
+
+    return task;
   }
   @Patch(':id/status')
   @RequirePermissions(PERMISSIONS.TASKS_STATUS_UPDATE)

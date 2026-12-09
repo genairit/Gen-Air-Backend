@@ -314,7 +314,7 @@ describe('Normalized append-only tables on real PostgreSQL', () => {
 
 describe('Quotation status counts on real PostgreSQL', () => {
   test('empty database returns numeric zeroes for every status', async () => {
-    expect(await quotationService().statusCounts({})).toEqual({
+    expect(await quotationService().statusCounts({}, actor)).toEqual({
       all: 0,
       draft: 0,
       review: 0,
@@ -351,21 +351,24 @@ describe('Quotation status counts on real PostgreSQL', () => {
       { where: { id: deleted.id } },
     );
     await Quotation.destroy({ where: { id: deleted.id } });
-    expect(await quotationService().statusCounts({ search })).toEqual({
+    expect(await quotationService().statusCounts({ search }, actor)).toEqual({
       all: 24,
       draft: 12,
       review: 8,
       approved: 4,
       cancelled: 0,
     });
-    const page = await quotationService().list({
-      search,
-      batchSize: 2,
-      status: QUOTATION_STATUS.DRAFT,
-    });
+    const page = await quotationService().list(
+      {
+        search,
+        batchSize: 2,
+        status: QUOTATION_STATUS.DRAFT,
+      },
+      actor,
+    );
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).not.toBeNull();
-    expect(await quotationService().statusCounts({ search })).toEqual({
+    expect(await quotationService().statusCounts({ search }, actor)).toEqual({
       all: 24,
       draft: 12,
       review: 8,
@@ -404,7 +407,10 @@ describe('Quotation status counts on real PostgreSQL', () => {
       projectName,
     ]) {
       expect(
-        await quotationService().statusCounts({ search: `  ${search}  ` }),
+        await quotationService().statusCounts(
+          { search: `  ${search}  ` },
+          actor,
+        ),
       ).toEqual({
         all: 1,
         draft: 1,
@@ -413,7 +419,7 @@ describe('Quotation status counts on real PostgreSQL', () => {
         cancelled: 0,
       });
       expect(
-        (await quotationService().list({ search })).items.map(
+        (await quotationService().list({ search }, actor)).items.map(
           (item) => item.id,
         ),
       ).toEqual([quote.id]);
@@ -437,17 +443,19 @@ describe('Quotation status counts on real PostgreSQL', () => {
       );
     }
     for (const search of [literal, `${prefix}%`, `${prefix}%_`]) {
-      expect(await quotationService().statusCounts({ search })).toEqual({
+      expect(await quotationService().statusCounts({ search }, actor)).toEqual({
         all: 1,
         draft: 1,
         review: 0,
         approved: 0,
         cancelled: 0,
       });
-      expect((await quotationService().list({ search })).items).toHaveLength(1);
+      expect(
+        (await quotationService().list({ search }, actor)).items,
+      ).toHaveLength(1);
     }
     expect(
-      await quotationService().statusCounts({ search: randomUUID() }),
+      await quotationService().statusCounts({ search: randomUUID() }, actor),
     ).toEqual({
       all: 0,
       draft: 0,
@@ -921,10 +929,13 @@ describe('Review regression coverage', () => {
     const seen = new Set<string>();
     const pages: { cursor: string | null } = { cursor: null };
     do {
-      const page = await quotationService().list({
-        batchSize: 3,
-        ...(pages.cursor ? { batchCursor: pages.cursor } : {}),
-      });
+      const page = await quotationService().list(
+        {
+          batchSize: 3,
+          ...(pages.cursor ? { batchCursor: pages.cursor } : {}),
+        },
+        actor,
+      );
       for (const item of page.items) {
         expect(seen.has(item.id)).toBe(false);
         seen.add(item.id);
@@ -932,27 +943,33 @@ describe('Review regression coverage', () => {
       pages.cursor = page.nextCursor;
     } while (pages.cursor);
     expect(seen.has(a.id) && seen.has(b.id)).toBe(true);
-    const customerSearch = await quotationService().list({
-      search: 'לקוח בדיקה',
-    });
+    const customerSearch = await quotationService().list(
+      {
+        search: 'לקוח בדיקה',
+      },
+      actor,
+    );
     expect(customerSearch.items.length).toBeGreaterThan(0);
     expect(customerSearch.items[0]).toHaveProperty(
       'customerName',
       'לקוח בדיקה',
     );
-    const page = await quotationService().list({ batchSize: 1 });
+    const page = await quotationService().list({ batchSize: 1 }, actor);
     expect(page.nextCursor).not.toBeNull();
     if (!page.nextCursor) {
       throw new Error('Expected another page');
     }
     await expect(
-      quotationService().list({
-        batchCursor: page.nextCursor,
-        status: 'draft',
-      }),
+      quotationService().list(
+        {
+          batchCursor: page.nextCursor,
+          status: 'draft',
+        },
+        actor,
+      ),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      quotationService().list({ batchCursor: 'garbage' }),
+      quotationService().list({ batchCursor: 'garbage' }, actor),
     ).rejects.toMatchObject({ status: 400 });
   });
 });
@@ -1160,10 +1177,10 @@ describe('Quotation deletion on real PostgreSQL', () => {
         status: 404,
       });
       expect(
-        (await quotationService().list({ search: quote.number })).items,
+        (await quotationService().list({ search: quote.number }, actor)).items,
       ).toEqual([]);
       expect(
-        await quotationService().statusCounts({ search: quote.number }),
+        await quotationService().statusCounts({ search: quote.number }, actor),
       ).toEqual({ all: 0, draft: 0, review: 0, approved: 0, cancelled: 0 });
       await expect(
         quotationService().delete(

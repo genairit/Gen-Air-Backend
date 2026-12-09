@@ -13,6 +13,11 @@ import {
 } from '../constants/task-sort.constant';
 
 import {
+  type TaskType,
+  TASK_TYPE_VALUES,
+} from '../constants/task-type.constant';
+
+import {
   TASK_STATUS_VALUES,
   type TaskStatusType,
 } from '../constants/task-status.constant';
@@ -55,6 +60,7 @@ export class GetTasksByFilterDto {
   @IsString()
   @MaxLength(FIELD_LENGTHS.SEARCH_QUERY)
   declare search?: string;
+  @IsOptional() @IsIn(TASK_TYPE_VALUES) declare taskType?: TaskType;
   @IsOptional() @IsUUID() declare assigneeId?: string;
   @IsOptional() @IsUUID() declare projectId?: string;
   @IsOptional() @IsUUID() declare customerId?: string;

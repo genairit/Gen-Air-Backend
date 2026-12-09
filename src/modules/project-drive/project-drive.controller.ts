@@ -16,11 +16,18 @@ import {
 } from '@nestjs/common';
 
 import {
+  type IDriveNameCheck,
+  type IDriveLinkProposal,
+  ProjectDriveCheckService,
+} from './project-drive-check.service';
+
+import {
   UPLOAD_LIMITS,
   UPLOAD_OPTIONS,
 } from './constants/project-drive.constant';
 
 import {
+  IPurchasingFolders,
   IProjectDriveContents,
   IApartmentFolderDocuments,
 } from './interfaces/project-drive.interface';
@@ -28,6 +35,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriveFolderDto } from './dto/drive-folder.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { BulkDriveLinkDto } from './dto/bulk-drive-link.dto';
 import { ProjectDriveService } from './project-drive.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { DriveFileParamsDto } from './dto/drive-file-params.dto';
@@ -59,6 +67,7 @@ import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/dri
 export class ProjectDriveController {
   constructor(
     private readonly projectDriveService: ProjectDriveService,
+    private readonly checks: ProjectDriveCheckService,
     private readonly events: EventEmitter2,
   ) {}
 
@@ -74,6 +83,29 @@ export class ProjectDriveController {
       : PERMISSIONS.PROJECTS_CREATE;
     assertPermissions(actor, permission);
     return this.projectDriveService.previewExistingFolder(input);
+  }
+
+  @Get('link-candidates')
+  @RequirePermissions(PERMISSIONS.DRIVE_READ, PERMISSIONS.PROJECTS_UPDATE)
+  getLinkCandidates(): Promise<IDriveLinkProposal> {
+    return this.checks.linkProposal();
+  }
+
+  @Post('link-candidates')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.DRIVE_READ, PERMISSIONS.PROJECTS_UPDATE)
+  linkExistingFolders(
+    @Body() { links }: BulkDriveLinkDto,
+  ): Promise<{ linked: number; failed: string[] }> {
+    return this.checks.link(links);
+  }
+
+  @Get(':projectId/name-check')
+  @RequirePermissions(PERMISSIONS.DRIVE_READ)
+  nameCheck(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ): Promise<IDriveNameCheck> {
+    return this.checks.nameCheck(projectId);
   }
 
   @Post(':projectId/complete-template')
@@ -94,6 +126,12 @@ export class ProjectDriveController {
   @RequirePermissions(PERMISSIONS.DRIVE_CONNECTION_CHECK)
   checkConnection(): Promise<IDriveConnectionResult> {
     return this.projectDriveService.checkConnection();
+  }
+
+  @Get('purchasing')
+  @RequirePermissions(PERMISSIONS.DRIVE_READ, PERMISSIONS.PROJECTS_READ)
+  getPurchasingFolders(): Promise<IPurchasingFolders[]> {
+    return this.projectDriveService.listPurchasingFolders();
   }
 
   @Get(':buildingId/apartment-documents')

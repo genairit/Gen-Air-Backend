@@ -30,7 +30,9 @@ import type { QuotationRepository } from '../../modules/quotation/quotation.repo
 import type { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import type { QuotationItemService } from '@Modules/quotation-item/quotation-item.service';
 import type { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
+import { QuotationOrderTaskService } from '@Modules/quotation/quotation-order-task.service';
 import type { TaskQuotationLinksService } from '@Modules/quotation/task-quotation-links.service';
+import { QuotationApprovalTaskService } from '@Modules/quotation/quotation-approval-task.service';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 import type { QuotationProjectService } from '@Modules/quotation-project/quotation-project.service';
 import type { QuotationSectionService } from '@Modules/quotation-section/quotation-section.service';
@@ -177,6 +179,8 @@ const createService = (
     mock<UserRoleService>(),
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
+    mock<QuotationOrderTaskService>(),
+    mock<QuotationApprovalTaskService>(),
   );
   jest.spyOn(service, 'document').mockResolvedValue(quotation);
   jest

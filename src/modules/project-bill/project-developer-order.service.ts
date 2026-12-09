@@ -14,6 +14,7 @@ import { Transaction } from 'sequelize';
 import { SetAgreedPricesDto } from './dto/set-agreed-prices.dto';
 import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
 import { CreateProjectDeveloperOrderDto } from './dto/project-developer-order.dto';
+import { ProjectMilestoneTriggerService } from './project-milestone-trigger.service';
 import { ProjectDeveloperOrderRepository } from './project-developer-order.repository';
 import { UpdateProjectDeveloperOrderDto } from './dto/update-project-developer-order.dto';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -24,6 +25,7 @@ export class ProjectDeveloperOrderService {
   constructor(
     private readonly repository: ProjectDeveloperOrderRepository,
     private readonly transactions: DatabaseTransactionService,
+    private readonly milestones: ProjectMilestoneTriggerService,
   ) {}
 
   async list(projectId: string): Promise<IProjectDeveloperOrdersRead> {
@@ -93,6 +95,8 @@ export class ProjectDeveloperOrderService {
       if (isMain) {
         await this.repository.clearMain(projectId, transaction);
       }
+
+      await this.milestones.reach(projectId, 'sign', transaction);
 
       return this.repository.create(
         {

@@ -4,6 +4,7 @@ import {
   Body,
   Post,
   Param,
+  Delete,
   Controller,
   ParseUUIDPipe,
 } from '@nestjs/common';
@@ -54,6 +55,20 @@ export class EngineeringFileController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ) {
     return this.files.start(projectId, body.type, user);
+  }
+
+  @Delete('tasks/:taskId/checklist/:itemId')
+  @RequirePermissions(
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.TASKS_READ,
+    PERMISSIONS.TASKS_UPDATE,
+  )
+  deleteItem(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    return this.files.deleteItem(projectId, taskId, itemId);
   }
 
   @Put('tasks/:taskId/checklist/:itemId')

@@ -36,7 +36,12 @@ describe('toMilestoneWrites', () => {
   it('numbers the milestones in the order they were sent', () => {
     const writes = toMilestoneWrites('project-id', [
       { percent: '10', label: 'מקדמה', isReached: true },
-      { percent: '90', label: 'מסירה', isReached: false },
+      {
+        percent: '90',
+        label: 'מסירה',
+        isReached: false,
+        triggerEvent: 'end',
+      },
     ]);
 
     expect(writes.map((write) => write.position)).toEqual([1, 2]);
@@ -45,8 +50,10 @@ describe('toMilestoneWrites', () => {
       percent: '90',
       label: 'מסירה',
       isReached: false,
+      triggerEvent: 'end',
       projectId: 'project-id',
     });
+    expect(writes[0].triggerEvent).toBe('manual');
   });
 });
 

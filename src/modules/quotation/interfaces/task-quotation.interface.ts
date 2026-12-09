@@ -5,6 +5,8 @@ import type { TaskQuotationUnavailableReasonType } from '../constants/task-quota
 export interface ITaskQuotationSummary {
   id: string;
   number: string;
+  /** The customer was sent this quotation at least once. */
+  isSent: boolean;
   isPrimary: boolean;
   status: TQuotationStatus;
 }

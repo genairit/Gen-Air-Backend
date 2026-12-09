@@ -57,6 +57,7 @@ interface IOrderedQuotationRow {
   projectId: string;
   quotationId: string;
   discountPercent: string;
+  developerPercent: string;
   targetPretaxAmount: string | null;
 }
 
@@ -96,7 +97,7 @@ export class ProjectRepository {
       ),
       database.query<IOrderedQuotationRow>(
         `SELECT DISTINCT ON (qp.project_id) qp.project_id AS "projectId", q.id AS "quotationId",
-          q.discount_percent AS "discountPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
+          q.discount_percent AS "discountPercent", q.developer_percent AS "developerPercent", q.target_pretax_amount AS "targetPretaxAmount", q.vat_rate AS "vatRate"
         FROM quotation_projects qp
         JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL AND q.status = 'approved'
         LEFT JOIN quotation_customer_deliveries d ON d.quotation_id = q.id AND d.source_version = q.version
@@ -224,8 +225,11 @@ export class ProjectRepository {
       quotationId: string;
       quantity: string;
       quotedPrice: string;
+      sku: string;
+      description: string;
+      equipmentRole: string | null;
     }>(
-      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice"
+      `SELECT s.quotation_id AS "quotationId", i.quantity, i.quoted_price AS "quotedPrice", i.sku, i.description, i.equipment_role AS "equipmentRole"
       FROM quotation_items i
       JOIN quotation_sections s ON s.id = i.section_id AND s.deleted_at IS NULL
       WHERE i.deleted_at IS NULL AND s.quotation_id = ANY($quotationIds::uuid[])`,
@@ -250,6 +254,26 @@ export class ProjectRepository {
     }
 
     return totals;
+  }
+
+  async findTopLevelDriveProjects(): Promise<
+    Pick<IProject, 'id' | 'name' | 'phase' | 'customerName' | 'driveFolderId'>[]
+  > {
+    const projects = await Project.findAll({
+      where: { driveFolderId: { [Op.ne]: null }, parentProjectId: null },
+      attributes: ['id', 'name', 'phase', 'customerName', 'driveFolderId'],
+      include: [{ model: Customer, attributes: ['name'], paranoid: false }],
+      order: [['name', 'ASC']],
+    });
+
+    return projects.map((project) => {
+      const plain = project.get({ plain: true });
+
+      return {
+        ...plain,
+        customerName: plain.customerName ?? plain.customer?.name ?? null,
+      };
+    });
   }
 
   async findOtherProjectDriveRoots(projectId: string): Promise<string[]> {
@@ -376,6 +400,35 @@ export class ProjectRepository {
 
   countLiveApartments(buildingId: string): Promise<number> {
     return Project.count({ where: { parentProjectId: buildingId } });
+  }
+
+  /** What a project holds that must be removed first: live quotations, plans and open tasks. */
+  async countDeletionBlockers(projectId: string): Promise<{
+    plans: number;
+    openTasks: number;
+    quotations: number;
+  }> {
+    const database = Project.sequelize;
+    if (!database) {
+      throw new Error('Project model is not bound to a database');
+    }
+    const [row] = await database.query<{
+      plans: number;
+      openTasks: number;
+      quotations: number;
+    }>(
+      `SELECT
+         (SELECT count(*)::int FROM quotation_projects qp
+            JOIN quotations q ON q.id = qp.quotation_id AND q.deleted_at IS NULL
+           WHERE qp.project_id = $id) AS quotations,
+         (SELECT count(*)::int FROM engineering_drawings WHERE project_id = $id)
+         + (SELECT count(*)::int FROM execution_plan_submissions WHERE project_id = $id) AS plans,
+         (SELECT count(*)::int FROM tasks
+           WHERE project_id = $id AND deleted_at IS NULL AND status <> 'completed') AS "openTasks"`,
+      { type: QueryTypes.SELECT, bind: { id: projectId } },
+    );
+
+    return row;
   }
 
   countApartmentsEverCreated(
@@ -506,6 +559,10 @@ export class ProjectRepository {
     );
 
     return updatedCount > 0;
+  }
+
+  async markDriveFolderLinked(id: string): Promise<void> {
+    await Project.update({ driveFolderLinked: true }, { where: { id } });
   }
 
   async updateSharedDocumentFileId(

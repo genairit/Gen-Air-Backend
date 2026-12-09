@@ -66,3 +66,7 @@ export interface IDriveFileMove {
 export interface IDriveDownloadOptions {
   signal?: AbortSignal;
 }
+
+export interface IDriveChildFolder extends IDriveItem {
+  parentId: string;
+}

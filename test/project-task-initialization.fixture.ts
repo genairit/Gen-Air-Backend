@@ -175,8 +175,8 @@ export const createProjectTaskEnvironment = async () => {
     const legacyDualTaskId = randomUUID();
     await sequelize.query(
       `INSERT INTO public.tasks (id, project_id, customer_id, created_by_id, title, description, status, is_urgent, created_at, updated_at) VALUES
-      ($customerTask, NULL, $customerId, $creatorId, 'משימת לקוח קודמת', 'אין לשנות', 'in_review', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-      ($dualTask, $projectId, $customerId, $creatorId, 'משימה עם שני שיוכים', 'אין לשנות שיוכים', 'not_started', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      ($customerTask, NULL, $customerId, $creatorId, 'משימת לקוח קודמת', 'אין לשנות', 'sent_for_approval', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ($dualTask, $projectId, $customerId, $creatorId, 'משימה עם שני שיוכים', 'אין לשנות שיוכים', 'to_do', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       {
         bind: {
           customerTask: legacyCustomerTaskId,
@@ -189,8 +189,8 @@ export const createProjectTaskEnvironment = async () => {
     );
     await TaskStatusTransition.create({
       taskId: legacyCustomerTaskId,
-      fromStatus: TASK_STATUSES.NOT_STARTED,
-      toStatus: TASK_STATUSES.IN_REVIEW,
+      fromStatus: TASK_STATUSES.TO_DO,
+      toStatus: TASK_STATUSES.SENT_FOR_APPROVAL,
       changedById: creator.id,
       changedByRole: creator.role,
     });

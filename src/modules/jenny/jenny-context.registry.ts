@@ -11,13 +11,20 @@ import {
 
 import { Injectable } from '@nestjs/common';
 import { ProjectJennyContextService } from './contexts/project/project-jenny-context.service';
+import { WorkspaceJennyContextService } from './contexts/workspace/workspace-jenny-context.service';
 
 @Injectable()
 export class JennyContextRegistry {
   private readonly providers: Record<JennyContextType, IJennyContextProvider>;
 
-  constructor(projectContext: ProjectJennyContextService) {
-    this.providers = { [JENNY_CONTEXT_TYPES.PROJECT]: projectContext };
+  constructor(
+    projectContext: ProjectJennyContextService,
+    workspaceContext: WorkspaceJennyContextService,
+  ) {
+    this.providers = {
+      [JENNY_CONTEXT_TYPES.PROJECT]: projectContext,
+      [JENNY_CONTEXT_TYPES.WORKSPACE]: workspaceContext,
+    };
   }
 
   resolve(

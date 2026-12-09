@@ -79,6 +79,7 @@ export const quotationDocumentFixture = (
     targetPretaxAmount: null,
     vatRate: '18',
     internalNotes: '',
+    customerNote: '',
     version: 1,
     acknowledgedWarnings: [],
     ruleConfiguration: configuration.rules,

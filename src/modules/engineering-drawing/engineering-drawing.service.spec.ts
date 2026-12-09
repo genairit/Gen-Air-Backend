@@ -4,18 +4,23 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
-import type {
-  DrawingEvent,
-  EngineeringDrawing,
+import {
+  DRAWING_CHECKLIST,
+  type DrawingEvent,
+  type EngineeringDrawing,
 } from './engineering-drawing.constant';
 
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { Project } from '@Modules/project/entities/project.entity';
+import type { PlanTaskSyncService } from './plan-task-sync.service';
 import { EngineeringDrawingService } from './engineering-drawing.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import type { EngineeringDrawingRepository } from './engineering-drawing.repository';
 import type { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
+import type { ProjectMilestoneTriggerService } from '@Modules/project-bill/project-milestone-trigger.service';
 
 const engineer = {
   id: 'engineer',
@@ -33,6 +38,27 @@ function setup() {
     insert: jest.fn((_project: string, drawing: EngineeringDrawing) => {
       current = drawing;
     }),
+    attachFile: jest.fn(
+      (
+        _id: string,
+        file: {
+          driveId: string;
+          driveVersion: string;
+          fileName: string;
+          submitterId: string;
+        },
+        _content: Buffer,
+        event: DrawingEvent,
+      ) => {
+        if (current)
+          current = {
+            ...current,
+            ...file,
+            status: event.status,
+            events: [...current.events, event],
+          };
+      },
+    ),
     advance: jest.fn((_id: string, event: DrawingEvent) => {
       if (current)
         current = {
@@ -51,12 +77,31 @@ function setup() {
     lockKey: jest.fn(),
     run: jest.fn((work: (transaction: object) => Promise<unknown>) => work({})),
   };
+  const activity = { record: jest.fn().mockResolvedValue({}) };
+  const settings = { getByKey: jest.fn().mockResolvedValue(null) };
+  const milestones = {
+    reach: jest.fn<Promise<number>, [string, string]>().mockResolvedValue(0),
+  };
+  const planTasks = { sync: jest.fn().mockResolvedValue(0) };
   const service = new EngineeringDrawingService(
     repo as unknown as EngineeringDrawingRepository,
     drive as unknown as ProjectDriveService,
     tx as unknown as DatabaseTransactionService,
+    activity as unknown as ActivityLogService,
+    settings as unknown as AppSettingService,
+    milestones as unknown as ProjectMilestoneTriggerService,
+    planTasks as unknown as PlanTaskSyncService,
   );
-  return { repo, drive, service, file };
+  return {
+    repo,
+    drive,
+    service,
+    file,
+    activity,
+    settings,
+    milestones,
+    planTasks,
+  };
 }
 describe('Engineering drawing review', () => {
   beforeEach(() =>
@@ -195,5 +240,139 @@ describe('Engineering drawing review', () => {
     await expect(
       service.assertApprovedForFile('project', file.id),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('writes each plan step to the project activity log', async () => {
+    const { service, file, activity } = setup();
+    const plan = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'return', note: 'חסר ניקוז' },
+      lead,
+    );
+    const entries = activity.record.mock.calls.map(
+      ([entry]: [Record<string, unknown>]) => entry,
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      entityType: 'plan',
+      projectId: 'project',
+      actorId: engineer.id,
+    });
+    expect(entries[0].text).toContain('הוגשה לבדיקה');
+    expect(entries[1].text).toContain('הוחזרה לתיקון');
+    expect(entries[1].text).toContain('חסר ניקוז');
+  });
+  it('uses the checklist edited in settings for a new plan, and the default when it is empty', async () => {
+    const { service, settings, file } = setup();
+    settings.getByKey.mockResolvedValueOnce({
+      value: ['בדיקה א', '  ', 'בדיקה ב'],
+    });
+    const edited = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    expect(edited.checklist).toEqual(['בדיקה א', 'בדיקה ב']);
+
+    const other = setup();
+    other.settings.getByKey.mockResolvedValueOnce({ value: [] });
+    const fallback = await other.service.start('project', engineer);
+    expect(fallback.checklist.length).toBeGreaterThan(2);
+    expect(fallback.checklist).not.toContain('בדיקה א');
+  });
+  it('opens a plan before any file exists and attaches the file later', async () => {
+    const { service, repo, file } = setup();
+    const plan = await service.start('project', engineer);
+    expect(plan).toMatchObject({
+      status: 'planning',
+      version: 1,
+      driveId: null,
+    });
+    await expect(service.start('project', engineer)).resolves.toMatchObject({
+      id: plan.id,
+    });
+    expect(repo.insert).toHaveBeenCalledTimes(1);
+    const submitted = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    expect(submitted).toMatchObject({
+      id: plan.id,
+      status: 'review',
+      driveId: file.id,
+    });
+    expect(repo.attachFile).toHaveBeenCalledTimes(1);
+    await expect(service.start('project', engineer)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+  it('marks collection stages reached when a plan is approved and when it goes to execution', async () => {
+    const { service, file, milestones } = setup();
+    const plan = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'approve' }, lead);
+    expect(milestones.reach.mock.calls.map((call) => call[1])).toEqual([
+      'plans',
+    ]);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'send', recipient: 'client' },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'accept' }, engineer);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'complete', checks: [...DRAWING_CHECKLIST] },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'execute' }, engineer);
+    expect(milestones.reach.mock.calls.map((call) => call[1])).toEqual([
+      'plans',
+      'exec',
+    ]);
+  });
+  it('sends an approved plan to execution and then allows a new version', async () => {
+    const { service, file } = setup();
+    const plan = await service.submit(
+      'project',
+      { driveFileId: file.id, previousVersion: 0 },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'approve' }, lead);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'send', recipient: 'client' },
+      engineer,
+    );
+    await service.decide('project', plan.id, { action: 'accept' }, engineer);
+    await expect(
+      service.decide('project', plan.id, { action: 'execute' }, engineer),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await service.decide(
+      'project',
+      plan.id,
+      { action: 'complete', checks: [...DRAWING_CHECKLIST] },
+      engineer,
+    );
+    await expect(
+      service.decide('project', plan.id, { action: 'execute' }, engineer),
+    ).resolves.toMatchObject({ status: 'executing' });
+    await expect(service.start('project', engineer)).resolves.toMatchObject({
+      status: 'planning',
+      version: 2,
+    });
   });
 });

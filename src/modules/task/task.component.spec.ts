@@ -30,6 +30,7 @@ import { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { ITask, TTaskUpdateAttributes } from './interfaces/task.interface';
 import { TASK_SORTS, TASK_SORT_VALUES } from './constants/task-sort.constant';
+import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
 import { TaskStatusTransitionRepository } from './task-status-transition.repository';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
 
@@ -82,7 +83,7 @@ const task = (): ITask => ({
   waitingFor: null,
   followUpAt: null,
   dueDate: null,
-  status: 'not_started',
+  status: 'to_do',
   isUrgent: false,
   urgencyMarkedById: null,
   urgencyMarkedAt: null,
@@ -110,7 +111,7 @@ describe('Task HTTP permission boundaries', () => {
       return Promise.resolve();
     }),
     countByFilter: jest.fn(() =>
-      Promise.resolve([{ status: 'not_started', isUrgent: false, count: 1 }]),
+      Promise.resolve([{ status: 'to_do', isUrgent: false, count: 1 }]),
     ),
     softDelete: jest.fn(() => Promise.resolve()),
   };
@@ -142,6 +143,10 @@ describe('Task HTTP permission boundaries', () => {
       controllers: [TaskController],
       providers: [
         { provide: QuotationService, useValue: {} },
+        {
+          provide: ActivityLogService,
+          useValue: { recordEvent: jest.fn().mockResolvedValue(undefined) },
+        },
         TaskService,
         { provide: TaskRepository, useValue: repository },
         { provide: TaskStatusTransitionRepository, useValue: transitions },
@@ -224,6 +229,43 @@ describe('Task HTTP permission boundaries', () => {
       .auth('manager', { type: 'bearer' })
       .send({ ...payload, assigneeId: null })
       .expect(201);
+  });
+
+  it('creates a task that already waits for an answer, with who and a follow-up date', async () => {
+    users.manager.permissions = [PERMISSIONS.TASKS_CREATE];
+    repository.create.mockClear();
+
+    await request(server())
+      .post('/task')
+      .auth('manager', { type: 'bearer' })
+      .send({
+        ...payload,
+        assigneeId: null,
+        status: 'sent_for_approval',
+        waitingFor: ' אדריכל ',
+      })
+      .expect(201);
+    expect(repository.create.mock.calls[0][0]).toMatchObject({
+      status: 'sent_for_approval',
+      waitingFor: 'אדריכל',
+      followUpAt: expect.any(Date) as Date,
+    });
+
+    await request(server())
+      .post('/task')
+      .auth('manager', { type: 'bearer' })
+      .send({ ...payload, assigneeId: null, status: 'sent_for_approval' })
+      .expect(400);
+    await request(server())
+      .post('/task')
+      .auth('manager', { type: 'bearer' })
+      .send({
+        ...payload,
+        assigneeId: null,
+        status: 'completed',
+        waitingFor: 'x',
+      })
+      .expect(400);
   });
 
   it('reads exact protected task slots, including a retained unavailable slot, with create permission', async () => {
@@ -415,12 +457,12 @@ describe('Task HTTP permission boundaries', () => {
     await request(server())
       .patch(`/task/${TASK_ID}/status`)
       .auth('other', { type: 'bearer' })
-      .send({ status: 'in_review' })
+      .send({ status: 'sent_for_approval' })
       .expect(200);
     await request(server())
       .patch(`/task/${TASK_ID}/status`)
       .auth('manager', { type: 'bearer' })
-      .send({ status: 'in_review' })
+      .send({ status: 'sent_for_approval' })
       .expect(200);
   });
   it('schedules waiting tasks once and rejects stale or closed follow-ups', async () => {
@@ -453,8 +495,27 @@ describe('Task HTTP permission boundaries', () => {
     expect(state.task.waitingFor).toBeNull();
     await followUp(state.task.updatedAt.toISOString()).expect(409);
   });
+  it('also schedules and accepts a follow-up for tasks sent for approval', async () => {
+    const send = (path: string, body: object) =>
+      request(server())
+        .patch(`/task/${TASK_ID}/${path}`)
+        .auth('employee', { type: 'bearer' })
+        .send(body);
+    await send('status', { status: 'sent_for_approval' }).expect(200);
+    expect(state.task.followUpAt?.getTime()).toBeGreaterThan(
+      Date.now() + 70 * 60 * 60 * 1000,
+    );
+    await send('follow-up', {
+      waitingFor: 'לקוח',
+      followUpAt: '2099-01-01T12:00:00Z',
+      expectedUpdatedAt: state.task.updatedAt.toISOString(),
+    }).expect(200);
+    expect(state.task.waitingFor).toBe('לקוח');
+    await send('status', { status: 'to_do' }).expect(200);
+    expect(state.task.waitingFor).toBeNull();
+  });
   it('records who changed the status, from and to, and nothing for a repeat', async () => {
-    state.task = { ...state.task, status: 'not_started' };
+    state.task = { ...state.task, status: 'to_do' };
     transitions.create.mockClear();
     const changeTo = (status: string) =>
       request(server())
@@ -472,7 +533,7 @@ describe('Task HTTP permission boundaries', () => {
       toStatus: 'in_progress',
       changedById: EMPLOYEE_ID,
       changedByRole: USER_ROLES.ENGINEER,
-      fromStatus: 'not_started',
+      fromStatus: 'to_do',
     });
   });
 
@@ -1020,7 +1081,7 @@ describe('Task HTTP permission boundaries', () => {
         ...task(),
         taskType,
         customerId: null,
-        status: 'proposal_sent',
+        status: 'completed',
       };
       await request(server())
         .delete(`/task/${TASK_ID}`)
@@ -1042,7 +1103,7 @@ describe('Task HTTP permission boundaries', () => {
         id: TASK_ID,
         projectId: PROJECT_ID,
         taskType,
-        status: 'proposal_sent',
+        status: 'completed',
       });
     },
   );
@@ -1054,12 +1115,12 @@ describe('Task HTTP permission boundaries', () => {
         ...task(),
         taskType,
         customerId: null,
-        status: 'in_review',
+        status: 'sent_for_approval',
       };
       await request(server())
         .patch(`/task/${TASK_ID}/status`)
         .auth('employee', { type: 'bearer' })
-        .send({ status: 'proposal_sent' })
+        .send({ status: 'completed' })
         .expect(200);
       await request(server())
         .patch(`/task/${TASK_ID}/status`)
@@ -1075,14 +1136,14 @@ describe('Task HTTP permission boundaries', () => {
       expect(transitions.create.mock.calls.map(([entry]) => entry)).toEqual([
         {
           taskId: TASK_ID,
-          fromStatus: 'in_review',
-          toStatus: 'proposal_sent',
+          fromStatus: 'sent_for_approval',
+          toStatus: 'completed',
           changedById: EMPLOYEE_ID,
           changedByRole: USER_ROLES.ENGINEER,
         },
         {
           taskId: TASK_ID,
-          fromStatus: 'proposal_sent',
+          fromStatus: 'completed',
           toStatus: 'in_progress',
           changedById: EMPLOYEE_ID,
           changedByRole: USER_ROLES.ENGINEER,
@@ -1161,7 +1222,9 @@ describe('Task HTTP permission boundaries', () => {
   });
   it('returns tab counts without the selected status/urgency and scopes my counts', async () => {
     await request(server())
-      .get('/task/counts?status=in_review&isUrgent=true&unassigned=true')
+      .get(
+        '/task/counts?status=sent_for_approval&isUrgent=true&unassigned=true',
+      )
       .auth('employee', { type: 'bearer' })
       .expect(200);
     expect(repository.countByFilter).toHaveBeenLastCalledWith(

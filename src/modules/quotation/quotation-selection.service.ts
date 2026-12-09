@@ -1,4 +1,5 @@
 import {
+  CREDIT_SKU,
   CATALOGUE_STATUS,
   QUOTATION_DECIMAL as Decimal,
 } from './constants/quotation.constant';
@@ -49,12 +50,15 @@ export class QuotationSelectionService {
       catalogueItems.map((item) => [item.id, item]),
     );
     const snapshots = selections.map(({ section, item, displayOrder }) => {
-      if (!new Decimal(item.quantity).gt(0)) {
-        throw new BadRequestException('כמות חייבת להיות גדולה מאפס');
-      }
       const catalogue = catalogueById.get(item.catalogueItemId);
       if (!catalogue) {
         throw new BadRequestException('פריט קטלוג לא נמצא');
+      }
+      if (
+        new Decimal(item.quotedPrice).isNegative() &&
+        catalogue.sku !== CREDIT_SKU
+      ) {
+        throw new BadRequestException('מחיר לא יכול להיות שלילי');
       }
       const old = previous.get(item.id) ?? null;
       const same = old?.catalogueItemId === item.catalogueItemId;

@@ -23,7 +23,7 @@ const setup = async () => {
       Promise.resolve({
         ...attributes,
         id: `task-${attributes.taskType}`,
-        status: TASK_STATUSES.NOT_STARTED,
+        status: TASK_STATUSES.TO_DO,
       }),
     ),
   };
@@ -94,7 +94,7 @@ describe('ProjectTaskInitializationService', () => {
       {
         taskId: 'task-quotation',
         fromStatus: null,
-        toStatus: TASK_STATUSES.NOT_STARTED,
+        toStatus: TASK_STATUSES.TO_DO,
         changedById: CREATOR.id,
         changedByRole: CREATOR.role,
       },
@@ -105,7 +105,7 @@ describe('ProjectTaskInitializationService', () => {
       {
         taskId: 'task-planning',
         fromStatus: null,
-        toStatus: TASK_STATUSES.NOT_STARTED,
+        toStatus: TASK_STATUSES.TO_DO,
         changedById: CREATOR.id,
         changedByRole: CREATOR.role,
       },
@@ -125,7 +125,7 @@ describe('ProjectTaskInitializationService', () => {
       {
         id: 'quote-existing',
         taskType: TASK_TYPES.QUOTATION,
-        status: TASK_STATUSES.PROPOSAL_SENT,
+        status: TASK_STATUSES.COMPLETED,
       },
       {
         id: 'plan-existing',
@@ -138,7 +138,7 @@ describe('ProjectTaskInitializationService', () => {
     expect(state.tasks.create).not.toHaveBeenCalled();
     expect(state.transitions.create).not.toHaveBeenCalled();
     expect(existing[0].id).toBe('quote-existing');
-    expect(existing[0].status).toBe(TASK_STATUSES.PROPOSAL_SENT);
+    expect(existing[0].status).toBe(TASK_STATUSES.COMPLETED);
   });
 
   it('fills only a missing protected slot without replacing an existing task', async () => {

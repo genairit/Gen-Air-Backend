@@ -54,6 +54,10 @@ export interface IJennyContextProvider {
   resolve: (request: IJennyContextRequest) => Promise<IJennyResolvedContext>;
 }
 
+export interface IJennyWorkspaceScope {
+  userId: string;
+}
+
 export interface IJennyProjectScope {
   projectId: string;
   documents: IProjectDocumentSession;

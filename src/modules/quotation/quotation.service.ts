@@ -70,7 +70,9 @@ import {
 
 import {
   MAX_SECTIONS,
+  QUOTATION_KIND,
   QUOTATION_STATUS,
+  ORDER_CANCEL_REASON,
   MAX_ITEMS_PER_SECTION,
   WARNING_SCOPE_VERSION,
   type TQuotationStatus,
@@ -87,6 +89,7 @@ import {
 
 import Decimal from 'decimal.js';
 import { Transaction } from 'sequelize';
+import { OpenOrderDto } from './dto/open-order.dto';
 import { createHash, randomUUID } from 'node:crypto';
 import { Quotation } from './entities/quotation.entity';
 import { UserService } from '@Modules/user/user.service';
@@ -104,8 +107,10 @@ import { CustomerService } from '@Modules/customer/customer.service';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
 import { HTTP_ERROR_CODES } from '@Constants/http-error-code.constant';
 import { UserRoleService } from '@Modules/user-role/user-role.service';
+import { defaultSaleType } from './utilities/quotation-sale-type.utility';
 import type { SetApartmentLinksDto } from './dto/set-apartment-links.dto';
 import { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationOrderTaskService } from './quotation-order-task.service';
 import { TaskQuotationLinksService } from './task-quotation-links.service';
 import { getHttpErrorPayload } from '@Utilities/http-error-payload.utility';
 import type { GetQuotationCountsDto } from './dto/get-quotation-counts.dto';
@@ -115,6 +120,7 @@ import { toProjectQuotationView } from './utilities/quotation-sharing.utility';
 import { quotationPaymentIssues } from './utilities/quotation-payment.utility';
 import { PERMISSIONS, PermissionType } from '@Constants/authorization.constant';
 import type { GetProjectQuotationsDto } from './dto/get-project-quotations.dto';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import { resolveQuotationBrandGroups } from './utilities/quotation-brand.utility';
 import { salesAgentDisplayName } from './utilities/quotation-sales-agent.utility';
 import { QUOTATION_SHARING_MESSAGES } from './constants/quotation-sharing.constant';
@@ -182,9 +188,27 @@ export class QuotationService {
     private readonly userRoles: UserRoleService,
     private readonly taskLinks: TaskQuotationLinksService,
     private readonly publications: PublicationService,
+    private readonly orderTasks: QuotationOrderTaskService,
+    private readonly approvalTasks: QuotationApprovalTaskService,
   ) {}
-  statusCounts(query: GetQuotationCountsDto): Promise<IQuotationStatusCounts> {
-    return this.repository.statusCounts(query.search ?? '');
+  statusCounts(
+    query: GetQuotationCountsDto,
+    actorId: string,
+  ): Promise<IQuotationStatusCounts> {
+    return this.repository.statusCounts(
+      query.search ?? '',
+      query.mine ? actorId : null,
+    );
+  }
+  lifecycleLog(id: string): ReturnType<QuotationRepository['lifecycleLog']> {
+    return this.repository.lifecycleLog(id);
+  }
+
+  unseenOrders(): ReturnType<QuotationRepository['unseenOrders']> {
+    return this.repository.unseenOrders();
+  }
+  async markBillingSeen(id: string, userId: string): Promise<void> {
+    await this.repository.markBillingSeen(id, userId);
   }
   async salesAgents(): Promise<IQuotationSalesAgent[]> {
     const idsByRole = await Promise.all(
@@ -202,14 +226,21 @@ export class QuotationService {
       employeeNumber,
     }));
   }
-  async list(query: GetQuotationsDto): Promise<{
+  async list(
+    query: GetQuotationsDto,
+    actorId: string,
+  ): Promise<{
     items: IQuotationView[];
     nextCursor: string | null;
   }> {
     const cursor = decodeQuotationCursor(query);
     return this.transactions.readSnapshot(async (transaction) => {
       const rows = await this.repository.list(
-        { ...query, projectId: null },
+        {
+          ...query,
+          projectId: null,
+          mineUserId: query.mine ? actorId : null,
+        },
         cursor,
         transaction,
       );
@@ -442,6 +473,7 @@ export class QuotationService {
     input: CreateQuotationDto,
     actor: IAuthorizedUser,
     transaction: Transaction,
+    customerNote = '',
   ): Promise<string> {
     await this.validateSalesAgent(
       input.salesAgentId ?? null,
@@ -476,10 +508,19 @@ export class QuotationService {
         warningScopeVersion: WARNING_SCOPE_VERSION.PER_SYSTEM,
         ...payment,
         paymentTermsNote: '',
+        saleType: defaultSaleType({
+          ...(await this.repository.saleTypeContext(
+            customer.id,
+            input.projectId ?? null,
+            transaction,
+          )),
+          clientKind: customer.clientKind,
+        }),
         discountPercent: '0',
         targetPretaxAmount: null,
         vatRate: DEFAULT_VAT_RATE,
         internalNotes: '',
+        customerNote,
         version: 1,
         acknowledgedWarnings: [],
         createdById: actor.id,
@@ -496,11 +537,17 @@ export class QuotationService {
   async createEngineeringEstimateDraft(
     input: CreateQuotationDto & {
       lines: IEstimateLine[];
+      customerNote?: string;
     },
     actor: IAuthorizedUser,
     transaction: Transaction,
   ): Promise<string> {
-    const id = await this.createDraft(input, actor, transaction);
+    const id = await this.createDraft(
+      input,
+      actor,
+      transaction,
+      input.customerNote,
+    );
     await this.writeEngineeringEstimateLines(
       id,
       input.lines,
@@ -563,6 +610,34 @@ export class QuotationService {
       input.id,
       input.lines,
       input.actorId,
+      version,
+      transaction,
+    );
+    return version;
+  }
+
+  /** Replaces the lines of a draft that a BOQ estimate produced; null when the draft is gone or no longer a draft. */
+  async replaceDraftLines(
+    id: string,
+    lines: IEstimateLine[],
+    actorId: string,
+    transaction: Transaction,
+  ): Promise<number | null> {
+    await this.transactions.lockKey(`quotation-lines:${id}`, transaction);
+    const draft = await this.repository.findById(id, transaction);
+    if (!draft || draft.status !== QUOTATION_STATUS.DRAFT) return null;
+    const sections = await this.sections.list([id], transaction);
+    if (sections.length)
+      await this.items.remove(
+        sections.map((section) => section.id),
+        transaction,
+      );
+    await this.sections.remove([id], transaction);
+    const version = draft.version + 1;
+    await this.writeEngineeringEstimateLines(
+      id,
+      lines,
+      actorId,
       version,
       transaction,
     );
@@ -709,6 +784,177 @@ export class QuotationService {
       await this.taskLinks.attachPrimary(taskId, quotationId, transaction);
       return { quotationId, created: true };
     });
+  }
+  /** Opens an execution order from an approved quote (prototype qOrder): a copy of the document, the quote moves to cancelled "עבר להזמנה", and the order's tasks open. */
+  async openOrder(
+    sourceId: string,
+    input: OpenOrderDto,
+    actor: IAuthorizedUser,
+  ): Promise<IQuotationDetailView> {
+    const id = randomUUID();
+    await this.transactions.run(async (transaction) => {
+      const source = await this.document(sourceId, transaction);
+      this.assertVersion(source, input.version);
+      if (source.kind === QUOTATION_KIND.ORDER) {
+        throw new ConflictException('המסמך כבר הזמנה');
+      }
+      if (source.status !== QUOTATION_STATUS.APPROVED) {
+        throw new ConflictException('אפשר לפתוח הזמנה רק מהצעה מאושרת');
+      }
+      await this.createOrderCopy(id, source, actor, transaction);
+      await this.cancelQuotation({
+        quotation: source,
+        actorId: actor.id,
+        actorName: quotationActorName(actor),
+        reason: ORDER_CANCEL_REASON,
+        kind: QUOTATION_CANCELLATION_KIND.MOVED_TO_ORDER,
+        cancelledAt: new Date().toISOString(),
+        transaction,
+      });
+      await this.auditLifecycle({
+        current: source,
+        actor,
+        toStatus: QUOTATION_STATUS.CANCELLED,
+        action: QUOTATION_LIFECYCLE_ACTION.CANCEL,
+        transaction,
+        reason: ORDER_CANCEL_REASON,
+      });
+      await this.publishOrder(id, source, actor, transaction);
+      await this.orderTasks.open(
+        {
+          number: source.number,
+          total: quotationView(source).totals.total,
+          projectId: source.projectId,
+          customerId: source.customerId,
+          saleType: source.saleType ?? null,
+        },
+        actor,
+        transaction,
+      );
+    });
+
+    return this.getById(id);
+  }
+  /** The order starts approved at version 1: record that in its history and queue its PDF for the project's order folder. */
+  private async publishOrder(
+    id: string,
+    source: IQuotationDocument,
+    actor: IAuthorizedUser,
+    transaction: Transaction,
+  ): Promise<void> {
+    const eventId = randomUUID();
+    await this.repository.appendLifecycleEvent(
+      {
+        id: eventId,
+        quotationId: id,
+        action: QUOTATION_LIFECYCLE_ACTION.APPROVE,
+        fromStatus: QUOTATION_STATUS.APPROVED,
+        toStatus: QUOTATION_STATUS.APPROVED,
+        actorId: actor.id,
+        actorName: quotationActorName(actor),
+        occurredAt: new Date().toISOString(),
+        quotationVersion: 1,
+        reason: ORDER_CANCEL_REASON,
+        evidence: {
+          approvedAt: source.approvedAt,
+          approvedById: source.approvedById,
+          acknowledgedWarnings: source.acknowledgedWarnings,
+          ruleConfiguration: source.ruleConfiguration,
+          paymentTerms: source.paymentTerms,
+          paymentTermsNote: source.paymentTermsNote,
+          paymentSchedule: source.paymentSchedule,
+          rejectionHistory: [],
+          cancellationHistory: [],
+        },
+      },
+      transaction,
+    );
+    await this.publications.lifecycle({
+      eventId,
+      permission: PERMISSIONS.QUOTATIONS_UPDATE,
+      actorId: actor.id,
+      transaction,
+      document: await this.document(id, transaction),
+    });
+  }
+  private async createOrderCopy(
+    id: string,
+    source: IQuotationDocument,
+    actor: IAuthorizedUser,
+    transaction: Transaction,
+  ): Promise<void> {
+    const date = new Date().toISOString().slice(0, 10);
+    const prefix = date.slice(2, 7).replace('-', '');
+    await this.transactions.lockKey(`quotation-number:${prefix}`, transaction);
+    const now = new Date();
+    await this.repository.create(
+      {
+        ...source,
+        id,
+        number: await this.repository.nextNumber(prefix, transaction),
+        kind: QUOTATION_KIND.ORDER,
+        fromQuotationId: source.id,
+        orderedAt: now,
+        billingNotifiedAt: now,
+        billingSeenBy: null,
+        billingSeenAt: null,
+        status: QUOTATION_STATUS.APPROVED,
+        cancelledFromStatus: null,
+        cancellationHistory: [],
+        rejectionHistory: [],
+        date,
+        version: 1,
+        createdById: actor.id,
+        updatedById: actor.id,
+      },
+      transaction,
+    );
+    const sectionIds = new Map(
+      source.sections.map((section) => [section.id, randomUUID()]),
+    );
+    const lineIds = new Map(
+      source.sections.flatMap((section) =>
+        section.items.map((item) => [item.id, randomUUID()] as const),
+      ),
+    );
+    await this.sections.insert(
+      source.sections.map((section) => ({
+        id: sectionIds.get(section.id)!,
+        quotationId: id,
+        title: section.title,
+        brand: section.brand,
+        floorId: section.floorId,
+        floorName: section.floorName,
+        systemType: section.systemType,
+        displayOrder: section.displayOrder,
+      })),
+      transaction,
+    );
+    await this.items.insert(
+      source.sections.flatMap((section) =>
+        section.items.map((item) => ({
+          ...item,
+          id: lineIds.get(item.id)!,
+          sectionId: sectionIds.get(section.id)!,
+          parentItemId: item.parentItemId
+            ? (lineIds.get(item.parentItemId) ?? null)
+            : null,
+        })),
+      ),
+      transaction,
+    );
+    if (source.projectId) {
+      await this.links.replacePrimary(id, source.projectId, transaction);
+    }
+    const apartmentLinks = await this.links.apartmentLinks(
+      [source.id],
+      transaction,
+    );
+    await this.links.replaceApartmentLinks(
+      id,
+      (apartmentLinks.get(source.id) ?? []).map((link) => link.apartmentId),
+      transaction,
+    );
   }
   async clone(
     sourceId: string,
@@ -1079,10 +1325,13 @@ export class QuotationService {
         paymentTermsNote: source.paymentTermsNote,
         paymentSchedule: source.paymentSchedule,
         discountPercent: '0',
+        developerPercent: source.developerPercent ?? '0',
         targetPretaxAmount: null,
         vatRate: source.vatRate,
         apartmentOfferType: source.apartmentOfferType ?? null,
+        saleType: source.saleType ?? null,
         internalNotes: source.internalNotes,
+        customerNote: source.customerNote,
         version: 1,
         acknowledgedWarnings: [],
         createdById: actor.id,
@@ -1254,6 +1503,7 @@ export class QuotationService {
           ruleConfiguration: configuration.rules,
           version: version + 1,
           status: QUOTATION_STATUS.DRAFT,
+          remindAt: null,
           salesAgentId,
           acknowledgedWarnings: [],
           approvedAt: null,
@@ -1712,7 +1962,12 @@ export class QuotationService {
       transaction,
     );
     const primaryProjects = await this.links.primaryProjects(ids, transaction);
-    const statuses = new Map(catalogue.map((item) => [item.id, item.status]));
+    const statuses = new Map(
+      catalogue.map((item) => [
+        item.id,
+        { status: item.status, description: item.description },
+      ]),
+    );
     const documents = page.map((row) => ({
       ...row.toJSON(),
       projectId: primaryProjects.get(row.id)?.id ?? null,
@@ -1839,12 +2094,17 @@ export class QuotationService {
       ),
       transaction,
     );
-    const statuses = new Map(rows.map((item) => [item.id, item.status]));
+    const statuses = new Map(
+      rows.map((item) => [
+        item.id,
+        { status: item.status, description: item.description },
+      ]),
+    );
     return this.overlayCatalogueStatuses(quotation, statuses);
   }
   private overlayCatalogueStatuses(
     quotation: IQuotationDocument,
-    statuses: Map<string, string>,
+    statuses: Map<string, { status: string; description: string }>,
   ): IQuotationDocument {
     return {
       ...quotation,
@@ -1853,7 +2113,8 @@ export class QuotationService {
         items: section.items.map((item) => ({
           ...item,
           catalogueStatus:
-            statuses.get(item.catalogueItemId) ?? item.catalogueStatus,
+            statuses.get(item.catalogueItemId)?.status ?? item.catalogueStatus,
+          catalogueDescription: statuses.get(item.catalogueItemId)?.description,
         })),
       })),
     };
@@ -1907,6 +2168,12 @@ export class QuotationService {
           cancellationHistory,
         },
       },
+      transaction,
+    );
+    await this.approvalTasks.sync(
+      current,
+      toStatus,
+      { id: actor.id, role: actor.role },
       transaction,
     );
     const approvalActions: QuotationLifecycleActionType[] = [

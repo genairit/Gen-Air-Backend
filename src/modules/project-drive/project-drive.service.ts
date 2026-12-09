@@ -11,6 +11,7 @@ import {
 
 import {
   MAX_FOLDER_DEPTH,
+  PURCHASING_FOLDERS,
   APARTMENT_DOCUMENTS,
   APARTMENTS_FOLDER_NAME,
   DRIVE_PROVISIONING_MODE,
@@ -27,6 +28,7 @@ import {
 } from '@Interfaces/google-drive.interface';
 
 import type {
+  IPurchasingFolders,
   IProjectFileDownload,
   IProjectDriveContents,
   IProjectDriveProvisioning,
@@ -59,6 +61,7 @@ import { decodeUploadedFileName } from '@Utilities/upload.utility';
 import { buildDriveFileUrl } from '@Utilities/google-drive.utility';
 import { ISharedDocument } from './interfaces/shared-document.interface';
 import { ApartmentFolderRepairDto } from './dto/apartment-folder-repair.dto';
+import { toPurchasingFolders } from './utilities/purchasing-folders.utility';
 import { SHARED_DOCUMENT_STATUS } from './constants/shared-document.constant';
 import { renderDriveFolderName } from './utilities/drive-folder-name.utility';
 import { toProjectDriveFolder } from './utilities/drive-folder-status.utility';
@@ -95,6 +98,11 @@ export class ProjectDriveService {
     { documents: IApartmentDocuments; expiresAt: number }
   >();
 
+  private purchasingCache: {
+    folders: IPurchasingFolders[];
+    expiresAt: number;
+  } | null = null;
+
   constructor(
     private readonly projectService: ProjectService,
     private readonly googleDriveService: GoogleDriveService,
@@ -130,12 +138,42 @@ export class ProjectDriveService {
     return this.uploadRolePdf(projectId, PUBLICATION_ROLE.PURCHASE, name, pdf);
   }
 
-  private async uploadRolePdf(
+  /** Saves files into the project's quotations folder; a file already there under the same name is replaced. */
+  async saveQuotationFiles(
+    projectId: string,
+    files: { name: string; data: Buffer; mimeType: string }[],
+  ): Promise<IDriveItem[]> {
+    const roleFolderId = await this.roleFolder(
+      projectId,
+      PUBLICATION_ROLE.QUOTATION,
+    );
+    const existing = await this.callDrive(() =>
+      this.googleDriveService.listChildren(roleFolderId),
+    );
+    const saved: IDriveItem[] = [];
+    for (const file of files) {
+      for (const old of existing.filter(
+        (item) => item.name === file.name && !item.isFolder,
+      )) {
+        await this.callDrive(() => this.googleDriveService.trashFile(old.id));
+      }
+      saved.push(
+        await this.uploadToFolder(
+          roleFolderId,
+          file.name,
+          file.data,
+          file.mimeType,
+        ),
+      );
+    }
+
+    return saved;
+  }
+
+  private async roleFolder(
     projectId: string,
     role: PublicationRoleType,
-    name: string,
-    pdf: Buffer,
-  ): Promise<IDriveItem> {
+  ): Promise<string> {
     const projectFolderId = await this.resolveProjectFolder(projectId, {});
     await this.projectService.withDriveRootLock(
       projectId,
@@ -146,7 +184,8 @@ export class ProjectDriveService {
           transaction,
         ),
     );
-    const roleFolderId = await this.projectService.withDriveRootLock(
+
+    return this.projectService.withDriveRootLock(
       projectId,
       (transaction): Promise<string> =>
         this.confirmRoleFolder(
@@ -155,23 +194,45 @@ export class ProjectDriveService {
           transaction,
         ),
     );
+  }
+
+  private async uploadToFolder(
+    parentId: string,
+    name: string,
+    data: Buffer,
+    mimeType: string,
+  ): Promise<IDriveItem> {
     const temporaryDirectory = await mkdtemp(
       join(tmpdir(), 'genair-quotation-'),
     );
-    const localPath = join(temporaryDirectory, 'quotation.pdf');
+    const localPath = join(temporaryDirectory, 'upload.bin');
     try {
-      await writeFile(localPath, pdf);
+      await writeFile(localPath, data);
       return await this.callDrive(() =>
         this.googleDriveService.uploadFile({
           name,
           localPath,
-          parentId: roleFolderId,
-          mimeType: 'application/pdf',
+          parentId,
+          mimeType,
         }),
       );
     } finally {
       await rm(temporaryDirectory, { recursive: true, force: true });
     }
+  }
+
+  private async uploadRolePdf(
+    projectId: string,
+    role: PublicationRoleType,
+    name: string,
+    pdf: Buffer,
+  ): Promise<IDriveItem> {
+    return this.uploadToFolder(
+      await this.roleFolder(projectId, role),
+      name,
+      pdf,
+      'application/pdf',
+    );
   }
 
   @OnEvent(DOMAIN_EVENTS.PROJECT_CREATED)
@@ -493,6 +554,29 @@ export class ProjectDriveService {
         toProjectDriveFolder(folder, fileCounts),
       ),
     };
+  }
+
+  async listPurchasingFolders(): Promise<IPurchasingFolders[]> {
+    this.assertDriveConfigured();
+
+    if (this.purchasingCache && this.purchasingCache.expiresAt > Date.now()) {
+      return this.purchasingCache.folders;
+    }
+
+    const projects = await this.projectService.listTopLevelDriveProjects();
+    const rootIds = projects.flatMap(
+      ({ driveFolderId }) => driveFolderId ?? [],
+    );
+    const children = await this.callDrive(() =>
+      this.googleDriveService.listChildFoldersOfAny(rootIds),
+    );
+    const folders = toPurchasingFolders(projects, children);
+    this.purchasingCache = {
+      folders,
+      expiresAt: Date.now() + PURCHASING_FOLDERS.CACHE_TTL_MS,
+    };
+
+    return folders;
   }
 
   async listApartmentDocuments(

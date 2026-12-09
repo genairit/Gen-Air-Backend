@@ -15,10 +15,12 @@ import { QUOTATION_STATUS } from './constants/quotation.constant';
 import type { QuotationRepository } from './quotation.repository';
 import type { ProjectService } from '@Modules/project/project.service';
 import type { CustomerService } from '@Modules/customer/customer.service';
+import { QuotationOrderTaskService } from './quotation-order-task.service';
 import { quotationDocumentFixture } from '../../testing/quotation.fixture';
 import type { UserRoleService } from '@Modules/user-role/user-role.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import type { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import type { IQuotationDetailView } from './interfaces/quotation-document.interface';
 import { QUOTATION_LIFECYCLE_ACTION } from './constants/quotation-lifecycle.constant';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
@@ -68,6 +70,8 @@ const setup = (): IRejectionTestContext => {
     mock<UserRoleService>(),
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
+    mock<QuotationOrderTaskService>(),
+    mock<QuotationApprovalTaskService>(),
   );
   const transaction = mock<Transaction>();
   transactions.run.mockImplementation((work): ReturnType<typeof work> =>

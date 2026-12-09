@@ -24,6 +24,15 @@ const protectedEstimate = (
       OR EXISTS (SELECT 1 FROM engineering_estimate_revisions r WHERE r.estimate_id=e.id AND r.version=e.version)))
 )`;
 
+export interface IUnseenOrder {
+  id: string;
+  number: string;
+  customerName: string;
+  orderedAt: string | null;
+  orderedBy: string | null;
+  projectName: string | null;
+}
+
 @Injectable()
 export class QuotationRepository {
   async appendLifecycleEvent(
@@ -200,7 +209,7 @@ export class QuotationRepository {
       throw new Error('Quotation database unavailable');
     }
     return database.query(
-      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
+      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
       {
         model: Quotation,
         mapToModel: true,
@@ -208,6 +217,7 @@ export class QuotationRepository {
         bind: {
           projectId: query.projectId,
           status: query.status ?? null,
+          mine: query.mineUserId ?? null,
           search: toContainsPattern((query.search ?? '').trim()),
           cursorDate: cursor?.updatedAt ?? null,
           cursorId: cursor?.id ?? null,
@@ -216,18 +226,22 @@ export class QuotationRepository {
       },
     );
   }
-  async statusCounts(search: string): Promise<IQuotationStatusCounts> {
+  async statusCounts(
+    search: string,
+    mineUserId: string | null = null,
+  ): Promise<IQuotationStatusCounts> {
     const database = Quotation.sequelize;
     if (!database) {
       throw new Error('Quotation database unavailable');
     }
 
     const [counts] = await database.query<IQuotationStatusCounts>(
-      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH}`,
+      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine)`,
       {
         type: QueryTypes.SELECT,
         bind: {
           search: toContainsPattern(search.trim()),
+          mine: mineUserId,
           draft: QUOTATION_STATUS.DRAFT,
           review: QUOTATION_STATUS.REVIEW,
           approved: QUOTATION_STATUS.APPROVED,
@@ -271,6 +285,87 @@ export class QuotationRepository {
     );
     return counts.total;
   }
+  /** What a new quote's sale type starts from: the customer's latest sale type and whether the project is a building. */
+  async saleTypeContext(
+    customerId: string,
+    projectId: string | null,
+    transaction: Transaction,
+  ): Promise<{ lastSaleType: string | null; isBuildingProject: boolean }> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+    const [row] = await database.query<{
+      lastSaleType: string | null;
+      isBuildingProject: boolean | null;
+    }>(
+      `SELECT (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
+                ORDER BY updated_at DESC LIMIT 1) AS "lastSaleType",
+              (SELECT p.parent_project_id IS NOT NULL OR COALESCE(pt.can_have_apartments, false)
+                 FROM projects p LEFT JOIN project_types pt ON pt.id = p.project_type_id
+                WHERE p.id = $projectId) AS "isBuildingProject"`,
+      { bind: { customerId, projectId }, type: QueryTypes.SELECT, transaction },
+    );
+
+    return {
+      lastSaleType: row?.lastSaleType ?? null,
+      isBuildingProject: row?.isBuildingProject === true,
+    };
+  }
+
+  /** Orders whose "new order" notice the billing department has not acknowledged yet. */
+  async unseenOrders(): Promise<IUnseenOrder[]> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+
+    return database.query<IUnseenOrder>(
+      `SELECT q.id, q.number, q.ordered_at AS "orderedAt", c.name AS "customerName",
+              p.name AS "projectName", q.issuer_name AS "orderedBy"
+         FROM quotations q
+         JOIN customers c ON c.id = q.customer_id
+         LEFT JOIN quotation_projects qp ON qp.quotation_id = q.id AND qp.is_primary
+         LEFT JOIN projects p ON p.id = qp.project_id
+        WHERE q.kind = 'order' AND q.deleted_at IS NULL AND q.status <> 'cancelled'
+          AND q.billing_notified_at IS NOT NULL AND q.billing_seen_at IS NULL
+        ORDER BY q.ordered_at DESC LIMIT 100`,
+      { type: QueryTypes.SELECT },
+    );
+  }
+
+  /** The quote's own history (prototype "יומן"): every lifecycle step with who, when, version and reason. */
+  async lifecycleLog(id: string): Promise<IQuotationLogEntry[]> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+
+    return database.query<IQuotationLogEntry>(
+      `SELECT id, action, from_status AS "fromStatus", to_status AS "toStatus",
+              actor_name AS "actorName", occurred_at AS "occurredAt",
+              quotation_version AS version, reason
+         FROM quotation_lifecycle_events
+        WHERE quotation_id = $id ORDER BY occurred_at DESC, quotation_version DESC LIMIT 200`,
+      { type: QueryTypes.SELECT, bind: { id } },
+    );
+  }
+
+  async markBillingSeen(id: string, userId: string): Promise<boolean> {
+    const database = Quotation.sequelize;
+    if (!database) {
+      throw new Error('Quotation database unavailable');
+    }
+    const [rows] = await database.query(
+      `UPDATE quotations SET billing_seen_by = $userId, billing_seen_at = now()
+        WHERE id = $id AND kind = 'order' AND billing_seen_at IS NULL
+        RETURNING id`,
+      { bind: { id, userId } },
+    );
+
+    return Array.isArray(rows) && rows.length > 0;
+  }
+
   async nextNumber(prefix: string, transaction: Transaction): Promise<string> {
     const previous = await Quotation.findOne({
       where: { number: { [Op.like]: `${prefix}-%` } },
@@ -295,3 +390,14 @@ export class QuotationRepository {
     await Quotation.update(changes, { where: { id }, transaction });
   }
 }
+
+export type IQuotationLogEntry = {
+  id: string;
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  actorName: string;
+  occurredAt: string;
+  version: number;
+  reason: string | null;
+};

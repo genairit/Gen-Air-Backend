@@ -8,7 +8,10 @@ import {
 import isEmail from 'validator/lib/isEmail';
 import type { Transaction } from 'sequelize';
 import { createHash, randomUUID } from 'node:crypto';
+import { UnitStatusSyncService } from './unit-status-sync.service';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { renderQuotationMail } from './utilities/quotation-mail-template.utility';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { PublicationRepository } from '@Modules/quotation-publication/publication.repository';
 import { DatabaseTransactionService } from '@Providers/database/database-transaction.service';
@@ -27,11 +30,16 @@ export interface Delivery {
 
 interface PublishedRevision {
   hash: string;
+  total: string;
+  number: string;
   fileId: string;
+  isOrder: boolean;
   filename: string;
   pdf: Buffer | null;
   operationId: string;
+  customerName: string;
   revisionId: string | null;
+  projectName: string | null;
 }
 
 export interface ICustomerDeliveryRecipient {
@@ -50,6 +58,8 @@ export class QuotationCustomerDeliveryService {
     private readonly transactions: DatabaseTransactionService,
     private readonly drive: GoogleDriveService,
     private readonly transport: QuotationEmailTransport,
+    private readonly unitStatus: UnitStatusSyncService,
+    private readonly settings: AppSettingService,
   ) {}
 
   async recipients(id: string, transaction?: Transaction) {
@@ -157,7 +167,7 @@ export class QuotationCustomerDeliveryService {
     transaction: Transaction,
   ) {
     const [revision] = await this.records.select<PublishedRevision>(
-      `SELECT o.id AS "operationId", c.file_id AS "fileId",o.snapshot->>'filename' AS filename,o.revision_id AS "revisionId",o.hash,o.pdf FROM quotation_publication_cycles c JOIN quotation_publication_operations o ON o.cycle_id=c.id AND o.generation=c.generation WHERE c.quotation_id=$id AND NOT c.terminal AND c.state='published' AND o.state='published' AND o.source_version=$version AND o.kind='quotation' AND o.hash=c.actual_hash AND c.file_id IS NOT NULL`,
+      `SELECT o.id AS "operationId", c.file_id AS "fileId",o.snapshot->>'filename' AS filename,o.snapshot#>>'{document,number}' AS number,o.snapshot#>>'{document,totals,total}' AS total,o.kind='order' AS "isOrder",o.snapshot#>>'{namingInputs,projectName}' AS "projectName",o.snapshot#>>'{document,recipient,name}' AS "customerName",o.revision_id AS "revisionId",o.hash,o.pdf FROM quotation_publication_cycles c JOIN quotation_publication_operations o ON o.cycle_id=c.id AND o.generation=c.generation WHERE c.quotation_id=$id AND NOT c.terminal AND c.state='published' AND o.state='published' AND o.source_version=$version AND o.kind IN ('quotation','order') AND o.hash=c.actual_hash AND c.file_id IS NOT NULL`,
       { id, version },
       transaction,
     );
@@ -231,6 +241,7 @@ export class QuotationCustomerDeliveryService {
       { id, version, operationId, recipient, actorId },
       transaction,
     );
+    await this.unitStatus.sync(id, 'sent', actorId, transaction);
   }
 
   private async alreadySent(
@@ -303,6 +314,8 @@ export class QuotationCustomerDeliveryService {
           { id, version, actorId },
           transaction,
         );
+      if (!delivery.acceptedAt)
+        await this.unitStatus.sync(id, 'accepted', actorId, transaction);
       return this.history(id, transaction);
     });
   }
@@ -312,11 +325,17 @@ export class QuotationCustomerDeliveryService {
     version: number,
     selection: string | string[],
     actor: IAuthorizedUser,
+    carbonCopy: string[] = [],
   ) {
     const requested = Array.isArray(selection) ? selection : [selection];
     const recipients = [
       ...new Set(requested.map((email) => email.trim().toLowerCase())),
     ].sort();
+    const copies = [
+      ...new Set(carbonCopy.map((email) => email.trim().toLowerCase())),
+    ]
+      .filter((email) => !recipients.includes(email))
+      .sort();
     const recipient = recipients.join(', ');
     const requestId = randomUUID();
     const prepared = await this.transactions.run(async (transaction) => {
@@ -342,7 +361,7 @@ export class QuotationCustomerDeliveryService {
           );
         }
       }
-      this.transport.assertReady(recipients);
+      this.transport.assertReady([...recipients, ...copies]);
       const revision = await this.published(id, version, transaction);
       const [pdf, logo] = await Promise.all([
         this.verifiedBytes(revision),
@@ -353,7 +372,8 @@ export class QuotationCustomerDeliveryService {
         { id, version, requestId, recipient },
         transaction,
       );
-      return { revision, pdf, logo };
+      const templates = (await this.settings.getByKey('mailTemplates'))?.value;
+      return { revision, pdf, logo, templates };
     });
     if (!prepared) return this.history(id);
     return this.transactions.run(async (transaction) => {
@@ -372,9 +392,20 @@ export class QuotationCustomerDeliveryService {
           requestId,
           purpose: 'customer-quotation',
           to: recipients,
-          subject: 'הצעת מחיר מאת GenAir',
-          text: 'מצורפת הצעת המחיר לעיונך.',
-          html: '<p dir="rtl">מצורפת הצעת המחיר לעיונך.</p>',
+          ...renderQuotationMail(
+            prepared.templates,
+            {
+              לקוח: prepared.revision.customerName ?? '',
+              מספר: prepared.revision.number ?? '',
+              פרויקט: prepared.revision.projectName ?? '',
+              סכום: prepared.revision.total
+                ? `₪${Number(prepared.revision.total).toLocaleString('he-IL')}`
+                : '',
+              חתימה: `${actor.firstName} ${actor.lastName}`.trim(),
+            },
+            prepared.revision.isOrder,
+          ),
+          ...(copies.length > 0 ? { cc: copies } : {}),
           replyTo: actor.email,
           logo: prepared.logo,
           attachments: [

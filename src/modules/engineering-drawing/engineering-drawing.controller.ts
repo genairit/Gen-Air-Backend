@@ -21,6 +21,16 @@ import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 
 const READ = [P.PROJECTS_READ, P.DRIVE_READ, P.EXECUTION_PLANS_READ] as const;
+@Controller('engineering-drawings')
+export class EngineeringDrawingListController {
+  constructor(private readonly drawings: EngineeringDrawingService) {}
+  @Get()
+  @RequirePermissions(...READ)
+  listLatest() {
+    return this.drawings.listLatestPerProject();
+  }
+}
+
 @Controller('engineering-drawings/:projectId')
 export class EngineeringDrawingController {
   constructor(private readonly drawings: EngineeringDrawingService) {}
@@ -41,6 +51,15 @@ export class EngineeringDrawingController {
       type: 'application/pdf',
       disposition: 'inline',
     });
+  }
+
+  @Post('start')
+  @RequirePermissions(...READ, P.EXECUTION_PLANS_SUBMIT)
+  start(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.start(projectId, actor);
   }
 
   @Post()

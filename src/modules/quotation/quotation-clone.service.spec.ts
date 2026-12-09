@@ -12,9 +12,11 @@ import type { QuotationRepository } from './quotation.repository';
 import type { ProjectService } from '@Modules/project/project.service';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { CustomerService } from '@Modules/customer/customer.service';
+import { QuotationOrderTaskService } from './quotation-order-task.service';
 import type { UserRoleService } from '@Modules/user-role/user-role.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import type { QuotationSelectionService } from './quotation-selection.service';
+import { QuotationApprovalTaskService } from './quotation-approval-task.service';
 import { PublicationService } from '@Modules/quotation-publication/publication.service';
 import type { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import type { QuotationItemService } from '@Modules/quotation-item/quotation-item.service';
@@ -139,6 +141,8 @@ const setup = () => {
     userRoles,
     mock<TaskQuotationLinksService>(),
     mock<PublicationService>(),
+    mock<QuotationOrderTaskService>(),
+    mock<QuotationApprovalTaskService>(),
   );
   jest.spyOn(service, 'document').mockResolvedValue(source);
   jest.spyOn(service, 'getById').mockResolvedValue(mock({ id: randomUUID() }));

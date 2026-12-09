@@ -12,7 +12,13 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 
+import {
+  type IContactMergeResult,
+  CustomerContactMergeService,
+} from './customer-contact-merge.service';
+
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { MergeContactDto } from './dto/merge-contact.dto';
 import { hasPermission } from '@Utilities/permission.utility';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { CustomerContactService } from './customer-contact.service';
@@ -33,6 +39,7 @@ export class ContactDirectoryController {
   constructor(
     private readonly contacts: CustomerContactService,
     private readonly directory: ContactDirectoryPageRepository,
+    private readonly merges: CustomerContactMergeService,
   ) {}
 
   @Get('page')
@@ -71,6 +78,19 @@ export class ContactDirectoryController {
   )
   archive(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.contacts.archiveDirectory(id);
+  }
+
+  @Post(':id/merge')
+  @RequirePermissions(
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.CUSTOMERS_UPDATE,
+    PERMISSIONS.CUSTOMERS_DELETE,
+  )
+  merge(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: MergeContactDto,
+  ): Promise<IContactMergeResult> {
+    return this.merges.merge(input.keepId, id);
   }
 
   @Patch(':id')

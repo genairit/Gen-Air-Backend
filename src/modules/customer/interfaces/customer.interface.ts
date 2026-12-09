@@ -1,4 +1,5 @@
 import { IUser } from '@Modules/user/interfaces/user.interface';
+import type { ClientKindType } from '../constants/client-kind.constant';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
 import { PrioritySyncStatusType } from '../constants/priority-sync-status.constant';
@@ -25,6 +26,7 @@ export interface ICustomer {
   prioritySyncError: string | null;
   primaryContact?: ICustomerContact;
   paymentSchedule?: IPaymentStage[];
+  clientKind: ClientKindType | null;
   paymentTerms?: PaymentTermsType | null;
   customerType: ProjectDetailFieldSetType;
   prioritySyncStatus: PrioritySyncStatusType;
@@ -32,7 +34,14 @@ export interface ICustomer {
 
 export interface ICustomerFilter {
   search: string | null;
+  clientKind: string | null;
   prioritySyncStatus: PrioritySyncStatusType | null;
+}
+
+export interface ICustomerListCounts {
+  customerId: string;
+  projectCount: number;
+  openQuotationCount: number;
 }
 
 export interface ICustomerSyncStatusCount {
@@ -51,7 +60,8 @@ type TCustomerEditableField =
   | 'taxId'
   | 'address'
   | 'contactName'
-  | 'customerType';
+  | 'customerType'
+  | 'clientKind';
 
 export type TCustomerCreationAttributes = Pick<
   ICustomer,
@@ -62,3 +72,12 @@ export type TCustomerCreationAttributes = Pick<
 export type TCustomerUpdateAttributes = Partial<
   Pick<ICustomer, TCustomerEditableField | 'primaryContactId'>
 >;
+
+export interface ICustomerDuplicate {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  taxId: string | null;
+  reasons: ('tax_id' | 'phone' | 'email' | 'name')[];
+}

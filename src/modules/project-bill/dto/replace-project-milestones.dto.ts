@@ -1,17 +1,24 @@
 import {
+  IsIn,
   Matches,
   IsArray,
   IsString,
   MaxLength,
   IsBoolean,
+  IsOptional,
   IsNotEmpty,
   ArrayMaxSize,
   ValidateNested,
 } from 'class-validator';
 
+import {
+  PROJECT_MILESTONE,
+  MILESTONE_TRIGGERS,
+} from '../constants/project-payment-milestone.constant';
+
 import { Type } from 'class-transformer';
 import { Trim } from '@Decorators/trim.decorator';
-import { PROJECT_MILESTONE } from '../constants/project-payment-milestone.constant';
+import type { MilestoneTriggerType } from '../constants/project-payment-milestone.constant';
 
 export class ProjectMilestoneDto {
   @Trim()
@@ -27,6 +34,10 @@ export class ProjectMilestoneDto {
 
   @IsBoolean()
   declare isReached: boolean;
+
+  @IsOptional()
+  @IsIn(MILESTONE_TRIGGERS)
+  declare triggerEvent?: MilestoneTriggerType;
 }
 
 export class ReplaceProjectMilestonesDto {

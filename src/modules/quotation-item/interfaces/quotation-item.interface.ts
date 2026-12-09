@@ -22,5 +22,7 @@ export interface IQuotationItem {
   parentItemId: string | null;
   includesThermostat: boolean;
   equipmentType: string | null;
+  /** The catalogue wording at read time, so a client can mark the words a person added; absent on approved snapshots. */
+  catalogueDescription?: string;
   requestedCapacityBtu: number | null;
 }

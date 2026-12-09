@@ -57,6 +57,7 @@ export const PERMISSIONS = {
   EXECUTION_HANDOFFS_MANAGE: 'execution_handoffs.manage',
   SUBCONTRACTOR_SETTLEMENTS_APPROVE: 'subcontractor_settlements.approve',
   PAYMENTS_RECORD: 'payments.record',
+  SETTINGS_MANAGE: 'settings.manage',
 } as const;
 
 export type PermissionType = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

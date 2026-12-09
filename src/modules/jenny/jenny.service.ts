@@ -46,7 +46,7 @@ export class JennyService {
     const context = await this.contexts.resolve(request.context.type, {
       user,
       signal,
-      id: request.context.id,
+      id: request.context.id ?? '',
     });
 
     this.assertConfigured();

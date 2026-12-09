@@ -1,4 +1,5 @@
 import {
+  IsIn,
   IsUUID,
   IsArray,
   IsString,
@@ -9,6 +10,11 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
+import {
+  PROJECT_PHASE_VALUES,
+  type ProjectPhaseType,
+} from '../constants/project-phase.constant';
 
 import { Trim } from '@Decorators/trim.decorator';
 import { IntersectionType } from '@nestjs/swagger';
@@ -50,6 +56,10 @@ export class UpdateProjectDto extends IntersectionType(
   @IsString()
   @MaxLength(FIELD_LENGTHS.PROJECT_NOTES)
   declare notes?: string | null;
+
+  @ValidateIf((_changes, value) => value != null)
+  @IsIn(PROJECT_PHASE_VALUES)
+  declare phase?: ProjectPhaseType | null;
 
   @IsOptional()
   @IsUUID()

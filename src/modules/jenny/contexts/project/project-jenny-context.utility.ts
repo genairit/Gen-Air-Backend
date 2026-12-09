@@ -29,10 +29,10 @@ const quotationCurrencyFormatter = new Intl.NumberFormat('he-IL', {
   currency: 'ILS',
 });
 
-const formatQuotationAmount = (amount: string): string =>
+export const formatQuotationAmount = (amount: string): string =>
   quotationCurrencyFormatter.format(Number(amount));
 
-const toFullName = (user?: IUser | null): string | null => {
+export const toFullName = (user?: IUser | null): string | null => {
   if (!user) {
     return null;
   }

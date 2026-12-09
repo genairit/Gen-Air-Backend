@@ -6,6 +6,7 @@ import {
 import { IProjectLighting } from './project-lighting.interface';
 import { IUser } from '@Modules/user/interfaces/user.interface';
 import { ICursorPage } from '@Interfaces/cursor-page.interface';
+import type { ProjectPhaseType } from '../constants/project-phase.constant';
 import { ICustomer } from '@Modules/customer/interfaces/customer.interface';
 import { ApartmentOwnershipType } from '../constants/apartment-commercial.constant';
 import { IProjectType } from '@Modules/project-type/interfaces/project-type.interface';
@@ -75,12 +76,17 @@ export interface IProject
   parentProject?: IProject;
   customerId: string | null;
   priorityId: string | null;
+  /** Apartments only: one of the statuses an admin keeps in settings (free text so a renamed status keeps old values). */
+  unitStatus: string | null;
   projectType?: IProjectType;
   members?: IProjectMember[];
   driveFolderLinked?: boolean;
   driveFolderId: string | null;
+  /** Buildings only: apartment numbers that are TAMA 38 ("19,20,25-28"); null = not set, "אין" = none. */
+  tamaApartments: string | null;
   prioritySyncedAt: Date | null;
   tenantSheetUrl: string | null;
+  phase: ProjectPhaseType | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
   customerBuilding: string | null;
@@ -140,6 +146,8 @@ export type TProjectCreationAttributes = IProjectCustomerDetails &
       | 'developerInsuranceTerms'
       | 'tenantSheetUrl'
       | 'customerBuilding'
+      | 'unitStatus'
+      | 'tamaApartments'
       | 'developerProfitPct'
       | 'developerAgreedPrice'
     >
@@ -164,9 +172,12 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'developerInsuranceTerms'
         | 'tenantSheetUrl'
         | 'customerBuilding'
+        | 'unitStatus'
+        | 'tamaApartments'
         | 'developerProfitPct'
         | 'developerAgreedPrice'
         | 'notes'
+        | 'phase'
       >
   >;
 

@@ -21,9 +21,11 @@ import { QuotationService } from '../../modules/quotation/quotation.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { QuotationController } from '../../modules/quotation/quotation.controller';
 import { QuotationPdfService } from '../../modules/quotation/quotation-pdf.service';
+import { ActivityLogService } from '../../modules/activity-log/activity-log.service';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
 import { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import { QUOTATION_STATUS } from '../../modules/quotation/constants/quotation.constant';
+import { QuotationExportService } from '../../modules/quotation/quotation-export.service';
 import { ArchitectQuotationService } from '@Modules/quotation/architect-quotation.service';
 import { CatalogueItemController } from '@Modules/catalogue-item/catalogue-item.controller';
 import { QuotationRuleController } from '@Modules/quotation-rule/quotation-rule.controller';
@@ -201,6 +203,11 @@ beforeAll(async () => {
       { provide: ArchitectAnalysisRepository, useValue: {} },
       { provide: ArchitectQuotationService, useValue: {} },
       { provide: CommercialIntakeRepository, useValue: {} },
+      { provide: QuotationExportService, useValue: {} },
+      {
+        provide: ActivityLogService,
+        useValue: { recordEvent: jest.fn().mockResolvedValue(undefined) },
+      },
       { provide: CatalogueItemService, useValue: catalogue },
       { provide: QuotationRuleService, useValue: rules },
     ],
@@ -255,6 +262,7 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
       3,
       recipients,
       state.actor,
+      [],
     );
     await send().send({ version: 3, recipient: recipients[0] }).expect(201);
     expect(customerDelivery.send).toHaveBeenLastCalledWith(
@@ -262,6 +270,7 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
       3,
       recipients[0],
       state.actor,
+      [],
     );
   });
   test.each(ROUTES)(
@@ -348,7 +357,10 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
       approved: 1,
       cancelled: 1,
     });
-    expect(quotation.statusCounts).toHaveBeenCalledWith({ search: 'לקוח %_' });
+    expect(quotation.statusCounts).toHaveBeenCalledWith(
+      { search: 'לקוח %_' },
+      state.actor?.id,
+    );
     expect(quotation.getById).not.toHaveBeenCalled();
   });
   test.each([
@@ -378,9 +390,30 @@ describe('Quotation HTTP grants and DTO boundaries', () => {
       .query({ search: 'x'.repeat(200) })
       .set('Authorization', 'Bearer valid')
       .expect(200);
-    expect(quotation.statusCounts).toHaveBeenCalledWith({
-      search: 'x'.repeat(200),
-    });
+    expect(quotation.statusCounts).toHaveBeenCalledWith(
+      { search: 'x'.repeat(200) },
+      state.actor?.id,
+    );
+  });
+  test('status-counts and list accept mine=true and reject other values', async () => {
+    state.actor = {
+      ...authorizedUser(),
+      permissions: [PERMISSIONS.QUOTATIONS_READ],
+    };
+    await request(server())
+      .get('/quotation/status-counts')
+      .query({ mine: 'true' })
+      .set('Authorization', 'Bearer valid')
+      .expect(200);
+    expect(quotation.statusCounts).toHaveBeenCalledWith(
+      { mine: 'true' },
+      state.actor?.id,
+    );
+    await request(server())
+      .get('/quotation/status-counts')
+      .query({ mine: 'yes' })
+      .set('Authorization', 'Bearer valid')
+      .expect(400);
   });
   test('sales-agents requires employee read access as well as quotation read access', async () => {
     state.actor = {

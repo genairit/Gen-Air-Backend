@@ -1,4 +1,9 @@
 import {
+  CLIENT_KIND_VALUES,
+  type ClientKindType,
+} from '../constants/client-kind.constant';
+
+import {
   type PrioritySyncStatusType,
   PRIORITY_SYNC_STATUS_VALUES,
 } from '../constants/priority-sync-status.constant';
@@ -16,4 +21,8 @@ export class GetCustomersByFilterDto extends CursorPaginationDto {
   @IsOptional()
   @IsIn(PRIORITY_SYNC_STATUS_VALUES)
   declare prioritySyncStatus?: PrioritySyncStatusType;
+
+  @IsOptional()
+  @IsIn(CLIENT_KIND_VALUES)
+  declare clientKind?: ClientKindType;
 }

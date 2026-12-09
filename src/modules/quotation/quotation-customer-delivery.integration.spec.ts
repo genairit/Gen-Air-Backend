@@ -12,6 +12,8 @@ import {
 
 import { mock } from 'jest-mock-extended';
 import { readFile } from 'node:fs/promises';
+import type { UnitStatusSyncService } from './unit-status-sync.service';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QuotationCustomerDeliveryService } from './quotation-customer-delivery.service';
 import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quotation-email-transport.service';
 
@@ -55,6 +57,10 @@ async function approvedQuotation() {
     transactions,
     drive,
     transport,
+    mock<UnitStatusSyncService>(),
+    mock<AppSettingService>({
+      getByKey: jest.fn().mockResolvedValue(null),
+    }),
   );
   return { cycle, id, service, transport };
 }

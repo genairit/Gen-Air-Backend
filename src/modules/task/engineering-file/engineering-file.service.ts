@@ -15,6 +15,7 @@ import { ChecklistItemDto } from './engineering-file.dto';
 import { hasPermission } from '@Utilities/permission.utility';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { TASK_STATUSES } from '../constants/task-status.constant';
+import type { ICaseChecklistItem } from '../interfaces/task.interface';
 import { EngineeringFileRepository } from './engineering-file.repository';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { TaskStatusTransitionRepository } from '../task-status-transition.repository';
@@ -155,11 +156,37 @@ export class EngineeringFileService {
         throw new NotFoundException();
       const items = [...task.caseChecklist];
       const index = items.findIndex((item) => item.id === itemId);
-      const item = { id: itemId, text: input.text.trim(), done: input.done };
+      const previous = index < 0 ? null : items[index];
+      const item: ICaseChecklistItem = {
+        id: itemId,
+        text: input.text.trim(),
+        done: input.done,
+        // Omitted keeps the stored value; null clears it.
+        stage:
+          input.stage === undefined ? (previous?.stage ?? null) : input.stage,
+        due: input.due === undefined ? (previous?.due ?? null) : input.due,
+      };
       if (index < 0) items.push(item);
       else items[index] = item;
       await task.update({ caseChecklist: items }, { transaction });
       return item;
+    });
+  }
+
+  async deleteItem(projectId: string, taskId: string, itemId: string) {
+    return this.transactions.run(async (transaction) => {
+      const task = await this.tasks.findById(taskId, transaction);
+      if (!task || !task.isCaseGeneral || task.projectId !== projectId)
+        throw new NotFoundException();
+      await task.update(
+        {
+          caseChecklist: task.caseChecklist.filter(
+            (item) => item.id !== itemId,
+          ),
+        },
+        { transaction },
+      );
+      return { id: itemId };
     });
   }
 }

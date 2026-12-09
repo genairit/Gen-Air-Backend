@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mock } from 'jest-mock-extended';
 import type { Transaction } from 'sequelize';
-import { SYSTEM_TYPE } from './constants/quotation.constant';
 import type { SaveQuotationDto } from './dto/save-quotation.dto';
+import { SYSTEM_TYPE, CREDIT_SKU } from './constants/quotation.constant';
 import { QuotationSelectionService } from './quotation-selection.service';
 import { quotationDocumentFixture } from '../../testing/quotation.fixture';
 import { CatalogueItem } from '@Modules/catalogue-item/entities/catalogue-item.entity';
@@ -97,6 +97,22 @@ describe('quotation selection across brand tabs', () => {
       '100',
       '100',
     ]);
+  });
+
+  it('allows a negative price only on the developer credit item', async () => {
+    const credit = { ...catalogue(''), sku: CREDIT_SKU };
+    catalogueService.getByIds.mockResolvedValueOnce([
+      mock<CatalogueItem>(credit),
+    ]);
+    const negative = (item: ICatalogueItem) => {
+      const section = selection(item, null);
+      section.items[0].quotedPrice = '-1500';
+      return section;
+    };
+
+    const [line] = await run([negative(credit)]);
+    expect(line.quotedPrice).toBe('-1500');
+    await expect(run([negative(general)])).rejects.toThrow('שלילי');
   });
 
   it('rejects branded catalogue items in General or the wrong brand tab', async () => {

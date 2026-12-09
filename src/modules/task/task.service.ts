@@ -33,8 +33,8 @@ import {
 } from '@Utilities/permission.utility';
 
 import {
-  TASK_STATUSES,
   TaskStatusType,
+  isAwaitingAnswer,
 } from './constants/task-status.constant';
 
 import { TaskRepository } from './task.repository';
@@ -107,6 +107,7 @@ export class TaskService {
       isUrgent: filter.isUrgent ?? null,
       assigneeId: filter.assigneeId ?? null,
       unassigned: filter.unassigned ?? null,
+      taskType: filter.taskType ?? null,
     };
     return this.taskRepository.findByFilter(
       scopedFilter,
@@ -170,6 +171,7 @@ export class TaskService {
       customerId: filter.customerId ?? null,
       assigneeId: filter.assigneeId ?? null,
       unassigned: filter.unassigned ?? null,
+      taskType: filter.taskType ?? null,
       status: null,
       isUrgent: null,
     });
@@ -193,6 +195,9 @@ export class TaskService {
     }
 
     this.assertDueDateNotPast(input.dueDate ?? null);
+    if (input.status && !input.waitingFor?.trim()) {
+      throw new BadRequestException('יש לציין ממי ממתינים לתשובה');
+    }
 
     const link = this.requireTaskLink(input);
     const taskType = input.taskType ?? TASK_TYPES.GENERAL;
@@ -240,6 +245,11 @@ export class TaskService {
             assigneeId: input.assigneeId ?? null,
             description: input.description.trim(),
             dueDate: input.dueDate ? new Date(input.dueDate) : null,
+            ...(input.status && {
+              status: input.status,
+              waitingFor: input.waitingFor?.trim() ?? null,
+              followUpAt: getDateInDays(3),
+            }),
           },
           transaction,
         );
@@ -320,8 +330,7 @@ export class TaskService {
         return this.requireDetailedTask(id, transaction);
       }
 
-      const followUpAt =
-        status === TASK_STATUSES.WAITING_FOR_RESPONSE ? getDateInDays(3) : null;
+      const followUpAt = isAwaitingAnswer(status) ? getDateInDays(3) : null;
       await this.taskRepository.update(
         id,
         { status, waitingFor: null, followUpAt },
@@ -351,8 +360,8 @@ export class TaskService {
     this.assertDueDateNotPast(input.followUpAt);
     return this.transactions.run(async (transaction) => {
       const task = await this.requireTask(id, transaction);
-      if (task.status !== TASK_STATUSES.WAITING_FOR_RESPONSE) {
-        throw new ConflictException('המשימה כבר אינה ממתינה לתשובה');
+      if (!isAwaitingAnswer(task.status)) {
+        throw new ConflictException('המשימה כבר אינה ממתינה לתשובה או לאישור');
       }
       if (
         task.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()

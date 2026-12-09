@@ -1,6 +1,5 @@
 import {
   PAYMENT_TERM_LABELS,
-  QUOTATION_PDF_COMPANY,
   QUOTATION_PDF_SYSTEM_LABELS,
 } from './constants/quotation-pdf.constant';
 
@@ -14,19 +13,34 @@ import {
   quotationFilenameInputs,
 } from './utilities/quotation-filename.utility';
 
+import {
+  isStandardCredit,
+  quotationLineUnitPrice,
+} from './utilities/quotation-line-price.utility';
+
 import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '@Modules/user/user.service';
+import { QUOTATION_KIND } from './constants/quotation.constant';
 import defaultTerms from './constants/quotation-pdf-terms.json';
 import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
+import { termsFromSettings } from './utilities/quotation-terms.utility';
+import { isOptionLine } from './utilities/quotation-option-line.utility';
 import { quotationView } from './utilities/quotation-calculation.utility';
+import { salePaymentLines } from './utilities/quotation-sale-type.utility';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
 import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
+import { resolveQuotationCompany } from './utilities/quotation-company.utility';
 import type { IQuotationDocument } from './interfaces/quotation-document.interface';
+import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
 import { PROJECT_DETAIL_FIELD_SETS } from '@Constants/project-detail-field-set.constant';
 import { PUBLICATION_POLICY } from '@Modules/quotation-publication/constants/publication.constant';
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
+
+const QUOTATION_VALID_DAYS = 30;
+const STANDARD_CREDIT_LABEL = 'זיכוי מיזוג סטנדרט';
 
 @Injectable()
 export class QuotationPdfSnapshotService {
@@ -34,12 +48,41 @@ export class QuotationPdfSnapshotService {
     private readonly customers: CustomerService,
     private readonly projects: ProjectService,
     private readonly users: UserService,
+    private readonly settings: AppSettingService,
   ) {}
+  /** The sale type's own paragraph leads (prototype: it replaces the default first payment line), then custom terms. */
+  private paymentLines(
+    sale: string[],
+    custom: string[],
+    standard: string[],
+  ): string[] {
+    if (sale.length > 0) {
+      return [...sale, ...custom, ...standard.slice(1)];
+    }
+
+    return custom.length > 0 ? [...custom, ...standard.slice(1)] : standard;
+  }
+
+  /** Quotes are valid for 30 days from their date (prototype default note "תוקף ההצעה 30 יום"). */
+  private validUntil(date: string): string {
+    const until = new Date(`${date}T00:00:00Z`);
+    until.setUTCDate(until.getUTCDate() + QUOTATION_VALID_DAYS);
+
+    return new Intl.DateTimeFormat('he-IL', { timeZone: 'UTC' }).format(until);
+  }
+
   private async context(
     quotation: IQuotationDocument,
     includeCustomerDetails: boolean,
     transaction?: Transaction,
   ) {
+    const company = resolveQuotationCompany(
+      (await this.settings.getByKey(APP_SETTING_KEYS.COMPANY))?.value,
+    );
+    const standardTerms = termsFromSettings(
+      (await this.settings.getByKey(APP_SETTING_KEYS.QUOTE_TERMS))?.value,
+      defaultTerms,
+    );
     const [customer, project, salesAgent] = await Promise.all([
       includeCustomerDetails
         ? this.customers.getById(quotation.customerId, transaction)
@@ -63,7 +106,10 @@ export class QuotationPdfSnapshotService {
 
     const payload = {
       number: quotation.number,
-      title: QUOTATION_FILENAME.TITLE.QUOTATION,
+      title:
+        quotation.kind === QUOTATION_KIND.ORDER
+          ? QUOTATION_FILENAME.TITLE.ORDER
+          : QUOTATION_FILENAME.TITLE.QUOTATION,
       quotationDate: new Intl.DateTimeFormat('he-IL', {
         timeZone: 'UTC',
       }).format(new Date(`${quotation.date}T00:00:00Z`)),
@@ -71,7 +117,7 @@ export class QuotationPdfSnapshotService {
         timeZone: 'Asia/Jerusalem',
       }).format(new Date()),
       issuerName: quotation.issuerName,
-      company: QUOTATION_PDF_COMPANY,
+      company,
       recipient: {
         name: project?.customerName?.trim() || (customer?.name ?? ''),
         address: project?.customerAddress ?? customer?.address ?? null,
@@ -87,27 +133,31 @@ export class QuotationPdfSnapshotService {
         address: project?.address ?? null,
       },
       metadata: {
-        validUntil: null,
+        validUntil: this.validUntil(quotation.date),
         customerTaxId: customer?.taxId ?? null,
         customerTaxLabel:
           customer?.customerType === PROJECT_DETAIL_FIELD_SETS.PRIVATE_CLIENT
             ? 'מס׳ ת״ז:'
             : 'מס׳ חברה:',
-        vatFileNumber: QUOTATION_PDF_COMPANY.vatFileNumber,
+        vatFileNumber: company.vatFileNumber,
         salesAgent: salesAgent
           ? `${salesAgent.firstName} ${salesAgent.lastName}`.trim()
           : null,
         revision: quotation.version,
       },
+      ...(quotation.customerNote?.trim()
+        ? { customerNote: quotation.customerNote.trim() }
+        : {}),
       terms: {
-        ...defaultTerms,
+        ...standardTerms,
         paymentStages: quotation.paymentSchedule.map(
           (stage): string => `${stage.percent}% — ${stage.text}`,
         ),
-        payment:
-          paymentTerms.length > 0
-            ? [...paymentTerms, ...defaultTerms.payment.slice(1)]
-            : defaultTerms.payment,
+        payment: this.paymentLines(
+          salePaymentLines(quotation.saleType ?? null),
+          paymentTerms,
+          standardTerms.payment,
+        ),
       },
     };
 
@@ -167,17 +217,29 @@ export class QuotationPdfSnapshotService {
           floorId: section.floorId ?? null,
           floorName: section.floorName ?? null,
           brand: section.brand,
-          lines: section.items.map((item): IQuotationPdfLine => ({
-            sku: item.sku,
-            unit: item.unit,
-            quantity: item.quantity,
-            description: item.description,
-            unitPrice: item.quotedPrice,
-            totalPrice: new Decimal(item.quantity)
-              .times(item.quotedPrice)
-              .toFixed(2),
-            capacityBtu: item.capacityBtu,
-          })),
+          lines: section.items.map((item): IQuotationPdfLine => {
+            const unitPrice = quotationLineUnitPrice(
+              item,
+              quotation.developerPercent ?? '0',
+            );
+
+            return {
+              sku: item.sku,
+              unit: item.unit,
+              quantity: item.quantity,
+              description: isStandardCredit(item)
+                ? `${STANDARD_CREDIT_LABEL} – ${item.description}`
+                : item.description,
+              unitPrice,
+              totalPrice: new Decimal(item.quantity)
+                .times(unitPrice)
+                .toFixed(2),
+              capacityBtu: item.capacityBtu,
+              ...(isOptionLine(item.quantity, unitPrice) && {
+                isOption: true,
+              }),
+            };
+          }),
         })),
         totals: {
           subtotal: quotation.totals.subtotal,

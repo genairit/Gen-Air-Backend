@@ -119,6 +119,7 @@ export interface IEstimateSummary {
   status: TEstimateStatus;
   subtotal: string | null;
   projectId: string | null;
+  projectName: string | null;
   createdByName: string | null;
 }
 

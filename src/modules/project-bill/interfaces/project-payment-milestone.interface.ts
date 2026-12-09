@@ -1,3 +1,5 @@
+import type { MilestoneTriggerType } from '../constants/project-payment-milestone.constant';
+
 export interface IProjectMilestone {
   id: string;
   label: string;
@@ -7,6 +9,7 @@ export interface IProjectMilestone {
   position: number;
   projectId: string;
   isReached: boolean;
+  triggerEvent: MilestoneTriggerType;
 }
 
 export type TProjectMilestoneWrite = Omit<

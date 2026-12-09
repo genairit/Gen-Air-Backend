@@ -42,11 +42,16 @@ import { QuotationJennyTool } from './contexts/project/tools/quotation.tool';
 import { PERMISSIONS, PermissionType } from '@Constants/authorization.constant';
 import { ProjectTasksJennyTool } from './contexts/project/tools/project-tasks.tool';
 import { ProjectStatusJennyTool } from './contexts/project/tools/project-status.tool';
+import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
+import { WorkspaceTasksJennyTool } from './contexts/workspace/tools/workspace-tasks.tool';
 import { GetProjectQuotationsDto } from '@Modules/quotation/dto/get-project-quotations.dto';
 import { ProjectDocumentsJennyTool } from './contexts/project/tools/project-documents.tool';
 import { ProjectDocumentService } from '@Modules/project-document/project-document.service';
 import { ProjectJennyContextService } from './contexts/project/project-jenny-context.service';
+import { WorkspaceCatalogueJennyTool } from './contexts/workspace/tools/workspace-catalogue.tool';
 import { IProjectQuotationPage } from '@Modules/quotation/interfaces/quotation-document.interface';
+import { WorkspaceJennyContextService } from './contexts/workspace/workspace-jenny-context.service';
+import { WorkspaceQuotationsJennyTool } from './contexts/workspace/tools/workspace-quotations.tool';
 import { ProjectDocumentSearchJennyTool } from './contexts/project/tools/project-document-search.tool';
 
 const PROJECT_ID = '00000000-0000-4000-8000-0000000000d1';
@@ -58,6 +63,7 @@ const FULL_ACCESS = [
 ];
 const GRANTS_BY_TOKEN: Record<string, PermissionType[]> = {
   full: FULL_ACCESS,
+  'workspace-all': [...FULL_ACCESS, PERMISSIONS.TASKS_READ],
   'rate-limited': FULL_ACCESS,
   'not-configured': FULL_ACCESS,
   'no-project-read': [PERMISSIONS.QUOTATIONS_READ, PERMISSIONS.DRIVE_READ],
@@ -110,6 +116,9 @@ describe('POST /jenny/chat', () => {
       [IProjectDocumentSessionRequest]
     >(),
   };
+  const taskService = {
+    getByFilter: jest.fn(),
+  };
   const llmProvider = {
     isConfigured: jest.fn<boolean, []>(),
     complete: jest.fn<Promise<ILlmCompletion>, [ILlmCompletionRequest]>(),
@@ -122,6 +131,10 @@ describe('POST /jenny/chat', () => {
         JennyService,
         JennyContextRegistry,
         ProjectJennyContextService,
+        WorkspaceJennyContextService,
+        WorkspaceTasksJennyTool,
+        WorkspaceQuotationsJennyTool,
+        WorkspaceCatalogueJennyTool,
         ProjectStatusJennyTool,
         QuotationJennyTool,
         ProjectDocumentsJennyTool,
@@ -130,7 +143,8 @@ describe('POST /jenny/chat', () => {
         { provide: LLM_PROVIDER, useValue: llmProvider },
         { provide: ProjectService, useValue: projectService },
         { provide: QuotationService, useValue: quotationService },
-        { provide: TaskService, useValue: {} },
+        { provide: TaskService, useValue: taskService },
+        { provide: CatalogueItemService, useValue: {} },
         { provide: ProjectDocumentService, useValue: projectDocumentService },
         {
           provide: AuthService,
@@ -350,6 +364,70 @@ describe('POST /jenny/chat', () => {
     const firstRequest = llmProvider.complete.mock.calls[0][0];
     expect(firstRequest.messages[0].content).toContain('ג׳ני');
     expect(firstRequest.messages[0].content).toContain('מגדלי הים');
+  });
+
+  it('answers workspace questions without a project id, using only the tools the user may use', async () => {
+    taskService.getByFilter.mockResolvedValue({ items: [], nextCursor: null });
+    llmProvider.complete
+      .mockResolvedValueOnce({
+        content: null,
+        usage: { inputTokens: 10, outputTokens: 1 },
+        toolCalls: [
+          {
+            id: 'tasks',
+            name: JENNY_TOOL_NAMES.LIST_TASKS,
+            arguments: JSON.stringify({ mineOnly: true }),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        toolCalls: [],
+        usage: { inputTokens: 20, outputTokens: 2 },
+        content: 'אין משימות פתוחות.',
+      });
+
+    const response = await request(server())
+      .post('/jenny/chat')
+      .set('Authorization', 'Bearer workspace-all')
+      .send(chatBody({ context: { type: 'workspace' } }))
+      .expect(200);
+
+    expect(response.body).toEqual({
+      message: 'אין משימות פתוחות.',
+      sources: [],
+    });
+    expect(taskService.getByFilter).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeId: 'workspace-all' }),
+    );
+    const names = llmProvider.complete.mock.calls[0][0].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(names).toEqual(
+      expect.arrayContaining([
+        JENNY_TOOL_NAMES.LIST_TASKS,
+        JENNY_TOOL_NAMES.LIST_QUOTATIONS,
+        JENNY_TOOL_NAMES.SEARCH_CATALOGUE,
+      ]),
+    );
+    expect(names).not.toContain(JENNY_TOOL_NAMES.GET_PROJECT_STATUS);
+  });
+
+  it('a workspace context needs no id but a project context still does', async () => {
+    llmProvider.complete.mockResolvedValue({
+      toolCalls: [],
+      content: 'שלום',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    await request(server())
+      .post('/jenny/chat')
+      .set('Authorization', 'Bearer no-project-read')
+      .send(chatBody({ context: { type: 'workspace' } }))
+      .expect(200);
+    await request(server())
+      .post('/jenny/chat')
+      .set('Authorization', 'Bearer full')
+      .send(chatBody({ context: { type: 'project' } }))
+      .expect(400);
   });
 
   it('never logs the user message, the answer or document snippets', async () => {

@@ -95,6 +95,7 @@ Table customers {
   payment_schedule jsonb [not null, default: `'[]'::jsonb`, note: 'Customer custom payment-stage defaults, copied into new quotations as independent snapshots']
   id                     uuid                     [pk, default: `gen_random_uuid()`, note: 'Internal customer identifier used by projects, tasks and quotations']
   customer_type          project_detail_field_set [not null, note: 'Same three kinds as project types: company, private client, institution']
+  client_kind            varchar(20)              [note: 'Prototype client kind: private, developer, contractor, architect or institution; null when not chosen yet']
   name                   varchar(200)             [not null, note: 'Company, private person or institution name, depending on customer_type']
   tax_id                 varchar(9)               [note: 'Optional ח.פ / ת.פ / ת.ז / מ״ע, 9 digits; unique among non-deleted customers when set']
   address                varchar(200)             [not null, note: 'Billing address of the customer']
@@ -189,6 +190,7 @@ Table projects {
   id              uuid         [pk, default: `gen_random_uuid()`, note: 'Internal project identifier referenced by tasks, members, quotations and apartments']
   code            varchar(12)  [not null, unique, note: 'Generated on save: creator first_name + last_name initials, then a 5-digit random number (e.g. אכ-48213). An apartment adds its sequence in the building: אכ-48213-01']
   name            varchar(200) [not null, note: 'Globally unique among active rows (including apartments) after JS outer-whitespace trimming; case-sensitive C collation partial expression index uq_projects_active_exact_name']
+  phase varchar(20) [note: 'Manual project phase: not_started, planning, execution or done; null when not set by hand. Separate from stage_id, which holds the apartment approval status']
   has_general_lighting_ceiling_lowering boolean [not null, default: false, note: 'Whether the whole site lowers the ceiling for general lighting; chk_projects_lighting_height pairs it with the height']
   general_lighting_ceiling_lowering_height double [note: 'Centimeters: finite nonnegative number required when enabled; null when disabled (chk_projects_lighting_height)']
   has_own_lighting boolean [not null, default: false, note: 'Apartments use their stored lighting values when true; otherwise they inherit the current building values']
@@ -215,6 +217,8 @@ Table projects {
   apartment_credit numeric [note: 'Optional nonnegative ILS amount; at most 2 decimal places; blank remains null']
   developer_agreed_price numeric [note: 'Apartments only: the price agreed with the developer for this apartment (הזמנת יזם), ILS, at most 2 decimal places']
   customer_building varchar(10) [note: 'Apartments only: building letter or number inside the project, informational; apartment numbers stay unique per project']
+  tama_apartments varchar(500) [note: 'Buildings only: TAMA 38 apartment numbers ("19,20,25-28"; "אין" = none); drives the default owner type of new apartments']
+  unit_status varchar(60) [note: 'Apartments only: status from the admin list in settings (prototype unit statuses); free text so a renamed status keeps old values']
   developer_profit_pct numeric [note: 'Buildings only: developer profit percentage, 0 to 100']
   developer_payment_terms varchar(500) [note: 'Buildings only: payment terms with the developer']
   developer_retention_terms varchar(500) [note: 'Buildings only: retention (עכבון) terms']
@@ -349,15 +353,18 @@ Table drive_template_folders {
 Enum task_type {
   quotation [note: 'הצעת מחיר — automatic mandatory project task, cannot be deleted or relinked']
   planning  [note: 'תכנון — automatic mandatory project task, cannot be deleted or relinked']
-  general   [note: 'כללי — only manually created type; legacy tasks retain their links']
+  general   [note: 'כללי — general work; legacy tasks retain their links']
+  order     [note: 'הזמנה — order task, not protected']
+  boq       [note: 'כתב כמויות — bill of quantities task, not protected']
+  billing   [note: 'גבייה — collection task, one per payment stage, not protected']
 }
 
 Enum task_status {
   waiting_for_response [note: 'מחכה לתשובה']
-  not_started          [note: 'טרם בעבודה']
+  to_do                [note: 'לביצוע']
   in_progress          [note: 'בעבודה']
-  in_review            [note: 'בבדיקה']
-  proposal_sent        [note: 'נשלחה הצעה']
+  sent_for_approval    [note: 'נשלחה לאישור']
+  completed            [note: 'הושלם']
 }
 
 Table tasks {
@@ -371,7 +378,7 @@ Table tasks {
   task_type     task_type      [not null, default: 'general', note: 'quotation and planning are the automatic protected types; general is the only manually creatable one']
   title         varchar(218)   [not null, note: 'Manual input remains 200 characters; storage fits the complete 200-character project name and automatic title prefix']
   description   text           [note: 'Free-text details of what has to be done']
-  status        task_status    [not null, default: 'not_started', note: 'Current position of the task in its workflow; every change is recorded in task_status_transitions']
+  status        task_status    [not null, default: 'to_do', note: 'Current position of the task in its workflow; every change is recorded in task_status_transitions']
   is_urgent     boolean        [not null, default: false, note: 'false → true is the became-urgent transition; notification dispatch belongs to the task module']
   urgency_marked_by_id uuid [note: 'Current marker; null for legacy urgent rows with unknown audit']
   urgency_marked_at timestamptz(3) [note: 'Paired with marker; both clear when urgency is removed']
@@ -472,7 +479,6 @@ Enum enum_projects_apartment_ownership {
   renter    [note: 'השכרה — the apartment is rented']
 }
 
-
 Table catalogue_items {
   id uuid [pk, note: 'Internal catalogue identifier; the stable key quotation lines and usage counters point at']
   sku varchar(200) [not null, note: 'Catalogue item number (מק״ט) of the product line: a manufacturer model number such as ARNU09GM1A4, an internal code such as 2033, or free text. Business identifier, not the primary key: unique only among active, non-deleted rows, searched together with description, and snapshotted onto quotation_items.sku']
@@ -570,8 +576,18 @@ Table quotations {
   discount_percent numeric(7,4) [not null, note: 'Discount applied to the line subtotal, 0 to 100; ignored when target_pretax_amount is set']
   target_pretax_amount numeric(16,2) [note: 'Nonnegative pretax total the offer is forced to, overriding discount_percent including when zero; null means the percentage applies']
   apartment_offer_type text [note: 'Optional engineering offer for an apartment, standard or upgrade']
+  sale_type varchar(20) [note: 'Prototype sale type that selects the printed payment-terms paragraph: private, large, contractor, monthly, institution, design, service, heating, commercial, building or buildingLarge; null when not chosen']
+  remind_at timestamptz [note: 'Draft owner chose to leave it for later: the stale-draft follow-up waits until this time']
+  developer_percent numeric(7,4) [not null, default: 0, note: 'Developer share of the final price; lines are priced price / (1 - percent), pipes fixed at 150. 0 = no developer']
+  kind varchar(10) [not null, default: 'quote', note: 'quote or order; an order is the approved quote copied for execution']
+  from_quotation_id uuid [ref: > quotations.id, note: 'The quote an order was opened from']
+  ordered_at timestamptz [note: 'When the order was opened']
+  billing_notified_at timestamptz [note: 'When the billing department was told about the new order']
+  billing_seen_by uuid [ref: > users.id, note: 'Billing user who acknowledged the new-order notice']
+  billing_seen_at timestamptz [note: 'When billing acknowledged the new-order notice']
   vat_rate numeric(7,4) [not null, note: 'VAT percentage applied to the discounted pretax total; new quotations default to 18']
   internal_notes varchar(5000) [not null, note: 'Notes for the team only; never part of the customer-facing offer']
+  customer_note varchar(2000) [not null, default: '', note: 'Free text printed on the customer PDF before the standard terms; a quote produced from a BOQ starts with the scope wording']
   version integer [not null, note: 'Optimistic-locking counter, positive and required on save, so concurrent edits cannot overwrite each other']
   acknowledged_warnings jsonb [not null, note: 'Keys of the required warnings an approver explicitly accepted; cleared on any content save or rule fingerprint change']
   created_by_id uuid [not null, note: 'The user who created the quotation']
@@ -636,8 +652,8 @@ Table quotation_items {
   sku varchar(200) [not null, note: 'Catalogue item number copied from the catalogue item when the line was created, so the offer keeps the number it was priced with']
   description varchar(1000) [not null, note: 'Line wording; the catalogue description unless the user typed their own']
   unit varchar(40) [not null, note: 'Unit of sale copied from the catalogue item']
-  quoted_price numeric(16,4) [not null, note: 'Price per unit actually quoted, nonnegative and editable; starts from the catalogue price, and a quoted price of zero raises a required warning']
-  quantity numeric(12,4) [not null, note: 'How many units are quoted; must be greater than zero']
+  quoted_price numeric(16,4) [not null, note: 'Price per unit actually quoted, editable; nonnegative except on the developer-credit line (sku REFUND), which carries a negative amount; starts from the catalogue price, and a quoted price of zero raises a required warning']
+  quantity numeric(12,4) [not null, note: 'How many units are quoted; zero marks an option line (unit price shown, left out of the totals), never negative']
   equipment_role varchar(30) [not null, note: 'Role copied from the catalogue item: indoor, outdoor, control, header, pipe and so on; the rules use it to check system completeness']
   equipment_type varchar(100) [note: 'Chosen product variant, defaulting to the first of the catalogue equipment_types']
   capacity_btu integer [note: 'Capacity in BTU/h of the selected item; null for items without one']
@@ -696,252 +712,6 @@ Table quotation_rules {
   updated_at timestamptz [note: 'When the rule setting last changed']
   Note: 'Switchboard for the quotation validation rules: which checks run and with what thresholds. Most failing checks become required warnings that block approval until resolved or acknowledged; payment terms and schedule issues must be resolved. Changed only through reviewed migrations; there is no rules UI.'
 }
-
-
-Table project_boqs {
-  id uuid [pk, default: `gen_random_uuid()`]
-  name varchar(200) [not null, default: 'כתב רכש כללי']
-  project_id uuid [not null]
-  source_quotation_id uuid
-  source_quotation_version integer
-  revision integer [not null, default: 0]
-  created_by_id uuid [not null]
-  updated_by_id uuid [not null]
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
-  deleted_at timestamptz [note: 'Soft delete; revisions stay immutable']
-
-  indexes {
-    (project_id, created_at, id)
-    project_id [name: 'idx_project_boqs_project_live', note: 'WHERE deleted_at IS NULL']
-  }
-}
-
-Table project_boq_lines {
-  id uuid [pk, default: `gen_random_uuid()`]
-  boq_id uuid [not null]
-  material_id uuid [not null]
-  source_key varchar(200) [not null]
-  system_title varchar(200) [not null]
-  component_title varchar(300) [not null]
-  material_code varchar(100) [not null]
-  material_name varchar(200) [not null]
-  material_category varchar(100) [not null]
-  material_specification varchar(300)
-  material_unit varchar(12) [not null]
-  source_basis varchar(24) [not null]
-  proposed_quantity numeric(16,8)
-  required_quantity numeric(16,8)
-  quantity_overridden boolean [not null, default: false]
-  estimated_unit_cost numeric(16,4)
-  review_state varchar(20) [not null, default: 'pending']
-  notes varchar(1000) [not null]
-  source_snapshot jsonb [not null]
-  display_order integer [not null]
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
-  indexes {
-    (boq_id, source_key) [unique]
-  }
-}
-
-Table project_boq_revisions {
-  id uuid [pk, default: `gen_random_uuid()`]
-  boq_id uuid [not null]
-  revision integer [not null]
-  source_quotation_id uuid
-  source_quotation_version integer
-  lines jsonb [not null]
-  created_by_id uuid [not null]
-  created_at timestamptz [not null, default: `now()`]
-  indexes {
-    (boq_id, revision) [unique]
-  }
-}
-
-Table suppliers {
-  id uuid [pk, default: `gen_random_uuid()`]
-  name varchar(120) [not null]
-  contact_name varchar(120)
-  phone varchar(32)
-  email varchar(254)
-  notes varchar(1000) [not null, default: '']
-  active boolean [not null, default: true]
-  version integer [not null, default: 1]
-  created_by_id uuid [not null]
-  updated_by_id uuid [not null]
-  created_at timestamptz(3) [not null, default: `now()`]
-  updated_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    name [name: 'idx_suppliers_name']
-  }
-}
-
-Table project_supplier_agreements {
-  id uuid [pk, default: `gen_random_uuid()`]
-  project_id uuid [not null]
-  boq_source_key varchar(200) [not null]
-  material_id uuid [not null]
-  material_unit varchar(12) [not null]
-  supplier_id uuid [not null]
-  unit_price numeric(16,4) [not null]
-  currency_code varchar(3) [not null]
-  agreed_quantity numeric(16,8)
-  effective_from date
-  effective_through date
-  active boolean [not null, default: true]
-  version integer [not null, default: 1]
-  notes varchar(1000) [not null, default: '']
-  created_by_id uuid [not null]
-  updated_by_id uuid [not null]
-  created_at timestamptz(3) [not null, default: `now()`]
-  updated_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    (project_id, boq_source_key, supplier_id, material_id, material_unit) [unique, name: 'uq_project_supplier_agreement']
-    (project_id, boq_source_key) [name: 'idx_project_supplier_agreements_project']
-    supplier_id [name: 'idx_project_supplier_agreements_supplier']
-  }
-}
-
-Table project_supplier_agreement_revisions {
-  id uuid [pk, default: `gen_random_uuid()`]
-  agreement_id uuid [not null]
-  version integer [not null]
-  snapshot jsonb [not null]
-  actor_id uuid [not null]
-  created_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    (agreement_id, version) [unique, name: 'uq_project_supplier_agreement_revision']
-  }
-  Note: 'Immutable audit snapshots of each agreement version.'
-}
-
-Table purchase_records {
-  id uuid [pk, default: `gen_random_uuid()`]
-  project_id uuid [not null]
-  status varchar(20) [not null, note: 'Draft does not reserve; requested, reviewed, approved reserve; ordered consumes; cancelled releases']
-  material_search text [not null, default: '']
-  supplier_name varchar(120)
-  supplier_id uuid
-  supplier_contact_name varchar(120)
-  supplier_phone varchar(32)
-  supplier_email varchar(254)
-  order_date date
-  on_behalf_of varchar(200)
-  exception_reason varchar(1000)
-  notes varchar(1000) [not null, default: '']
-  created_by_id uuid [not null]
-  updated_by_id uuid [not null]
-  idempotency_key uuid [not null]
-  payload_hash varchar(64) [not null]
-  created_at timestamptz(3) [not null, default: `now()`]
-  updated_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    (project_id, created_by_id, idempotency_key) [unique, name: 'uq_purchase_records_command']
-    (project_id, created_at) [name: 'idx_purchase_records_project_created']
-  }
-}
-
-Table purchase_record_lines {
-  id uuid [pk, default: `gen_random_uuid()`]
-  record_id uuid [not null]
-  boq_line_id uuid [not null, note: 'Snapshot reference; the BOQ may be regenerated']
-  boq_source_key varchar(200) [not null]
-  material_id uuid [not null]
-  material_name varchar(200) [not null]
-  material_unit varchar(12) [not null]
-  quantity numeric(16,8) [not null]
-  unit_cost numeric(16,4)
-  currency_code varchar(3) [not null, default: 'ILS']
-  supplier_agreement_id uuid
-  supplier_agreement_version integer
-  created_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    (record_id, boq_source_key) [unique, name: 'uq_purchase_record_line_source']
-    boq_source_key [name: 'idx_purchase_record_lines_source']
-    record_id [name: 'idx_purchase_record_lines_record']
-  }
-  Note: 'Immutable quantity, unit and commercial snapshots.'
-}
-
-Table purchase_order_line_terms {
-  record_line_id uuid [pk]
-  supplier_agreement_id uuid [not null]
-  supplier_agreement_version integer [not null]
-  unit_cost numeric(16,4) [not null]
-  currency_code varchar(3) [not null]
-  actor_id uuid [not null]
-  created_at timestamptz(3) [not null, default: `now()`]
-  Note: 'Immutable negotiated terms assigned when a reserved request becomes an order.'
-}
-
-Table purchase_record_events {
-  id uuid [pk, default: `gen_random_uuid()`]
-  record_id uuid [not null]
-  idempotency_key uuid [not null]
-  payload_hash varchar(64) [not null]
-  actor_id uuid [not null]
-  action varchar(20) [not null]
-  previous_status varchar(20)
-  next_status varchar(20) [not null]
-  reason varchar(1000) [not null, default: '']
-  created_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    (record_id, idempotency_key) [unique, name: 'uq_purchase_record_event_command']
-    (record_id, created_at) [name: 'idx_purchase_record_events_record_created']
-  }
-  Note: 'Append-only state and correction history.'
-}
-
-Table purchase_record_corrections {
-  id uuid [pk, default: `gen_random_uuid()`]
-  record_line_id uuid [not null]
-  idempotency_key uuid [not null]
-  quantity numeric(16,8) [not null]
-  actor_id uuid [not null]
-  reason varchar(1000) [not null]
-  created_at timestamptz(3) [not null, default: `now()`]
-  indexes {
-    (record_line_id, idempotency_key) [unique, name: 'uq_purchase_record_correction_command']
-    record_line_id [name: 'idx_purchase_record_corrections_line']
-  }
-  Note: 'Append-only reductions of recorded quantities; never deletes the original order line.'
-}
-
-Ref: purchase_records.project_id > projects.id [delete: restrict]
-Ref: purchase_records.supplier_id > suppliers.id [delete: restrict]
-Ref: purchase_records.created_by_id > users.id [delete: restrict]
-Ref: purchase_records.updated_by_id > users.id [delete: restrict]
-Ref: purchase_record_lines.record_id > purchase_records.id [delete: restrict]
-Ref: purchase_record_lines.material_id > materials.id [delete: restrict]
-Ref: purchase_record_lines.supplier_agreement_id > project_supplier_agreements.id [delete: restrict]
-Ref: purchase_order_line_terms.record_line_id > purchase_record_lines.id [delete: restrict]
-Ref: purchase_order_line_terms.supplier_agreement_id > project_supplier_agreements.id [delete: restrict]
-Ref: purchase_order_line_terms.actor_id > users.id [delete: restrict]
-Ref: purchase_record_events.record_id > purchase_records.id [delete: restrict]
-Ref: purchase_record_events.actor_id > users.id [delete: restrict]
-Ref: purchase_record_corrections.record_line_id > purchase_record_lines.id [delete: restrict]
-Ref: purchase_record_corrections.actor_id > users.id [delete: restrict]
-
-Ref: suppliers.created_by_id > users.id [delete: restrict]
-Ref: suppliers.updated_by_id > users.id [delete: restrict]
-Ref: project_supplier_agreements.project_id > projects.id [delete: restrict]
-Ref: project_supplier_agreements.material_id > materials.id [delete: restrict]
-Ref: project_supplier_agreements.supplier_id > suppliers.id [delete: restrict]
-Ref: project_supplier_agreements.created_by_id > users.id [delete: restrict]
-Ref: project_supplier_agreements.updated_by_id > users.id [delete: restrict]
-Ref: project_supplier_agreement_revisions.agreement_id > project_supplier_agreements.id [delete: restrict]
-Ref: project_supplier_agreement_revisions.actor_id > users.id [delete: restrict]
-
-Ref: project_boqs.project_id > projects.id [delete: restrict]
-Ref: project_boqs.source_quotation_id > quotations.id [delete: restrict]
-Ref: project_boqs.created_by_id > users.id [delete: restrict]
-Ref: project_boqs.updated_by_id > users.id [delete: restrict]
-Ref: project_boq_lines.boq_id > project_boqs.id [delete: restrict]
-Ref: project_boq_lines.material_id > materials.id [delete: restrict]
-Ref: project_boq_revisions.boq_id > project_boqs.id [delete: restrict]
-Ref: project_boq_revisions.source_quotation_id > quotations.id [delete: restrict]
-Ref: project_boq_revisions.created_by_id > users.id [delete: restrict]
 
 Table task_quotation_links {
   task_id uuid [not null, ref: > tasks.id]
@@ -1197,3 +967,158 @@ Table building_architect_quotations {
   analysis_questions jsonb [not null]
   analysis_evidence jsonb [not null]
 }
+
+Table app_settings {
+  key        varchar(60) [pk]
+  value      jsonb       [not null]
+  updated_by uuid        [ref: > users.id]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table activity_logs {
+  id          uuid         [pk, default: `gen_random_uuid()`]
+  entity_type varchar(40)  [not null]
+  entity_id   uuid         [not null]
+  project_id  uuid         [ref: > projects.id]
+  text        varchar(500) [not null]
+  kind        varchar(10)  [not null, default: 'event', note: 'event (automatic) or note (hand-written, editable by its author)']
+  actor_id    uuid         [ref: > users.id]
+  created_at  timestamptz  [not null, default: `now()`]
+  updated_at  timestamptz  [not null, default: `now()`]
+
+  indexes {
+    (entity_type, entity_id, created_at) [name: 'idx_activity_logs_entity']
+    (project_id, created_at) [name: 'idx_activity_logs_project']
+  }
+}
+
+Table stock_items {
+  id          uuid          [pk, default: `gen_random_uuid()`]
+  code        varchar(200)  [not null, unique]
+  description varchar(1000) [not null, default: '']
+  quantity    numeric(14,3)
+  unit        varchar(40)   [not null, default: '']
+  location    varchar(200)  [not null, default: '']
+  notes       varchar(1000) [not null, default: '']
+  created_at  timestamptz   [not null, default: `now()`]
+  updated_at  timestamptz   [not null, default: `now()`]
+}
+
+Table user_profiles {
+  user_id             uuid         [pk, ref: - users.id]
+  signature_text      varchar(1000)
+  signature_image_url varchar(500)
+  is_consultant       boolean      [not null, default: false]
+  is_quote_approver   boolean      [not null, default: false]
+  is_plan_approver    boolean      [not null, default: false]
+  created_at          timestamptz  [not null, default: `now()`]
+  updated_at          timestamptz  [not null, default: `now()`]
+}
+
+Table project_questionnaires {
+  project_id uuid [pk, ref: - projects.id, note: 'The building the answers belong to']
+  answers jsonb [not null, default: `'{}'`, note: 'Fixed building questions: tenantChanges, lightingLowering, mamad, standardBrand, payWith, payHow, sprinklers, special; only non-empty answers are stored']
+  updated_by uuid [ref: > users.id, note: 'Who last saved the answers']
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Answers to the prototype building questionnaire; every apartment of the building shows them next to the building notes.'
+}
+
+Table project_execution_marks {
+  project_id uuid [pk, not null, ref: > projects.id, note: 'The apartment (or non-building project) the item belongs to']
+  item_key varchar(20) [pk, not null, note: 'Work item key from the fixed stage list in project-execution.constant.ts']
+  state varchar(10) [not null, note: 'done or na (not relevant); chk on the two values']
+  marked_by uuid [ref: > users.id, note: 'Who ticked it']
+  marked_at timestamptz(3) [not null, default: `now()`, note: 'When it was ticked']
+  Note: 'Execution matrix cells; a stage is billable when every item in it is done or na. RLS enabled, no public grants.'
+}
+
+Table project_execution_team {
+  project_id uuid [pk, not null, ref: > projects.id, note: 'The building']
+  user_id uuid [pk, not null, ref: > users.id, note: 'Employee allowed to tick execution items in the building']
+  Note: 'Execution team per building, set by a manager (settings.manage). RLS enabled, no public grants.'
+}
+
+Table project_execution_terms {
+  project_id uuid [pk, not null, ref: - projects.id, note: 'The building']
+  stages jsonb [not null, note: 'Array of {id, name, pct, items: [{key, label}]}; missing row = default stages']
+  updated_by uuid [ref: > users.id]
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Execution payment stages per building, edited by a manager (settings.manage). RLS enabled, no public grants.'
+}
+
+Table boq_price_items {
+  code varchar(40) [pk, note: 'Price list code such as MC-54000 or IN-PI; referenced by the types of a BOQ estimate']
+  description varchar(300) [not null]
+  unit varchar(20) [not null]
+  price numeric(14,2) [not null, note: 'Sale price per unit in ILS; editable']
+  category varchar(40) [not null, note: 'ציוד, התקנה or אוורור; installation-only scope drops the equipment category']
+  sort_order integer [not null, default: 0]
+  updated_by_id uuid
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'BOQ price list used by the BOQ estimate engine. Seeded from the engineering prototype.'
+}
+
+Table boq_smoke_items {
+  code varchar(40) [pk]
+  description varchar(400) [not null]
+  unit varchar(20) [not null]
+  net numeric(14,2) [not null, note: 'Net cost, list price or fixed sale price depending on kind']
+  kind varchar(12) [not null, note: 'raam, fan, fanr, offer, pipe, lg, hisense, acp or fixed: how the sale price derives from net']
+  waste boolean [not null, default: false, note: 'Adds 15% sheet-metal waste before the margin']
+  group_name varchar(80) [not null]
+  sort_order integer [not null, default: 0]
+  updated_by_id uuid
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Smoke extraction, public ventilation and VRF equipment items of the BOQ estimate engine.'
+}
+
+Table boq_engine_settings {
+  id smallint [pk, default: 1, note: 'Always 1: single settings row']
+  params jsonb [not null, note: 'Engine parameters: ductSpare, bendMeters, divWarn, divPick, divHydro, floorH, heatKitMax, heatKitBtu, ventDisc, minMcBtu']
+  model_map jsonb [not null, note: 'Array of {model, code} mapping a planned unit model to a price list code']
+  updated_by_id uuid
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Single-row configuration of the BOQ estimate engine.'
+}
+
+Table project_boq_estimates {
+  id uuid [pk, default: `gen_random_uuid()`]
+  project_id uuid [not null]
+  name varchar(200) [not null]
+  scope varchar(20) [not null, default: 'ac', note: 'ac, acvent, install, smoke, smokeonly, heat or prep']
+  data jsonb [not null, default: `'{}'`, note: 'types (apartment or area types), params and price overrides, openPrice codes and the smoke section']
+  quotation_id uuid [ref: > quotations.id, note: 'Draft quotation produced from this estimate; null until one is produced']
+  created_by_id uuid
+  updated_by_id uuid
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+  Note: 'A BOQ estimate of a project, computed on the server from the price lists.'
+}
+
+Ref: boq_price_items.updated_by_id > users.id [delete: restrict]
+Ref: boq_smoke_items.updated_by_id > users.id [delete: restrict]
+Ref: boq_engine_settings.updated_by_id > users.id [delete: restrict]
+Ref: project_boq_estimates.project_id > projects.id [delete: restrict]
+Ref: project_boq_estimates.created_by_id > users.id [delete: restrict]
+Ref: project_boq_estimates.updated_by_id > users.id [delete: restrict]
+
+Table catalogue_price_changes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  actor_id uuid
+  percent numeric(6,2) [not null, note: 'Percent applied to every matched price; nonzero, at most 80 in either direction']
+  rounding varchar(10) [not null, note: 'shekel, ten or none']
+  filters jsonb [not null, note: 'brand, category, system and search text that selected the items']
+  summary varchar(500) [not null, note: 'Human readable description shown in the change log']
+  item_count integer [not null]
+  previous_prices jsonb [not null, note: 'Object of catalogue item id to price before the change']
+  new_prices jsonb [not null, note: 'Object of catalogue item id to price after the change']
+  created_at timestamptz [not null, default: `now()`]
+  undone_at timestamptz [note: 'Set when the change was undone']
+  undone_by_id uuid
+  Note: 'Change log of bulk catalogue price changes; only the latest change can be undone.'
+}
+
+Ref: catalogue_price_changes.actor_id > users.id [delete: restrict]
+Ref: catalogue_price_changes.undone_by_id > users.id [delete: restrict]

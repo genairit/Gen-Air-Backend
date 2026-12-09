@@ -26,7 +26,9 @@ import { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { quotationRuleFixture } from '../../../testing/quotation.fixture';
 import { CustomerRepository } from '@Modules/customer/customer.repository';
 import { QuotationSelectionService } from '../quotation-selection.service';
+import { QuotationOrderTaskService } from '../quotation-order-task.service';
 import { TaskQuotationLinksService } from '../task-quotation-links.service';
+import { QuotationApprovalTaskService } from '../quotation-approval-task.service';
 import { IPaymentConfiguration } from '@Interfaces/payment-configuration.interface';
 import { QuotationRuleService } from '@Modules/quotation-rule/quotation-rule.service';
 import { CatalogueItemService } from '@Modules/catalogue-item/catalogue-item.service';
@@ -197,6 +199,8 @@ export class TaskQuotationFixture {
       userRoles,
       this.links(),
       mock<PublicationService>(),
+      mock<QuotationOrderTaskService>(),
+      mock<QuotationApprovalTaskService>(),
     );
   }
 
@@ -266,6 +270,9 @@ export class TaskQuotationFixture {
     await QuotationSection.sync();
     await QuotationItem.sync();
     await QuotationProject.sync();
+    await this.database().query(
+      `CREATE TABLE IF NOT EXISTS quotation_customer_deliveries (quotation_id uuid, source_version integer)`,
+    );
     await this.database().query(
       `CREATE TABLE quotation_lifecycle_events (id uuid,quotation_id uuid,action text,from_status text,to_status text,actor_id uuid,actor_name text,occurred_at timestamptz,quotation_version integer,reason text,evidence jsonb)`,
     );

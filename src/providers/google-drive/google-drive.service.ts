@@ -21,6 +21,7 @@ import {
   IDriveFileMove,
   IDriveTreeFile,
   IDriveTreeWalk,
+  IDriveChildFolder,
   IDriveFileMetadata,
   IDriveFileTreeWalk,
   TFileCountByFolderId,
@@ -578,6 +579,22 @@ export class GoogleDriveService {
         depthLeft - 1,
       )
     );
+  }
+
+  async listChildFoldersOfAny(
+    parentIds: string[],
+  ): Promise<IDriveChildFolder[]> {
+    const children = await this.listChildrenOfAny(
+      parentIds,
+      `${GOOGLE_DRIVE.ITEM_FIELDS}, parents`,
+    );
+
+    return children.flatMap((child) => {
+      const item = toDriveItem(child);
+      const parentId = child.parents?.[0];
+
+      return item?.isFolder && parentId ? [{ ...item, parentId }] : [];
+    });
   }
 
   private async listChildrenOfAny(

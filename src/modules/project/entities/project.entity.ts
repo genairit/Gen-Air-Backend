@@ -28,6 +28,7 @@ import {
 import { User } from '@Modules/user/entities/user.entity';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import { Customer } from '@Modules/customer/entities/customer.entity';
+import type { ProjectPhaseType } from '../constants/project-phase.constant';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
 import { ProjectStage } from '@Modules/project-stage/entities/project-stage.entity';
 import { ProjectMember } from '@Modules/project-member/entities/project-member.entity';
@@ -88,6 +89,12 @@ export class Project
 
   @Column(DataType.STRING(APARTMENT_COMMERCIAL.BUILDING_MAX_LENGTH))
   declare customerBuilding: string | null;
+
+  @Column(DataType.STRING(APARTMENT_COMMERCIAL.UNIT_STATUS_MAX_LENGTH))
+  declare unitStatus: string | null;
+
+  @Column(DataType.STRING(APARTMENT_COMMERCIAL.TAMA_LIST_MAX_LENGTH))
+  declare tamaApartments: string | null;
 
   @PrimaryKey
   @Default(DataType.UUIDV4)
@@ -208,6 +215,9 @@ export class Project
 
   @Column(DataType.STRING(FIELD_LENGTHS.PROJECT_NOTES))
   declare notes: string | null;
+
+  @Column(DataType.STRING(20))
+  declare phase: ProjectPhaseType | null;
 
   @CreatedAt
   declare createdAt: Date;

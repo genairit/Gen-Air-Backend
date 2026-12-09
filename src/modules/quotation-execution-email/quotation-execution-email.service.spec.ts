@@ -49,7 +49,7 @@ const setup = async () => {
   const task = {
     id: 'task-id',
     taskType: TASK_TYPES.QUOTATION,
-    status: TASK_STATUSES.PROPOSAL_SENT,
+    status: TASK_STATUSES.COMPLETED,
     projectId: 'project-id',
     project: { customer: { id: 'customer-id' } },
     customerId: null,
