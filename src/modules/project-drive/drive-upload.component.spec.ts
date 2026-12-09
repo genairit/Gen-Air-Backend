@@ -11,6 +11,7 @@ import { ProjectService } from '@Modules/project/project.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ProjectDriveController } from './project-drive.controller';
 import { DRIVE_UPLOAD_POLICY } from '@Constants/drive-upload.constant';
+import { ProjectDriveCheckService } from './project-drive-check.service';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { DriveTemplateFolderService } from '@Modules/drive-template-folder/drive-template-folder.service';
@@ -29,6 +30,7 @@ describe('Drive multipart upload enforcement', () => {
       providers: [
         { provide: EventEmitter2, useValue: { emitAsync } },
         ProjectDriveService,
+        { provide: ProjectDriveCheckService, useValue: {} },
         { provide: PublicationDestinationService, useValue: {} },
         {
           provide: ProjectService,

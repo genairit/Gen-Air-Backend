@@ -13,6 +13,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthService } from '@Modules/auth/auth.service';
 import { ProjectDriveService } from './project-drive.service';
 import { ProjectDriveController } from './project-drive.controller';
+import { ProjectDriveCheckService } from './project-drive-check.service';
 import { baselinePermissions } from '../../testing/authorization.fixture';
 import { driveConnectionResult } from '@Providers/google-drive/utilities/drive-connection.utility';
 import { DRIVE_CONNECTION_STATUS } from '@Providers/google-drive/constants/drive-connection.constant';
@@ -104,6 +105,7 @@ describe('Drive connection access', () => {
       controllers: [ProjectDriveController],
       providers: [
         { provide: EventEmitter2, useValue: { emitAsync: jest.fn() } },
+        { provide: ProjectDriveCheckService, useValue: {} },
         {
           provide: ProjectDriveService,
           useValue: {

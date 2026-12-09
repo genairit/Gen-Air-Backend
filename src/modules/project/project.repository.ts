@@ -557,6 +557,10 @@ export class ProjectRepository {
     return updatedCount > 0;
   }
 
+  async markDriveFolderLinked(id: string): Promise<void> {
+    await Project.update({ driveFolderLinked: true }, { where: { id } });
+  }
+
   async updateSharedDocumentFileId(
     id: string,
     sharedDocumentFileId: string | null,

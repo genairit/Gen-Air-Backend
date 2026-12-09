@@ -517,6 +517,24 @@ export class ProjectService {
     return this.getById(id);
   }
 
+  /** Links an existing Drive folder to a project that has none (validated like a folder chosen at creation). */
+  async linkExistingDriveFolder(
+    projectId: string,
+    reference: string,
+  ): Promise<void> {
+    const project = await this.getById(projectId);
+    if (project.driveFolderId) {
+      throw new ConflictException('לתיק כבר יש תיקיית Drive');
+    }
+    const folder = await this.driveLinkService.resolve(
+      reference,
+      project.parentProjectId,
+      projectId,
+    );
+    await this.setDriveFolderId(projectId, folder.id);
+    await this.projectRepository.markDriveFolderLinked(projectId);
+  }
+
   async setDriveFolderId(
     projectId: string,
     driveFolderId: string,
