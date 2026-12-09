@@ -38,6 +38,7 @@ import {
 import {
   SendCustomerQuotationDto,
   RecordCustomerDeliveryDto,
+  SendCustomerQuotationCopyDto,
   CustomerQuotationFollowUpDto,
   VerifyQuotationNondeliveryDto,
 } from './dto/quotation-customer-delivery.dto';
@@ -311,7 +312,7 @@ export class QuotationController {
   )
   sendToCustomer(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: SendCustomerQuotationDto,
+    @Body() input: SendCustomerQuotationCopyDto,
     @AuthenticatedUser() actor: IAuthorizedUser,
   ) {
     return this.delivery.send(
@@ -319,6 +320,7 @@ export class QuotationController {
       input.version,
       input.recipients ?? input.recipient ?? '',
       actor,
+      input.cc ?? [],
     );
   }
 

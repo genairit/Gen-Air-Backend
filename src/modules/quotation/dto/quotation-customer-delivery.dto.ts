@@ -5,6 +5,7 @@ import {
   Matches,
   IsString,
   MaxLength,
+  IsOptional,
   ValidateIf,
   ArrayMinSize,
   ArrayMaxSize,
@@ -37,6 +38,15 @@ export class SendCustomerQuotationDto extends QuotationVersionDto {
   @IsEmail({}, { each: true })
   @MaxLength(MAX_EMAIL_LENGTH, { each: true })
   declare recipients?: string[];
+}
+
+export class SendCustomerQuotationCopyDto extends SendCustomerQuotationDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_RECIPIENTS)
+  @IsEmail({}, { each: true })
+  @MaxLength(MAX_EMAIL_LENGTH, { each: true })
+  declare cc?: string[];
 }
 
 export class CustomerQuotationFollowUpDto extends QuotationVersionDto {
