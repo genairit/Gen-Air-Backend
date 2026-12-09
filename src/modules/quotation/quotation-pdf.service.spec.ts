@@ -9,6 +9,7 @@ import { QUOTATION_STATUS } from './constants/quotation.constant';
 import { authorizedUser } from '../../testing/authorization.fixture';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { quotationDocumentFixture } from '../../testing/quotation.fixture';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
@@ -74,6 +75,10 @@ beforeAll(async (): Promise<void> => {
         },
       },
       { provide: ProjectDriveService, useValue: drive },
+      {
+        provide: AppSettingService,
+        useValue: { getByKey: jest.fn().mockResolvedValue(null) },
+      },
     ],
   }).compile();
   state.service = module.get(QuotationPdfService);

@@ -1,6 +1,5 @@
 import {
   PAYMENT_TERM_LABELS,
-  QUOTATION_PDF_COMPANY,
   QUOTATION_PDF_SYSTEM_LABELS,
 } from './constants/quotation-pdf.constant';
 
@@ -22,9 +21,12 @@ import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { isOptionLine } from './utilities/quotation-option-line.utility';
 import { quotationView } from './utilities/quotation-calculation.utility';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
 import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
+import { resolveQuotationCompany } from './utilities/quotation-company.utility';
 import type { IQuotationDocument } from './interfaces/quotation-document.interface';
+import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
 import { PROJECT_DETAIL_FIELD_SETS } from '@Constants/project-detail-field-set.constant';
 import { PUBLICATION_POLICY } from '@Modules/quotation-publication/constants/publication.constant';
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
@@ -35,12 +37,16 @@ export class QuotationPdfSnapshotService {
     private readonly customers: CustomerService,
     private readonly projects: ProjectService,
     private readonly users: UserService,
+    private readonly settings: AppSettingService,
   ) {}
   private async context(
     quotation: IQuotationDocument,
     includeCustomerDetails: boolean,
     transaction?: Transaction,
   ) {
+    const company = resolveQuotationCompany(
+      (await this.settings.getByKey(APP_SETTING_KEYS.COMPANY))?.value,
+    );
     const [customer, project, salesAgent] = await Promise.all([
       includeCustomerDetails
         ? this.customers.getById(quotation.customerId, transaction)
@@ -72,7 +78,7 @@ export class QuotationPdfSnapshotService {
         timeZone: 'Asia/Jerusalem',
       }).format(new Date()),
       issuerName: quotation.issuerName,
-      company: QUOTATION_PDF_COMPANY,
+      company,
       recipient: {
         name: project?.customerName?.trim() || (customer?.name ?? ''),
         address: project?.customerAddress ?? customer?.address ?? null,
@@ -94,7 +100,7 @@ export class QuotationPdfSnapshotService {
           customer?.customerType === PROJECT_DETAIL_FIELD_SETS.PRIVATE_CLIENT
             ? 'מס׳ ת״ז:'
             : 'מס׳ חברה:',
-        vatFileNumber: QUOTATION_PDF_COMPANY.vatFileNumber,
+        vatFileNumber: company.vatFileNumber,
         salesAgent: salesAgent
           ? `${salesAgent.firstName} ${salesAgent.lastName}`.trim()
           : null,
