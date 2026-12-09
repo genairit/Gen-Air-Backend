@@ -32,6 +32,8 @@ import { PROJECT_DETAIL_FIELD_SETS } from '@Constants/project-detail-field-set.c
 import { PUBLICATION_POLICY } from '@Modules/quotation-publication/constants/publication.constant';
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
 
+const QUOTATION_VALID_DAYS = 30;
+
 @Injectable()
 export class QuotationPdfSnapshotService {
   constructor(
@@ -51,6 +53,14 @@ export class QuotationPdfSnapshotService {
     }
 
     return custom.length > 0 ? [...custom, ...standard.slice(1)] : standard;
+  }
+
+  /** Quotes are valid for 30 days from their date (prototype default note "תוקף ההצעה 30 יום"). */
+  private validUntil(date: string): string {
+    const until = new Date(`${date}T00:00:00Z`);
+    until.setUTCDate(until.getUTCDate() + QUOTATION_VALID_DAYS);
+
+    return new Intl.DateTimeFormat('he-IL', { timeZone: 'UTC' }).format(until);
   }
 
   private async context(
@@ -108,7 +118,7 @@ export class QuotationPdfSnapshotService {
         address: project?.address ?? null,
       },
       metadata: {
-        validUntil: null,
+        validUntil: this.validUntil(quotation.date),
         customerTaxId: customer?.taxId ?? null,
         customerTaxLabel:
           customer?.customerType === PROJECT_DETAIL_FIELD_SETS.PRIVATE_CLIENT
