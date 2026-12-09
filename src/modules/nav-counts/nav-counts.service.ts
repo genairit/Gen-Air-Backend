@@ -40,6 +40,7 @@ export class NavCountsService {
         count: () =>
           Quotation.count({
             where: {
+              archivedAt: null,
               status: {
                 [Op.in]: [
                   QUOTATION_STATUS.DRAFT,
@@ -52,7 +53,10 @@ export class NavCountsService {
       },
       projects: {
         permission: PERMISSIONS.PROJECTS_READ,
-        count: () => Project.count({ where: { parentProjectId: null } }),
+        count: () =>
+          Project.count({
+            where: { parentProjectId: null, archivedAt: null },
+          }),
       },
       customers: {
         permission: PERMISSIONS.CUSTOMERS_READ,

@@ -198,7 +198,15 @@ export class QuotationService {
     return this.repository.statusCounts(
       query.search ?? '',
       query.mine ? actorId : null,
+      query.archived === 'true',
     );
+  }
+  async setArchived(id: string, archived: boolean): Promise<void> {
+    if (!(await this.repository.setArchived(id, archived))) {
+      throw new ConflictException(
+        'לא ניתן להעביר לארכיון הצעה שממתינה לבדיקה או שאינה קיימת',
+      );
+    }
   }
   lifecycleLog(id: string): ReturnType<QuotationRepository['lifecycleLog']> {
     return this.repository.lifecycleLog(id);
@@ -240,6 +248,7 @@ export class QuotationService {
           ...query,
           projectId: null,
           mineUserId: query.mine ? actorId : null,
+          archived: query.archived === 'true',
         },
         cursor,
         transaction,
@@ -1405,6 +1414,11 @@ export class QuotationService {
     await this.transactions.run(async (transaction): Promise<void> => {
       const current = await this.document(id, transaction);
       this.assertVersion(current, input.version);
+      if (current.archivedAt) {
+        throw new ConflictException(
+          'ההצעה בארכיון – יש להחזיר אותה לפעילות לפני שינוי',
+        );
+      }
       if (
         current.status === QUOTATION_STATUS.APPROVED ||
         current.status === QUOTATION_STATUS.CANCELLED

@@ -1,5 +1,5 @@
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
-import { IsUUID, IsString, MaxLength, IsOptional } from 'class-validator';
+import { IsIn, IsUUID, IsString, MaxLength, IsOptional } from 'class-validator';
 
 export class GetProjectCountsByFilterDto {
   @IsOptional()
@@ -14,4 +14,9 @@ export class GetProjectCountsByFilterDto {
   @IsOptional()
   @IsUUID()
   declare managerId?: string;
+
+  /** 'true' also lists archived projects. */
+  @IsOptional()
+  @IsIn(['true'])
+  declare archived?: 'true';
 }

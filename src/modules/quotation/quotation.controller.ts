@@ -373,6 +373,20 @@ export class QuotationController {
       actor.id,
     );
   }
+  @Post(':id/archive')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_UPDATE)
+  async archive(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.service.setArchived(id, true);
+  }
+
+  @Post(':id/unarchive')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.QUOTATIONS_UPDATE)
+  async unarchive(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.service.setArchived(id, false);
+  }
+
   @Patch(':id/customer-follow-up')
   @RequirePermissions(
     PERMISSIONS.QUOTATIONS_READ,

@@ -577,6 +577,15 @@ export class ProjectRepository {
     return updatedCount > 0;
   }
 
+  async setArchived(id: string, archived: boolean): Promise<boolean> {
+    const [updatedCount] = await Project.update(
+      { archivedAt: archived ? new Date() : null },
+      { where: { id, parentProjectId: null } },
+    );
+
+    return updatedCount > 0;
+  }
+
   async softDelete(id: string, transaction?: Transaction): Promise<boolean> {
     const deletedCount = await Project.destroy({ where: { id }, transaction });
 
@@ -611,6 +620,7 @@ export class ProjectRepository {
   private buildFilterWhere(filter: IProjectFilter): WhereOptions<Project>[] {
     return [
       { parentProjectId: filter.parentProjectId },
+      ...(filter.archived ? [] : [{ archivedAt: null }]),
       ...whereWhenPresent(filter.stageId, (stageId) => ({ stageId })),
       ...whereWhenPresent(filter.projectTypeId, (projectTypeId) => ({
         projectTypeId,

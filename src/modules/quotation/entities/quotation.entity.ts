@@ -73,6 +73,8 @@ export class Quotation
   declare saleType: SaleTypeType | null;
   @Column({ type: DataType.DATE, allowNull: true })
   declare remindAt: Date | null;
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare archivedAt: Date | null;
   @Column({ type: DataType.DECIMAL(7, 4), allowNull: false, defaultValue: 0 })
   declare developerPercent: string;
   @Column({

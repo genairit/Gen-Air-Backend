@@ -184,6 +184,12 @@ export class ProjectService {
     return projectWithReason;
   }
 
+  async setArchived(id: string, archived: boolean): Promise<void> {
+    if (!(await this.projectRepository.setArchived(id, archived))) {
+      throw new NotFoundException('Project not found');
+    }
+  }
+
   async getByFilter(
     filter: GetProjectsByFilterDto,
   ): Promise<ICursorPage<TProjectRead>> {
@@ -197,6 +203,7 @@ export class ProjectService {
         search: filter.search ?? null,
         stageId: filter.stageId ?? null,
         projectTypeId: filter.projectTypeId ?? null,
+        archived: filter.archived === 'true',
       },
       toCursorBatch(filter),
       filter.nameSort,
@@ -224,6 +231,7 @@ export class ProjectService {
       parentProjectId: null,
       search: filter.search ?? null,
       projectTypeId: filter.projectTypeId ?? null,
+      archived: filter.archived === 'true',
     });
 
     return toProjectStageCounts(stageCounts);

@@ -20,6 +20,8 @@ export class GetQuotationsDto {
   @IsOptional() @IsIn(QUOTATION_STATUSES) declare status?: TQuotationStatus;
   /** 'true' limits the list to quotations the caller created or is the sales agent of. */
   @IsOptional() @IsIn(['true']) declare mine?: 'true';
+  /** 'true' also lists archived quotations. */
+  @IsOptional() @IsIn(['true']) declare archived?: 'true';
   @IsOptional() @IsString() @MaxLength(2000) declare batchCursor?: string;
   @IsOptional()
   @Type(() => Number)
