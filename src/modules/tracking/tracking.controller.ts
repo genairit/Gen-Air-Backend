@@ -1,6 +1,7 @@
-import { Get, Controller } from '@nestjs/common';
+import { GetTrackingDto } from './get-tracking.dto';
 import { TrackingService } from './tracking.service';
 import type { ITracking } from './tracking.interface';
+import { Get, Query, Controller } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
@@ -13,7 +14,7 @@ export class TrackingController {
 
   @Get()
   @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
-  get(): Promise<ITracking> {
-    return this.service.get();
+  get(@Query() query: GetTrackingDto): Promise<ITracking> {
+    return this.service.get(query);
   }
 }

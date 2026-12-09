@@ -2,6 +2,7 @@ import { IUser } from '@Modules/user/interfaces/user.interface';
 import type { ClientKindType } from '../constants/client-kind.constant';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
+import type { SaleTypeType } from '@Modules/quotation/constants/sale-type.constant';
 import { PrioritySyncStatusType } from '../constants/priority-sync-status.constant';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
 import { ICustomerContact } from '@Modules/customer-contact/interfaces/customer-contact.interface';
@@ -22,6 +23,7 @@ export interface ICustomer {
   contactName: string | null;
   prioritySyncAttempts: number;
   prioritySyncedAt: Date | null;
+  saleType?: SaleTypeType | null;
   primaryContactId?: string | null;
   prioritySyncError: string | null;
   primaryContact?: ICustomerContact;
@@ -67,10 +69,10 @@ export type TCustomerCreationAttributes = Pick<
   ICustomer,
   TCustomerEditableField | 'createdById'
 > &
-  Partial<Pick<ICustomer, 'primaryContactId'>>;
+  Partial<Pick<ICustomer, 'primaryContactId' | 'saleType'>>;
 
 export type TCustomerUpdateAttributes = Partial<
-  Pick<ICustomer, TCustomerEditableField | 'primaryContactId'>
+  Pick<ICustomer, TCustomerEditableField | 'primaryContactId' | 'saleType'>
 >;
 
 export interface ICustomerDuplicate {

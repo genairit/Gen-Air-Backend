@@ -73,6 +73,7 @@ export interface IProject
   projectTypeId: string;
   deletedAt: Date | null;
   hasOwnLighting: boolean;
+  archivedAt?: Date | null;
   parentProject?: IProject;
   customerId: string | null;
   priorityId: string | null;
@@ -115,6 +116,8 @@ export interface IProjectWaitingReason {
 export type TProjectRead = IProject & IProjectWaitingReason;
 
 export interface IProjectFilter {
+  /** true also lists archived top-level projects; otherwise they are hidden. */
+  archived?: boolean;
   search: string | null;
   stageId: string | null;
   projectIds: string[] | null;

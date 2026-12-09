@@ -228,6 +228,9 @@ export class Project
   @DeletedAt
   declare deletedAt: Date | null;
 
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare archivedAt: Date | null;
+
   @BelongsTo(() => ProjectType)
   declare projectType?: ProjectType;
 

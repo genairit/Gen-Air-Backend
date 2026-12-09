@@ -198,7 +198,15 @@ export class QuotationService {
     return this.repository.statusCounts(
       query.search ?? '',
       query.mine ? actorId : null,
+      query.archived === 'true',
     );
+  }
+  async setArchived(id: string, archived: boolean): Promise<void> {
+    if (!(await this.repository.setArchived(id, archived))) {
+      throw new ConflictException(
+        'לא ניתן להעביר לארכיון הצעה שממתינה לבדיקה או שאינה קיימת',
+      );
+    }
   }
   lifecycleLog(id: string): ReturnType<QuotationRepository['lifecycleLog']> {
     return this.repository.lifecycleLog(id);
@@ -240,6 +248,7 @@ export class QuotationService {
           ...query,
           projectId: null,
           mineUserId: query.mine ? actorId : null,
+          archived: query.archived === 'true',
         },
         cursor,
         transaction,
@@ -486,6 +495,11 @@ export class QuotationService {
     );
     const payment = customerPaymentSnapshot(customer);
     await this.validateProject(input.customerId, input.projectId, transaction);
+    const defaults = await this.repository.saleTypeContext(
+      customer.id,
+      input.projectId ?? null,
+      transaction,
+    );
     const id = randomUUID();
     const configuration = await this.rules.configuration(transaction);
     const date = new Date().toISOString().slice(0, 10);
@@ -509,13 +523,10 @@ export class QuotationService {
         ...payment,
         paymentTermsNote: '',
         saleType: defaultSaleType({
-          ...(await this.repository.saleTypeContext(
-            customer.id,
-            input.projectId ?? null,
-            transaction,
-          )),
+          ...defaults,
           clientKind: customer.clientKind,
         }),
+        developerPercent: defaults?.developerPercent ?? '0',
         discountPercent: '0',
         targetPretaxAmount: null,
         vatRate: DEFAULT_VAT_RATE,
@@ -1405,6 +1416,16 @@ export class QuotationService {
     await this.transactions.run(async (transaction): Promise<void> => {
       const current = await this.document(id, transaction);
       this.assertVersion(current, input.version);
+      if (await this.repository.projectIsDone(id, transaction)) {
+        throw new ConflictException(
+          'הפרויקט הסתיים – אי אפשר לשנות את ההצעה או ההזמנה',
+        );
+      }
+      if (current.archivedAt) {
+        throw new ConflictException(
+          'ההצעה בארכיון – יש להחזיר אותה לפעילות לפני שינוי',
+        );
+      }
       if (
         current.status === QUOTATION_STATUS.APPROVED ||
         current.status === QUOTATION_STATUS.CANCELLED

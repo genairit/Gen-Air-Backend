@@ -209,7 +209,7 @@ export class QuotationRepository {
       throw new Error('Quotation database unavailable');
     }
     return database.query(
-      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
+      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($archived::boolean OR q.archived_at IS NULL) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
       {
         model: Quotation,
         mapToModel: true,
@@ -218,6 +218,7 @@ export class QuotationRepository {
           projectId: query.projectId,
           status: query.status ?? null,
           mine: query.mineUserId ?? null,
+          archived: query.archived ?? false,
           search: toContainsPattern((query.search ?? '').trim()),
           cursorDate: cursor?.updatedAt ?? null,
           cursorId: cursor?.id ?? null,
@@ -229,6 +230,7 @@ export class QuotationRepository {
   async statusCounts(
     search: string,
     mineUserId: string | null = null,
+    archived = false,
   ): Promise<IQuotationStatusCounts> {
     const database = Quotation.sequelize;
     if (!database) {
@@ -236,12 +238,13 @@ export class QuotationRepository {
     }
 
     const [counts] = await database.query<IQuotationStatusCounts>(
-      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine)`,
+      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($archived::boolean OR q.archived_at IS NULL)`,
       {
         type: QueryTypes.SELECT,
         bind: {
           search: toContainsPattern(search.trim()),
           mine: mineUserId,
+          archived,
           draft: QUOTATION_STATUS.DRAFT,
           review: QUOTATION_STATUS.REVIEW,
           approved: QUOTATION_STATUS.APPROVED,
@@ -290,26 +293,39 @@ export class QuotationRepository {
     customerId: string,
     projectId: string | null,
     transaction: Transaction,
-  ): Promise<{ lastSaleType: string | null; isBuildingProject: boolean }> {
+  ): Promise<{
+    lastSaleType: string | null;
+    customerSaleType: string | null;
+    isBuildingProject: boolean;
+    developerPercent: string;
+  }> {
     const database = Quotation.sequelize;
     if (!database) {
       throw new Error('Quotation database unavailable');
     }
     const [row] = await database.query<{
       lastSaleType: string | null;
+      customerSaleType: string | null;
       isBuildingProject: boolean | null;
+      developerPercent: string | null;
     }>(
-      `SELECT (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
+      `SELECT (SELECT sale_type FROM customers WHERE id = $customerId) AS "customerSaleType",
+              (SELECT sale_type FROM quotations WHERE customer_id = $customerId AND sale_type IS NOT NULL
                 ORDER BY updated_at DESC LIMIT 1) AS "lastSaleType",
               (SELECT p.parent_project_id IS NOT NULL OR COALESCE(pt.can_have_apartments, false)
                  FROM projects p LEFT JOIN project_types pt ON pt.id = p.project_type_id
-                WHERE p.id = $projectId) AS "isBuildingProject"`,
+                WHERE p.id = $projectId) AS "isBuildingProject",
+              (SELECT LEAST(COALESCE(p.developer_profit_pct, parent.developer_profit_pct, 0), 99.99)::text
+                 FROM projects p LEFT JOIN projects parent ON parent.id = p.parent_project_id
+                WHERE p.id = $projectId) AS "developerPercent"`,
       { bind: { customerId, projectId }, type: QueryTypes.SELECT, transaction },
     );
 
     return {
       lastSaleType: row?.lastSaleType ?? null,
+      customerSaleType: row?.customerSaleType ?? null,
       isBuildingProject: row?.isBuildingProject === true,
+      developerPercent: row?.developerPercent ?? '0',
     };
   }
 
@@ -335,6 +351,32 @@ export class QuotationRepository {
   }
 
   /** The quote's own history (prototype "יומן"): every lifecycle step with who, when, version and reason. */
+  /** A quotation of a finished project (prototype projDone: the project or its building is done) is locked. */
+  async projectIsDone(id: string, transaction?: Transaction): Promise<boolean> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    const rows = await database.query(
+      `SELECT 1 FROM quotation_projects qp
+         JOIN projects p ON p.id = qp.project_id
+         LEFT JOIN projects parent ON parent.id = p.parent_project_id
+        WHERE qp.quotation_id = $id AND (p.phase = 'done' OR parent.phase = 'done') LIMIT 1`,
+      { bind: { id }, type: QueryTypes.SELECT, transaction },
+    );
+
+    return rows.length > 0;
+  }
+  /** Archive / restore without touching the version: false when the quotation is missing or waits for review. */
+  async setArchived(id: string, archived: boolean): Promise<boolean> {
+    const database = Quotation.sequelize;
+    if (!database) throw new Error('Quotation database unavailable');
+    const [rows] = await database.query(
+      `UPDATE quotations SET archived_at = CASE WHEN $archived::boolean THEN now() ELSE NULL END
+        WHERE id = $id AND deleted_at IS NULL AND status <> 'review' RETURNING id`,
+      { bind: { id, archived } },
+    );
+
+    return Array.isArray(rows) && rows.length > 0;
+  }
   async lifecycleLog(id: string): Promise<IQuotationLogEntry[]> {
     const database = Quotation.sequelize;
     if (!database) {

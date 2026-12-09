@@ -138,6 +138,20 @@ export class ProjectController {
     return this.projectService.updateForActor(id, changes, editor);
   }
 
+  @Post(':id/archive')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
+  archive(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.projectService.setArchived(id, true);
+  }
+
+  @Post(':id/unarchive')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
+  unarchive(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.projectService.setArchived(id, false);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions(PERMISSIONS.PROJECTS_DELETE)

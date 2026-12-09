@@ -3,6 +3,7 @@ const CUSTOMER_FIELD_LABELS: Record<string, string> = {
   taxId: 'ח.פ / ת.ז',
   address: 'כתובת',
   clientKind: 'סוג לקוח',
+  saleType: 'תנאי מכירה ברירת מחדל',
   paymentTerms: 'תנאי תשלום',
   paymentSchedule: 'לוח תשלומים',
   phone: 'טלפון',

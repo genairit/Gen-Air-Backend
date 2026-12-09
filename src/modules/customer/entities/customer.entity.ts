@@ -34,6 +34,7 @@ import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import type { ClientKindType } from '../constants/client-kind.constant';
 import type { PaymentTermsType } from '@Constants/payment-terms.constant';
 import type { IPaymentStage } from '@Interfaces/payment-configuration.interface';
+import type { SaleTypeType } from '@Modules/quotation/constants/sale-type.constant';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
 
 @Table({
@@ -75,6 +76,9 @@ export class Customer
 
   @Column({ allowNull: true, type: DataType.STRING(20) })
   declare clientKind: ClientKindType | null;
+
+  @Column({ allowNull: true, type: DataType.STRING(20) })
+  declare saleType: SaleTypeType | null;
 
   @Column({
     allowNull: false,
