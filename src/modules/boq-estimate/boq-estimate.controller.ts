@@ -37,6 +37,7 @@ import {
 import { BOQ_XLSX_MIME } from './boq-estimate.constant';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
+import { BoqEstimateTaskService } from './boq-estimate-task.service';
 import { BoqEstimateExportService } from './boq-estimate-export.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
@@ -52,6 +53,7 @@ export class BoqEstimateController {
     private readonly exporter: BoqEstimateExportService,
     private readonly quotationProducer: BoqEstimateQuotationService,
     private readonly driveSaver: BoqEstimateDriveService,
+    private readonly taskOpener: BoqEstimateTaskService,
   ) {}
 
   @Get('boq-estimate/settings')
@@ -115,7 +117,18 @@ export class BoqEstimateController {
     @Body() input: SaveBoqEstimateDto,
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IBoqEstimate> {
-    return this.service.create(projectId, input, user);
+    return this.createWithTask(projectId, input, user);
+  }
+
+  private async createWithTask(
+    projectId: string,
+    input: SaveBoqEstimateDto,
+    user: IAuthorizedUser,
+  ): Promise<IBoqEstimate> {
+    const created = await this.service.create(projectId, input, user);
+    await this.taskOpener.open(projectId, input.name, user);
+
+    return created;
   }
 
   @Get('boq-estimates/:id')
