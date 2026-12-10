@@ -11,6 +11,7 @@ import { CustomerService } from '@Modules/customer/customer.service';
 import { quotationDocumentFixture } from '../../testing/quotation.fixture';
 import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
+import { UserProfileService } from '@Modules/user-profile/user-profile.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import type { IPublicationSnapshot } from '@Modules/quotation-publication/interfaces/publication.interface';
 
@@ -59,12 +60,18 @@ const state: {
   snapshots: QuotationPdfSnapshotService | null;
 } = { service: null, snapshots: null };
 
+const signatureOf = jest.fn().mockResolvedValue(null);
+
 beforeAll(async (): Promise<void> => {
   const module = await Test.createTestingModule({
     providers: [
       QuotationPdfService,
       QuotationPdfSnapshotService,
       { provide: ConfigService, useValue: config },
+      {
+        provide: UserProfileService,
+        useValue: { signatureOf },
+      },
       { provide: QuotationService, useValue: quotation },
       { provide: CustomerService, useValue: customers },
       { provide: ProjectService, useValue: projects },
@@ -139,6 +146,13 @@ it('returns a named downloadable PDF without loading a project or uploading when
     expect.any(URL),
     expect.objectContaining({ method: 'POST' }),
   );
+});
+
+it('sends the issuer signature from the creator profile to the worker', async (): Promise<void> => {
+  signatureOf.mockResolvedValueOnce({ text: 'בברכה, דנה', imageUrl: null });
+  await exportPdf();
+  expect(signatureOf).toHaveBeenCalledWith(document.createdById);
+  expect(JSON.stringify(workerPayload())).toContain('בברכה, דנה');
 });
 
 it('uses the canonical primary project name rather than its code without Drive publication', async (): Promise<void> => {

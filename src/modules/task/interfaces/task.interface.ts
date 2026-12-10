@@ -25,6 +25,9 @@ export interface ICaseChecklistItem {
   due?: string | null;
   /** One of the editable item stages (settings `itemStages`), e.g. "גבייה". */
   stage?: string | null;
+  /** Set when the item is ticked: date (YYYY-MM-DD) and who. */
+  doneAt?: string | null;
+  doneBy?: string | null;
 }
 
 export interface ITask {

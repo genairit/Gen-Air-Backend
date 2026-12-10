@@ -25,6 +25,7 @@ export interface IQuotation {
   createdById: string;
   updatedById: string;
   /** Text printed for the customer before the standard terms. */
+  title: string;
   customerNote: string;
   internalNotes: string;
   deletedAt: Date | null;

@@ -35,6 +35,7 @@ import { ProjectExecutionModule } from '@Modules/project-execution/project-execu
 import { EngineeringDrawingModule } from '@Modules/engineering-drawing/engineering-drawing.module';
 import { EngineeringEstimateModule } from '@Modules/engineering-estimate/engineering-estimate.module';
 import { DriveTemplateFolderModule } from '@Modules/drive-template-folder/drive-template-folder.module';
+import { EngineeringReferenceModule } from '@Modules/engineering-reference/engineering-reference.module';
 import { ProjectQuestionnaireModule } from '@Modules/project-questionnaire/project-questionnaire.module';
 import { CataloguePriceChangeModule } from '@Modules/catalogue-price-change/catalogue-price-change.module';
 import { ProjectStageTransitionModule } from '@Modules/project-stage-transition/project-stage-transition.module';
@@ -65,6 +66,7 @@ import { QuotationExecutionEmailModule } from '@Modules/quotation-execution-emai
     ProjectStageTransitionModule,
     ActivityLogModule,
     AppSettingModule,
+    EngineeringReferenceModule,
     NavCountsModule,
     TrashModule,
     TrackingModule,

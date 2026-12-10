@@ -124,6 +124,30 @@ export class BoqEstimateExportService {
       sheet.getColumn(6).numFmt = '#,##0.00';
     }
 
+    const list =
+      estimate.data.frozenPrices ?? (await this.estimates.settings()).prices;
+    const priceSheet = book.addWorksheet('מחירון', {
+      views: [{ rightToLeft: true }],
+    });
+    priceSheet.columns = [
+      { header: 'קוד', width: 14 },
+      { header: 'תיאור', width: 60 },
+      { header: 'יחידה', width: 8 },
+      { header: 'מחיר', width: 14 },
+      { header: 'קטגוריה', width: 20 },
+    ];
+    priceSheet.getRow(1).font = { bold: true };
+    list.forEach((item) =>
+      priceSheet.addRow([
+        item.code,
+        item.description,
+        item.unit,
+        Number(estimate.data.projPrices?.[item.code] ?? item.price),
+        item.category,
+      ]),
+    );
+    priceSheet.getColumn(4).numFmt = '#,##0.00';
+
     const buffer = Buffer.from(await book.xlsx.writeBuffer());
     const safe = estimate.name.replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'boq';
 

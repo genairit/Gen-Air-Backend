@@ -37,6 +37,12 @@ describe('trash on PostgreSQL', () => {
       'CREATE TABLE tasks (id uuid PRIMARY KEY, title text, customer_id uuid, project_id uuid, deleted_at timestamptz)',
     );
     await run(
+      'CREATE TABLE customer_contacts (id uuid PRIMARY KEY, name text, customer_id uuid, deleted_at timestamptz)',
+    );
+    await run(
+      'CREATE TABLE project_boq_estimates (id uuid PRIMARY KEY, name text, project_id uuid, deleted_at timestamptz)',
+    );
+    await run(
       "INSERT INTO customers VALUES ($a, 'אלון', '2026-12-01'), ($b, 'דנה', NULL)",
       { a: deletedCustomer, b: liveCustomer },
     );
@@ -100,5 +106,32 @@ describe('trash on PostgreSQL', () => {
       .database()
       .query('SELECT version FROM quotations', { type: 'SELECT' as never });
     expect(restored).toEqual({ version: 5 });
+  });
+
+  it('lists and restores a deleted contact and BOQ estimate', async () => {
+    const contact = randomUUID();
+    const boq = randomUUID();
+    await run(
+      "INSERT INTO customer_contacts VALUES ($c, 'יוסי כהן', NULL, '2026-12-07')",
+      { c: contact },
+    );
+    await run(
+      "INSERT INTO project_boq_estimates VALUES ($b, 'כתב כמויות א', NULL, '2026-12-08')",
+      { b: boq },
+    );
+    const service = new TrashService(postgres.database());
+
+    const kinds = (await service.list())
+      .filter((entry) => [contact, boq].includes(entry.id))
+      .map((entry) => [entry.kind, entry.title]);
+    expect(kinds).toEqual([
+      ['boq', 'כתב כמויות א'],
+      ['contact', 'יוסי כהן'],
+    ]);
+    await service.restore('contact', contact);
+    await service.restore('boq', boq);
+    expect(
+      (await service.list()).some((entry) => [contact, boq].includes(entry.id)),
+    ).toBe(false);
   });
 });

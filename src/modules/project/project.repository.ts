@@ -44,6 +44,7 @@ import { CUSTOMER_SEARCH_INCLUDE } from './constants/project-include.constant';
 import { toContainsPattern, whereWhenPresent } from '@Utilities/query.utility';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
 import { ProjectStage } from '@Modules/project-stage/entities/project-stage.entity';
+import type { IApartmentSearchHit } from './interfaces/apartment-search-hit.interface';
 import { ProjectMember } from '@Modules/project-member/entities/project-member.entity';
 import { rethrowProjectWriteConflict } from './utilities/project-write-conflict.utility';
 import { BUILDING_INHERITANCE_ATTRIBUTES } from './constants/project-inheritance.constant';
@@ -469,6 +470,9 @@ export class ProjectRepository {
       attributes: {
         include: [
           this.buildApartmentCountAttribute(),
+          this.buildCollectedPercentAttribute(),
+          this.buildOrderTotalAttribute(),
+          this.buildPaidTotalAttribute(),
           [Sequelize.col('customer.name'), 'linkedCustomerName'],
         ],
       },
@@ -617,13 +621,49 @@ export class ProjectRepository {
     ];
   }
 
+  /** Sum of the building's developer orders (NULL when it has none). */
+  private buildOrderTotalAttribute(): [Literal, string] {
+    return [
+      Sequelize.literal(
+        '(SELECT SUM(o.amount)::float FROM project_developer_orders AS o WHERE o.project_id = "Project"."id" AND o.deleted_at IS NULL)',
+      ),
+      'orderTotal',
+    ];
+  }
+
+  /** Sum of the amounts paid on the building's bills (NULL when it has no bill). */
+  private buildPaidTotalAttribute(): [Literal, string] {
+    return [
+      Sequelize.literal(
+        '(SELECT SUM(COALESCE(b.paid_amount, 0))::float FROM project_bills AS b WHERE b.project_id = "Project"."id" AND b.deleted_at IS NULL)',
+      ),
+      'paidTotal',
+    ];
+  }
+
+  /** Share of the collection milestones already reached (NULL when the project has none). */
+  private buildCollectedPercentAttribute(): [Literal, string] {
+    return [
+      Sequelize.literal(
+        '(SELECT SUM(CASE WHEN m.is_reached THEN m.percent ELSE 0 END)::float FROM project_payment_milestones AS m WHERE m.project_id = "Project"."id")',
+      ),
+      'collectedPercent',
+    ];
+  }
+
   private buildFilterWhere(filter: IProjectFilter): WhereOptions<Project>[] {
     return [
       { parentProjectId: filter.parentProjectId },
       ...(filter.archived ? [] : [{ archivedAt: null }]),
       ...whereWhenPresent(filter.stageId, (stageId) => ({ stageId })),
       ...whereWhenPresent(filter.projectTypeId, (projectTypeId) => ({
-        projectTypeId,
+        projectTypeId: projectTypeId.includes(',')
+          ? { [Op.in]: projectTypeId.split(',') }
+          : projectTypeId,
+      })),
+      ...whereWhenPresent(filter.phase, (phase) => ({
+        // A project with no phase set counts as "not started" (as the cards show it).
+        phase: phase === 'not_started' ? { [Op.or]: [phase, null] } : phase,
       })),
       ...whereWhenPresent(filter.projectIds, (projectIds) => ({
         id: { [Op.in]: projectIds },
@@ -632,6 +672,39 @@ export class ProjectRepository {
         this.buildSearchWhere(search),
       ),
     ];
+  }
+
+  /** Apartments (child projects) whose name or tenant matches, with the building they belong to. */
+  async searchApartments(
+    search: string,
+    limit: number,
+  ): Promise<IApartmentSearchHit[]> {
+    const pattern = toContainsPattern(search);
+    const rows = await Project.findAll({
+      attributes: ['id', 'name', 'customerName', 'customerApartment'],
+      where: {
+        parentProjectId: { [Op.ne]: null },
+        archivedAt: null,
+        [Op.or]: [
+          { name: { [Op.iLike]: pattern } },
+          { customerName: { [Op.iLike]: pattern } },
+          { customerApartment: { [Op.iLike]: pattern } },
+        ],
+      },
+      include: [
+        { model: Project, as: 'parentProject', attributes: ['id', 'name'] },
+      ],
+      order: [['name', 'ASC']],
+      limit,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      tenantName: row.customerName,
+      buildingId: row.parentProject?.id ?? '',
+      buildingName: row.parentProject?.name ?? '',
+    }));
   }
 
   private buildSearchWhere(search: string): WhereOptions<Project> {

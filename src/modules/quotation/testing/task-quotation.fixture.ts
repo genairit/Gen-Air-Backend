@@ -250,9 +250,9 @@ export class TaskQuotationFixture {
       ],
     });
     await this.database().query(`CREATE ROLE anon;CREATE ROLE authenticated;
-      CREATE TABLE customers(id uuid PRIMARY KEY,name text,deleted_at timestamptz,payment_terms text,payment_schedule jsonb NOT NULL DEFAULT '[]');
+      CREATE TABLE customers(id uuid PRIMARY KEY,name text,deleted_at timestamptz,payment_terms text,sale_type text,payment_schedule jsonb NOT NULL DEFAULT '[]');
       CREATE TABLE project_types(id uuid PRIMARY KEY,can_have_apartments boolean, detail_field_set text);
-      CREATE TABLE projects(id uuid PRIMARY KEY,customer_id uuid,deleted_at timestamptz,name text,code text,parent_project_id uuid,project_type_id uuid,customer_apartment text,customer_floor integer,customer_name text);
+      CREATE TABLE projects(id uuid PRIMARY KEY,customer_id uuid,deleted_at timestamptz,name text,code text,parent_project_id uuid,project_type_id uuid,customer_apartment text,customer_floor integer,customer_name text,developer_profit_pct numeric);
       CREATE TABLE tasks(id uuid PRIMARY KEY,title text,task_type text,project_id uuid,customer_id uuid,deleted_at timestamptz);
       CREATE TABLE fixture_users(id uuid PRIMARY KEY);
       CREATE TABLE engineering_estimate_revisions(estimate_id uuid,version integer,quotation_id uuid,approved_at timestamptz,sketch_pdf bytea NOT NULL);
@@ -271,7 +271,7 @@ export class TaskQuotationFixture {
     await QuotationItem.sync();
     await QuotationProject.sync();
     await this.database().query(
-      `CREATE TABLE IF NOT EXISTS quotation_customer_deliveries (quotation_id uuid, source_version integer)`,
+      `CREATE TABLE IF NOT EXISTS quotation_customer_deliveries (quotation_id uuid, source_version integer, sent_at timestamptz DEFAULT now(), follow_up_at timestamptz DEFAULT now() + interval '3 days', accepted_at timestamptz)`,
     );
     await this.database().query(
       `CREATE TABLE quotation_lifecycle_events (id uuid,quotation_id uuid,action text,from_status text,to_status text,actor_id uuid,actor_name text,occurred_at timestamptz,quotation_version integer,reason text,evidence jsonb)`,

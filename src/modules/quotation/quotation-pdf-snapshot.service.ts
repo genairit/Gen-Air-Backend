@@ -1,4 +1,10 @@
 import {
+  CREDIT_SKU,
+  QUOTATION_KIND,
+  QUOTATION_STATUS,
+} from './constants/quotation.constant';
+
+import {
   PAYMENT_TERM_LABELS,
   QUOTATION_PDF_SYSTEM_LABELS,
 } from './constants/quotation-pdf.constant';
@@ -18,10 +24,15 @@ import {
   quotationLineUnitPrice,
 } from './utilities/quotation-line-price.utility';
 
+import {
+  quotationUnitLine,
+  quotationCancelReason,
+  quotationContactLines,
+} from './utilities/quotation-document-party.utility';
+
 import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '@Modules/user/user.service';
-import { QUOTATION_KIND } from './constants/quotation.constant';
 import defaultTerms from './constants/quotation-pdf-terms.json';
 import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
@@ -32,6 +43,7 @@ import { salePaymentLines } from './utilities/quotation-sale-type.utility';
 import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
 import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
+import { UserProfileService } from '@Modules/user-profile/user-profile.service';
 import { resolveQuotationCompany } from './utilities/quotation-company.utility';
 import type { IQuotationDocument } from './interfaces/quotation-document.interface';
 import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
@@ -48,6 +60,7 @@ export class QuotationPdfSnapshotService {
     private readonly customers: CustomerService,
     private readonly projects: ProjectService,
     private readonly users: UserService,
+    private readonly profiles: UserProfileService,
     private readonly settings: AppSettingService,
   ) {}
   /** The sale type's own paragraph leads (prototype: it replaces the default first payment line), then custom terms. */
@@ -83,7 +96,7 @@ export class QuotationPdfSnapshotService {
       (await this.settings.getByKey(APP_SETTING_KEYS.QUOTE_TERMS))?.value,
       defaultTerms,
     );
-    const [customer, project, salesAgent] = await Promise.all([
+    const [customer, project, salesAgent, issuerSignature] = await Promise.all([
       includeCustomerDetails
         ? this.customers.getById(quotation.customerId, transaction)
         : Promise.resolve(null),
@@ -96,6 +109,7 @@ export class QuotationPdfSnapshotService {
             transaction,
           )
         : Promise.resolve(null),
+      this.profiles.signatureOf(quotation.createdById),
     ]);
     const paymentTerms = [
       ...(quotation.paymentTerms
@@ -117,6 +131,8 @@ export class QuotationPdfSnapshotService {
         timeZone: 'Asia/Jerusalem',
       }).format(new Date()),
       issuerName: quotation.issuerName,
+      ...(quotation.title?.trim() && { subtitle: quotation.title.trim() }),
+      issuerSignature,
       company,
       recipient: {
         name: project?.customerName?.trim() || (customer?.name ?? ''),
@@ -127,11 +143,19 @@ export class QuotationPdfSnapshotService {
         phone:
           project?.customerPhone ?? customer?.primaryContact?.phone ?? null,
         customerNumber: customer?.priorityId ?? null,
+        ...quotationContactLines(
+          customer?.primaryContact,
+          project?.customerName?.trim() || customer?.name || '',
+        ),
       },
       project: {
         name: project?.name ?? null,
         address: project?.address ?? null,
+        unit: quotationUnitLine(project),
       },
+      ...(quotation.status === QUOTATION_STATUS.CANCELLED && {
+        cancelled: { reason: quotationCancelReason(quotation) },
+      }),
       metadata: {
         validUntil: this.validUntil(quotation.date),
         customerTaxId: customer?.taxId ?? null,
@@ -237,6 +261,9 @@ export class QuotationPdfSnapshotService {
               capacityBtu: item.capacityBtu,
               ...(isOptionLine(item.quantity, unitPrice) && {
                 isOption: true,
+              }),
+              ...((item.sku === CREDIT_SKU || isStandardCredit(item)) && {
+                isCredit: true,
               }),
             };
           }),

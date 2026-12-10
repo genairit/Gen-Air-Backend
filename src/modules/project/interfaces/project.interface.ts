@@ -88,13 +88,20 @@ export interface IProject
   prioritySyncedAt: Date | null;
   tenantSheetUrl: string | null;
   phase: ProjectPhaseType | null;
+  isTama: boolean;
+  tamaNotes: string | null;
+  caseHandlerId: string | null;
+  billingHandlerId: string | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
+  collectionStage?: string | null;
   customerBuilding: string | null;
+  collectionHandler?: string | null;
   developerProfitPct: string | null;
   linkedCustomerName?: string | null;
   developerAgreedPrice: string | null;
   sharedDocumentFileId: string | null;
+  collectionFollowUpOn?: string | null;
   developerPaymentTerms: string | null;
   developerRetentionTerms: string | null;
   developerInsuranceTerms: string | null;
@@ -123,6 +130,7 @@ export interface IProjectFilter {
   projectIds: string[] | null;
   projectTypeId: string | null;
   parentProjectId: string | null;
+  phase?: ProjectPhaseType | null;
 }
 
 export type TProjectCreationAttributes = IProjectCustomerDetails &
@@ -153,6 +161,8 @@ export type TProjectCreationAttributes = IProjectCustomerDetails &
       | 'tamaApartments'
       | 'developerProfitPct'
       | 'developerAgreedPrice'
+      | 'isTama'
+      | 'tamaNotes'
     >
   >;
 
@@ -181,6 +191,8 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'developerAgreedPrice'
         | 'notes'
         | 'phase'
+        | 'isTama'
+        | 'tamaNotes'
       >
   >;
 

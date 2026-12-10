@@ -81,6 +81,10 @@ export class CatalogueUpdateDto {
   @ValidateIf((object: object) => Reflect.has(object, 'includesThermostat'))
   @IsBoolean()
   declare includesThermostat?: boolean;
+
+  @ValidateIf((object: object) => Reflect.has(object, 'notForSale'))
+  @IsBoolean()
+  declare notForSale?: boolean;
   @ValidateIf((object: object) => Reflect.has(object, 'price'))
   @Matches(/^\d{1,12}(?:\.\d{1,4})?$/)
   declare price?: string;

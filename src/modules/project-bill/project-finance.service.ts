@@ -3,13 +3,14 @@ import type {
   IProjectFinanceRow,
 } from './interfaces/project-finance.interface';
 
-import { Injectable } from '@nestjs/common';
 import { ProjectBill } from './entities/project-bill.entity';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Project } from '@Modules/project/entities/project.entity';
 import { Customer } from '@Modules/customer/entities/customer.entity';
 import { toProjectFinanceRows } from './utilities/project-finance.utility';
 import { toFinanceMonths } from './utilities/project-finance-monthly.utility';
 import { ProjectDeveloperOrder } from './entities/project-developer-order.entity';
+import type { UpdateProjectCollectionDto } from './dto/update-project-collection.dto';
 import { ProjectPaymentMilestone } from './entities/project-payment-milestone.entity';
 
 @Injectable()
@@ -18,7 +19,15 @@ export class ProjectFinanceService {
     const [buildings, bills, orders, milestones] = await Promise.all([
       Project.findAll({
         where: { parentProjectId: null },
-        attributes: ['id', 'name', 'phase', 'customerName'],
+        attributes: [
+          'id',
+          'name',
+          'phase',
+          'customerName',
+          'collectionStage',
+          'collectionHandler',
+          'collectionFollowUpOn',
+        ],
         include: [{ model: Customer, attributes: ['name'], paranoid: false }],
       }),
       ProjectBill.findAll(),
@@ -30,6 +39,9 @@ export class ProjectFinanceService {
         id: building.id,
         name: building.name,
         phase: building.phase,
+        stage: building.collectionStage,
+        handler: building.collectionHandler,
+        followUpOn: building.collectionFollowUpOn,
         customerName: building.customerName ?? building.customer?.name ?? null,
       })),
       {
@@ -44,6 +56,35 @@ export class ProjectFinanceService {
         (b.dueNow ?? 0) - (a.dueNow ?? 0) ||
         (b.balance ?? 0) - (a.balance ?? 0),
     );
+  }
+
+  async updateCollection(
+    projectId: string,
+    dto: UpdateProjectCollectionDto,
+  ): Promise<void> {
+    const project = await Project.findOne({
+      where: { id: projectId, parentProjectId: null },
+      attributes: ['id'],
+    });
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+    const patch: Partial<
+      Pick<
+        Project,
+        'collectionStage' | 'collectionHandler' | 'collectionFollowUpOn'
+      >
+    > = {};
+    if (dto.stage !== undefined) {
+      patch.collectionStage = dto.stage;
+    }
+    if (dto.handler !== undefined) {
+      patch.collectionHandler = dto.handler?.trim() || null;
+    }
+    if (dto.followUpOn !== undefined) {
+      patch.collectionFollowUpOn = dto.followUpOn;
+    }
+    await project.update(patch);
   }
 
   async monthly(now = new Date()): Promise<IFinanceMonth[]> {

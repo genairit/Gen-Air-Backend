@@ -179,4 +179,181 @@ describe('BOQ estimate on PostgreSQL', () => {
     expect(saved.params.ductSpare).toBe(10);
     expect(saved.modelMap).toEqual([{ model: 'M', code: 'A' }]);
   });
+
+  describe('questions, sketch and frozen prices', () => {
+    const admin = {
+      id: user.id,
+      firstName: 'יוסי',
+      lastName: 'כהן',
+      permissions: ['settings.manage'],
+    } as unknown as IAuthorizedUser;
+    const clerk = {
+      id: user.id,
+      firstName: 'דנה',
+      permissions: [],
+    } as unknown as IAuthorizedUser;
+    const base = { types: [] as (typeof type)[] };
+
+    it('accepts a sketch and stamps the approver, only for an administrator', async () => {
+      const service = new BoqEstimateService(postgres.database());
+      const created = await service.create(
+        project,
+        { name: 'סקיצה', scope: 'ac', data: base },
+        clerk,
+      );
+      const draft = {
+        ...created.data,
+        sketch: { approved: false, ids: ['t1', 't2'] },
+      };
+      const saved = await service.update(
+        created.id,
+        { name: 'סקיצה', scope: 'ac', data: draft },
+        clerk,
+      );
+      expect(saved.data.sketch?.ids).toEqual(['t1', 't2']);
+      const approve = {
+        ...saved.data,
+        sketch: { approved: true, ids: ['t1'] },
+      };
+      await expect(
+        service.update(
+          created.id,
+          { name: 'סקיצה', scope: 'ac', data: approve },
+          clerk,
+        ),
+      ).rejects.toThrow('אישור סקיצה');
+      const approved = await service.update(
+        created.id,
+        { name: 'סקיצה', scope: 'ac', data: approve },
+        admin,
+      );
+      expect(approved.data.sketch).toMatchObject({
+        approved: true,
+        by: 'יוסי כהן',
+      });
+      expect(approved.data.sketch?.approvedAt).toBeTruthy();
+    });
+
+    it('stamps who answered, and standing rules are administrator-only but start every new estimate', async () => {
+      const service = new BoqEstimateService(postgres.database());
+      const created = await service.create(
+        project,
+        { name: 'שאלות', scope: 'ac', data: base },
+        clerk,
+      );
+      const question = {
+        id: 'q1',
+        title: 'גובה תקרה?',
+        seen: 'לא מצוין',
+        assumed: '2.5 מ׳',
+        options: ['2.5', '2.7'],
+        answer: '2.7',
+      };
+      const answered = await service.update(
+        created.id,
+        {
+          name: 'שאלות',
+          scope: 'ac',
+          data: { ...base, questions: [question] },
+        },
+        clerk,
+      );
+      expect(answered.data.questions?.[0]).toMatchObject({
+        by: 'דנה',
+        answer: '2.7',
+      });
+      expect(answered.data.questions?.[0]?.at).toBeTruthy();
+      await expect(
+        service.update(
+          created.id,
+          {
+            name: 'שאלות',
+            scope: 'ac',
+            data: { ...base, questions: [{ ...question, permanent: true }] },
+          },
+          clerk,
+        ),
+      ).rejects.toThrow('מנהלים בלבד');
+      await service.update(
+        created.id,
+        {
+          name: 'שאלות',
+          scope: 'ac',
+          data: { ...base, questions: [{ ...question, permanent: true }] },
+        },
+        admin,
+      );
+      const rules = await service.rules();
+      expect(rules.map((rule) => rule.title)).toContain('גובה תקרה?');
+      const fresh = await service.create(
+        project,
+        {
+          name: 'חדש',
+          scope: 'ac',
+          data: {
+            ...base,
+            questions: [
+              { ...question, permanent: true },
+              { id: 'q2', title: 'שאלה חדשה', permanent: true },
+            ],
+          },
+        },
+        clerk,
+      );
+      expect(fresh.data.questions?.map((q) => [q.title, q.permanent])).toEqual([
+        ['גובה תקרה?', true],
+        ['שאלה חדשה', false],
+      ]);
+    });
+
+    it('freezes the price list once and then prices from the frozen list', async () => {
+      const service = new BoqEstimateService(postgres.database());
+      const created = await service.create(
+        project,
+        {
+          name: 'מחירון',
+          scope: 'ac',
+          data: {
+            types: [
+              {
+                id: 'a',
+                name: 'ע',
+                count: 1,
+                system: 'wa' as const,
+                units: [{ code: 'A', qty: 2 }],
+              },
+            ],
+          },
+        },
+        clerk,
+      );
+      const live = created.result.total;
+      expect(live).toBeGreaterThan(0);
+      await service.freezePrices(created.id);
+      const frozen = await service.get(created.id);
+      expect(frozen.data.frozenPrices?.length).toBeGreaterThan(0);
+      expect(frozen.result.total).toBe(live);
+      const settings = await service.settings();
+      await service.savePrices(
+        {
+          items: settings.prices.map((item) => ({
+            ...item,
+            price: item.price * 2,
+          })),
+        },
+        admin,
+      );
+      expect((await service.get(created.id)).result.total).toBe(live);
+      const again = await service.update(
+        created.id,
+        {
+          name: 'מחירון',
+          scope: 'ac',
+          data: { ...frozen.data, frozenPrices: [] },
+        },
+        clerk,
+      );
+      expect(again.data.frozenPrices).toEqual(frozen.data.frozenPrices);
+    });
+  });
 });

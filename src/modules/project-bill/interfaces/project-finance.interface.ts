@@ -8,6 +8,9 @@ export interface IProjectFinanceRow {
   balance: number | null;
   orderTotal: number | null;
   customerName: string | null;
+  stage: string | null;
+  handler: string | null;
+  followUpOn: string | null;
 }
 
 export interface IFinanceMonth {

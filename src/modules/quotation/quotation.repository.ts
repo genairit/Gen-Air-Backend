@@ -209,7 +209,7 @@ export class QuotationRepository {
       throw new Error('Quotation database unavailable');
     }
     return database.query(
-      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($archived::boolean OR q.archived_at IS NULL) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
+      `SELECT q.*,c.name AS "customerName",p.name AS "projectName" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ${QUOTATION_QUERY.PROJECT_SCOPE} AND ($status::text IS NULL OR q.status=$status) AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($archived::boolean OR q.archived_at IS NULL) AND ($followUp::boolean IS NOT TRUE OR (q.status='approved' AND q.kind='quote' AND EXISTS (SELECT 1 FROM quotation_customer_deliveries fd WHERE fd.quotation_id=q.id AND fd.source_version=(SELECT MAX(source_version) FROM quotation_customer_deliveries WHERE quotation_id=q.id) AND fd.accepted_at IS NULL AND fd.follow_up_at<=now()))) AND ($cursorDate::timestamptz IS NULL OR (q.updated_at,q.id)<($cursorDate::timestamptz,$cursorId::uuid)) ORDER BY q.updated_at DESC,q.id DESC LIMIT $limit`,
       {
         model: Quotation,
         mapToModel: true,
@@ -219,6 +219,7 @@ export class QuotationRepository {
           status: query.status ?? null,
           mine: query.mineUserId ?? null,
           archived: query.archived ?? false,
+          followUp: query.followUp ?? false,
           search: toContainsPattern((query.search ?? '').trim()),
           cursorDate: cursor?.updatedAt ?? null,
           cursorId: cursor?.id ?? null,
@@ -238,7 +239,7 @@ export class QuotationRepository {
     }
 
     const [counts] = await database.query<IQuotationStatusCounts>(
-      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($archived::boolean OR q.archived_at IS NULL)`,
+      `SELECT count(*)::integer AS "all", count(*) FILTER (WHERE q.status=$draft)::integer AS draft, count(*) FILTER (WHERE q.status=$review)::integer AS review, count(*) FILTER (WHERE q.status=$approved)::integer AS approved, count(*) FILTER (WHERE q.status=$cancelled)::integer AS cancelled, count(*) FILTER (WHERE q.status='approved' AND q.kind='quote' AND EXISTS (SELECT 1 FROM quotation_customer_deliveries fd WHERE fd.quotation_id=q.id AND fd.source_version=(SELECT MAX(source_version) FROM quotation_customer_deliveries WHERE quotation_id=q.id) AND fd.accepted_at IS NULL AND fd.follow_up_at<=now()))::integer AS "followUp" ${QUOTATION_QUERY.JOINS} WHERE ${QUOTATION_QUERY.SEARCH} AND ($mine::uuid IS NULL OR q.sales_agent_id=$mine OR q.created_by_id=$mine) AND ($archived::boolean OR q.archived_at IS NULL)`,
       {
         type: QueryTypes.SELECT,
         bind: {

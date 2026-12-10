@@ -9,6 +9,9 @@ interface IFinanceBuilding {
   id: string;
   name: string;
   phase: string | null;
+  stage?: string | null;
+  handler?: string | null;
+  followUpOn?: string | null;
   customerName: string | null;
 }
 
@@ -56,6 +59,9 @@ export const toProjectFinanceRows = (
       projectName: building.name,
       customerName: building.customerName,
       phase: building.phase,
+      stage: building.stage ?? null,
+      handler: building.handler ?? null,
+      followUpOn: building.followUpOn ?? null,
       ...summary,
     };
   });

@@ -192,7 +192,14 @@ Table projects {
   code            varchar(12)  [not null, unique, note: 'Generated on save: creator first_name + last_name initials, then a 5-digit random number (e.g. אכ-48213). An apartment adds its sequence in the building: אכ-48213-01']
   name            varchar(200) [not null, note: 'Globally unique among active rows (including apartments) after JS outer-whitespace trimming; case-sensitive C collation partial expression index uq_projects_active_exact_name']
   archived_at timestamptz [note: 'Top-level project moved to the archive: hidden from lists and counts, kept in full, restorable']
+  case_handler_id uuid [ref: > users.id, note: 'Case handler of this file; an apartment without one uses its building\'s']
+  billing_handler_id uuid [ref: > users.id, note: 'Person who receives the billing (collection) task of this file']
+  is_tama boolean [not null, default: false, note: 'Per-project TAMA 38 switch']
+  tama_notes varchar(2000) [note: 'Rules note for a TAMA project; null when not TAMA']
   phase varchar(20) [note: 'Manual project phase: not_started, planning, execution or done; null when not set by hand. Separate from stage_id, which holds the apartment approval status']
+  collection_stage varchar(20) [note: 'Collection stage chip: execution, collection, claim or finished; null when not set (chk_projects_collection_stage)']
+  collection_handler varchar(100) [note: 'Name of the person handling the collection for this building']
+  collection_follow_up_on date [note: 'Next collection follow-up date']
   has_general_lighting_ceiling_lowering boolean [not null, default: false, note: 'Whether the whole site lowers the ceiling for general lighting; chk_projects_lighting_height pairs it with the height']
   general_lighting_ceiling_lowering_height double [note: 'Centimeters: finite nonnegative number required when enabled; null when disabled (chk_projects_lighting_height)']
   has_own_lighting boolean [not null, default: false, note: 'Apartments use their stored lighting values when true; otherwise they inherit the current building values']
@@ -496,6 +503,7 @@ Table catalogue_items {
   preference varchar(20) [not null, note: 'Selling hint: used ranks the item up in search, less marks it as less useful and raises a required warning, empty is neutral']
   includes_remote boolean [not null, note: 'The unit price already includes a remote control, so adding a separate remote accessory is rejected as double billing']
   includes_thermostat boolean [not null, note: 'The unit price already includes a thermostat, so adding a separate thermostat accessory is rejected as double billing']
+  not_for_sale boolean [not null, default: false, note: 'Kept in the catalogue but never offered in the quote picker (prototype nosale)']
   created_at timestamptz [note: 'When the catalogue item was created']
   updated_at timestamptz [note: 'When the catalogue item last changed']
   deleted_at timestamptz [note: 'Set when the item is removed from the catalogue; null while it exists']
@@ -504,6 +512,29 @@ Table catalogue_items {
     sku [note: 'Unique partial active/not-deleted index uq_catalogue_active_sku']
   }
   Note: 'The price list of everything that can be put on a quotation: indoor and outdoor units, controls, headers, piping and other goods. Rows are imported from the reviewed source catalogue and maintained by catalogue managers; quotation lines copy from here rather than pointing at live prices. Soft deleted.'
+}
+
+Table catalogue_item_changes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  catalogue_item_id uuid [not null, ref: > catalogue_items.id, note: 'The catalogue item that was created or edited']
+  sku varchar(200) [not null, note: 'SKU of the item at the time of the change, so the log stays readable after a later SKU edit']
+  actor_id uuid [ref: > users.id, note: 'Who made the change; null if that user was deleted']
+  action varchar(10) [not null, note: 'create or update']
+  changes jsonb [not null, default: `'{}'`, note: 'Map of field name to {from, to} for an update; the initial values for a create']
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    created_at [note: 'Newest-first change log']
+    (catalogue_item_id, created_at) [note: 'History of one item']
+  }
+  Note: 'Per-item edit history of the catalogue price list, shown next to the bulk price changes in the catalogue change log.'
+}
+
+Table engineering_reference_sets {
+  key varchar(40) [pk, note: 'Dataset name: pipeLimits, connectionTables, tamaPriceList, drillingPrices, repairPrices or heatingTemplate']
+  data jsonb [not null, note: 'The dataset as the prototype keeps it (shape depends on the key; validated by the backend on save)']
+  updated_by_id uuid [ref: > users.id, note: 'Who last edited the dataset in settings; null for the seeded copy']
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Engineering reference data copied from the engineering prototype and editable in settings: refrigerant pipe limits per condenser, multi / VRF BOX connection tables, TAMA, drilling and repair price lists and the underfloor-heating quote template.'
 }
 
 Table materials {
@@ -590,6 +621,7 @@ Table quotations {
   billing_seen_at timestamptz [note: 'When billing acknowledged the new-order notice']
   vat_rate numeric(7,4) [not null, note: 'VAT percentage applied to the discounted pretax total; new quotations default to 18']
   internal_notes varchar(5000) [not null, note: 'Notes for the team only; never part of the customer-facing offer']
+  title varchar(200) [not null, default: '', note: 'Short title of the quote, printed under the PDF heading and searched in the quotes list']
   customer_note varchar(2000) [not null, default: '', note: 'Free text printed on the customer PDF before the standard terms; a quote produced from a BOQ starts with the scope wording']
   version integer [not null, note: 'Optimistic-locking counter, positive and required on save, so concurrent edits cannot overwrite each other']
   acknowledged_warnings jsonb [not null, note: 'Keys of the required warnings an approver explicitly accepted; cleared on any content save or rule fingerprint change']
@@ -913,10 +945,20 @@ Table engineering_drawings {
   content bytea [not null]
   checklist jsonb [not null]
   events jsonb [not null]
+  files jsonb [not null, default: '{}', note: 'Plan file slots dwg / rvt / pdf / zip synced from the project Drive folders']
+  file_history jsonb [not null, default: '[]']
+  checks jsonb [not null, default: '[]', note: 'Checklist items ticked so far']
+  review jsonb [note: 'Worker review note sent with the plan to the manager']
+  client_snapshot jsonb [note: 'Files the client saw']
+  exec_snapshot jsonb [note: 'Files sent to execution']
+  drive_drift jsonb [note: 'Drive files that changed after the plan was sent to execution']
+  drift_acks jsonb [not null, default: '[]']
+  sends jsonb [not null, default: '[]', note: 'Documented sends to execution']
   indexes {
     (project_id, version) [unique]
     (project_id, drive_id, drive_version) [unique]
   }
+  remind_at timestamptz [note: 'Owner chose to continue later: the plan follow-up notice waits until this time']
 }
 
 Table quotation_customer_deliveries {

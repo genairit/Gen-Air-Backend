@@ -11,6 +11,7 @@ import {
 import { IntersectionType } from '@nestjs/swagger';
 import { Type, Transform } from 'class-transformer';
 import { ProjectLightingDto } from './project-lighting.dto';
+import { ProjectTamaDto } from './project-tama.dto';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import { ProjectIntakeDetailsDto } from './project-intake-details.dto';
 import { ProjectCustomerDetailsDto } from './project-customer-details.dto';
@@ -19,7 +20,10 @@ import { AssignProjectMemberDto } from '@Modules/project-member/dto/assign-proje
 import { DRIVE_FOLDER_LINK } from '@Modules/project-drive-link/constants/drive-folder-link.constant';
 
 export class CreateProjectDto extends IntersectionType(
-  IntersectionType(ProjectCustomerDetailsDto, ProjectLightingDto),
+  IntersectionType(
+    IntersectionType(ProjectCustomerDetailsDto, ProjectLightingDto),
+    ProjectTamaDto,
+  ),
   ProjectIntakeDetailsDto,
 ) {
   @IsOptional()

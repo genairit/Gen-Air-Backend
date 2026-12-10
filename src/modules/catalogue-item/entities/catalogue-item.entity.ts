@@ -50,6 +50,8 @@ export class CatalogueItem
   declare includesRemote: boolean;
   @Column({ type: DataType.BOOLEAN, allowNull: false })
   declare includesThermostat: boolean;
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare notForSale: boolean;
   @CreatedAt
   declare createdAt: Date;
   @UpdatedAt

@@ -32,12 +32,21 @@ export const quotationFileName = (
 
 const toNumber = (value: string | number): number => Number(value) || 0;
 
+/** "מע"מ 18%" like the prototype; plain "מע"מ" when the rate is not on the view. */
+const vatLabel = (rate: string | number | undefined): string => {
+  const percent = Math.round(toNumber(rate ?? 0) * 10000) / 100;
+
+  return percent > 0 ? `מע"מ ${percent}%` : 'מע"מ';
+};
+
 /** The rows of a quotation sheet: heading, line table and totals; shared by the Excel and TSV exports. */
 export const quotationRows = (
   quotation: IQuotationDetailView,
   customerName: string,
+  companyName = '',
 ): TQuotationSheetRow[] => {
   const rows: TQuotationSheetRow[] = [
+    ...(companyName ? [[companyName]] : []),
     [`${DOCUMENT_KIND} ${quotation.number}`],
     ['תאריך', quotation.date],
     ['לכבוד', customerName],
@@ -71,7 +80,7 @@ export const quotationRows = (
   }
   rows.push(
     ['', 'לפני מע"מ', '', '', '', toNumber(totals.pretax)],
-    ['', 'מע"מ', '', '', '', toNumber(totals.vat)],
+    ['', vatLabel(quotation.vatRate), '', '', '', toNumber(totals.vat)],
     ['', 'סה"כ', '', '', '', toNumber(totals.total)],
   );
 

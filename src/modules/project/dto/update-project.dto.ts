@@ -20,6 +20,7 @@ import { Trim } from '@Decorators/trim.decorator';
 import { IntersectionType } from '@nestjs/swagger';
 import { Type, Transform } from 'class-transformer';
 import { ProjectLightingDto } from './project-lighting.dto';
+import { ProjectTamaDto } from './project-tama.dto';
 import { FIELD_LENGTHS } from '@Constants/field-length.constant';
 import { ProjectIntakeDetailsDto } from './project-intake-details.dto';
 import { ProjectCustomerDetailsDto } from './project-customer-details.dto';
@@ -32,7 +33,7 @@ export class UpdateProjectDto extends IntersectionType(
   IntersectionType(ProjectCustomerDetailsDto, ProjectIntakeDetailsDto),
   IntersectionType(
     IntersectionType(ApartmentCommercialDetailsDto, BuildingDeveloperOrderDto),
-    ProjectLightingDto,
+    IntersectionType(ProjectLightingDto, ProjectTamaDto),
   ),
 ) {
   @IsOptional()

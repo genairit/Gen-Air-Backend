@@ -22,6 +22,7 @@ import { ProjectBillModule } from '@Modules/project-bill/project-bill.module';
 import { ActivityLogModule } from '@Modules/activity-log/activity-log.module';
 import { ArchitectEstimateWriter } from './architect-estimate-writer.service';
 import { ArchitectAnalysisRepository } from './architect-analysis.repository';
+import { UserProfileModule } from '@Modules/user-profile/user-profile.module';
 import { ArchitectPlanPricingService } from './architect-plan-pricing.service';
 import { QuotationPdfSnapshotService } from './quotation-pdf-snapshot.service';
 import { GoogleDriveModule } from '@Providers/google-drive/google-drive.module';
@@ -65,6 +66,7 @@ import { QuotationEmailTransport } from '@Modules/quotation-execution-email/quot
     QuotationSectionModule,
     QuotationProjectModule,
     UserModule,
+    UserProfileModule,
     UserRoleModule,
   ],
   controllers: [QuotationController],

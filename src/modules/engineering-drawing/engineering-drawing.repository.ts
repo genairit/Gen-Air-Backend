@@ -1,4 +1,5 @@
 import type {
+  PlanReview,
   DrawingEvent,
   DrawingListEntry,
   EngineeringDrawing,
@@ -11,7 +12,25 @@ import { ProviderNames } from '@Providers/database/provider-names';
 
 const FIELDS = `id, version, status, file_name AS "fileName", drive_id AS "driveId",
  drive_version AS "driveVersion", submitter_id AS "submitterId", quotation_id AS "quotationId",
- quotation_version AS "quotationVersion", checklist, events`;
+ quotation_version AS "quotationVersion", checklist, events, files,
+ file_history AS "fileHistory", checks, review, client_snapshot AS "clientSnapshot",
+ exec_snapshot AS "execSnapshot", drive_drift AS "driveDrift", drift_acks AS "driftAcks", sends`;
+
+/** Columns a transition or a sync may change besides the status, with their database names. */
+const PATCH_COLUMNS = {
+  files: 'files',
+  fileHistory: 'file_history',
+  checks: 'checks',
+  review: 'review',
+  clientSnapshot: 'client_snapshot',
+  execSnapshot: 'exec_snapshot',
+  driveDrift: 'drive_drift',
+  driftAcks: 'drift_acks',
+  sends: 'sends',
+} as const;
+export type DrawingPatch = Partial<
+  Pick<EngineeringDrawing, keyof typeof PATCH_COLUMNS>
+>;
 @Injectable()
 export class EngineeringDrawingRepository {
   constructor(
@@ -23,8 +42,7 @@ export class EngineeringDrawingRepository {
       `SELECT DISTINCT ON (d.project_id) d.id, d.project_id AS "projectId",
         p.name AS "projectName", p.parent_project_id AS "parentProjectId",
         parent.name AS "parentProjectName",
-        (SELECT e.status FROM execution_plan_submissions e WHERE e.project_id = d.project_id
-          ORDER BY e.created_at DESC LIMIT 1) AS "executionStatus",
+        (d.drive_drift IS NOT NULL) AS "hasDrift",
         d.status, d.version,
         TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS "submitterName",
         (d.events -> -1 ->> 'at') AS "updatedAt"
@@ -84,30 +102,87 @@ export class EngineeringDrawingRepository {
   ) {
     await this.db.query(
       `INSERT INTO engineering_drawings (id, project_id,quotation_id,quotation_version,submitter_id,
-      version,status,drive_id,drive_version,file_name,content,checklist,events)
+      version,status,drive_id,drive_version,file_name,content,checklist,events,review)
       VALUES ($id,$projectId,$quotationId,$quotationVersion,$submitterId,$version,$status,$driveId,
-      $driveVersion,$fileName,$content,$checklist::jsonb,$events::jsonb)`,
+      $driveVersion,$fileName,$content,$checklist::jsonb,$events::jsonb,$review::jsonb)`,
       {
         bind: {
-          ...record,
+          id: record.id,
           projectId,
+          quotationId: record.quotationId,
+          quotationVersion: record.quotationVersion,
+          submitterId: record.submitterId,
+          version: record.version,
+          status: record.status,
+          driveId: record.driveId,
+          driveVersion: record.driveVersion,
+          fileName: record.fileName,
           content,
           checklist: JSON.stringify(record.checklist),
           events: JSON.stringify(record.events),
+          review: record.review ? JSON.stringify(record.review) : null,
         },
         transaction,
       },
     );
   }
 
-  async advance(id: string, event: DrawingEvent, transaction: Transaction) {
+  async advance(
+    id: string,
+    event: DrawingEvent,
+    transaction: Transaction,
+    patch: DrawingPatch = {},
+  ) {
+    const { sets, bind } = this.patchSql(patch);
     await this.db.query(
-      `UPDATE engineering_drawings SET status=$status, events=events || $events::jsonb WHERE id=$id`,
+      `UPDATE engineering_drawings SET status=$status, events=events || $events::jsonb${sets} WHERE id=$id`,
       {
         transaction,
-        bind: { id, status: event.status, events: JSON.stringify([event]) },
+        bind: {
+          ...bind,
+          id,
+          status: event.status,
+          events: JSON.stringify([event]),
+        },
       },
     );
+  }
+
+  /** Changes plan data without moving the status; an event may be appended to the plan history. */
+  async patch(
+    id: string,
+    patch: DrawingPatch,
+    event: DrawingEvent | null,
+    transaction?: Transaction,
+  ) {
+    const { sets, bind } = this.patchSql(patch);
+    await this.db.query(
+      `UPDATE engineering_drawings SET events=events || $events::jsonb${sets} WHERE id=$id`,
+      {
+        transaction,
+        bind: { ...bind, id, events: JSON.stringify(event ? [event] : []) },
+      },
+    );
+  }
+
+  /** Removes a plan that never left the office (nothing was sent to execution). */
+  async remove(id: string, transaction: Transaction) {
+    await this.db.query(`DELETE FROM engineering_drawings WHERE id=$id`, {
+      transaction,
+      bind: { id },
+    });
+  }
+
+  private patchSql(patch: DrawingPatch) {
+    const bind: Record<string, string | null> = {};
+    let sets = '';
+    for (const [key, column] of Object.entries(PATCH_COLUMNS)) {
+      const value = patch[key as keyof DrawingPatch];
+      if (value === undefined) continue;
+      bind[`p_${key}`] = value === null ? null : JSON.stringify(value);
+      sets += `, ${column}=$p_${key}::jsonb`;
+    }
+    return { sets, bind };
   }
 
   /** Turns a `planning` plan into a plan under review once its file exists. */
@@ -118,6 +193,7 @@ export class EngineeringDrawingRepository {
       driveVersion: string;
       fileName: string;
       submitterId: string;
+      review: PlanReview | null;
     },
     content: Buffer,
     event: DrawingEvent,
@@ -125,12 +201,14 @@ export class EngineeringDrawingRepository {
   ) {
     await this.db.query(
       `UPDATE engineering_drawings SET status=$status, drive_id=$driveId, drive_version=$driveVersion,
-      file_name=$fileName, submitter_id=$submitterId, content=$content, events=events || $events::jsonb
+      file_name=$fileName, submitter_id=$submitterId, content=$content, events=events || $events::jsonb,
+      review=$review::jsonb
       WHERE id=$id AND status='planning'`,
       {
         transaction,
         bind: {
           ...file,
+          review: file.review ? JSON.stringify(file.review) : null,
           id,
           content,
           status: event.status,

@@ -28,6 +28,41 @@ const setup = (checklist: object[] = []) => {
   return { service, task, tasks, saved };
 };
 
+describe('Case checklist items on any task', () => {
+  it('accepts items on a task that is not the case-general one and records who ticked', async () => {
+    const stored = { id: ITEM_ID, text: 'א', done: false };
+    const { service, task, saved } = setup([stored]);
+    task.isCaseGeneral = false;
+
+    await service.putItem(
+      'project-1',
+      'task-1',
+      ITEM_ID,
+      { text: 'א', done: true },
+      { id: 'u1', name: 'דנה לוי' },
+    );
+
+    expect(saved().caseChecklist[0]).toMatchObject({
+      done: true,
+      doneBy: 'דנה לוי',
+      doneAt: new Date().toISOString().slice(0, 10),
+    });
+  });
+
+  it('drops the tick details when the item is un-ticked', async () => {
+    const { service, saved } = setup([
+      { id: ITEM_ID, text: 'א', done: true, doneAt: '2026-12-01', doneBy: 'x' },
+    ]);
+
+    await service.putItem('project-1', 'task-1', ITEM_ID, {
+      text: 'א',
+      done: false,
+    });
+
+    expect(saved().caseChecklist[0]).not.toHaveProperty('doneAt');
+  });
+});
+
 describe('Case checklist items', () => {
   it('stores the stage and due date of a new item', async () => {
     const { service, saved } = setup();

@@ -6,6 +6,8 @@ export interface IProjectQuestionnaire {
   sprinklers: string;
   tenantChanges: string;
   standardBrand: string;
+  coordinatorName: string;
+  coordinatorPhone: string;
   lightingLowering: string;
 }
 
