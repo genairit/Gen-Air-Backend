@@ -46,7 +46,9 @@ export class EngineeringFileService {
     if (!project) throw new NotFoundException('התיק לא נמצא');
     return {
       owner: project.owner,
+      ownerId: project.engineerId,
       billingHandler: project.billingHandlerName,
+      billingHandlerId: project.billingHandlerId,
       actions: {
         assignHandler: hasPermission(user, PERMISSIONS.TASKS_ASSIGN),
         start: hasPermission(user, PERMISSIONS.TASKS_CREATE),
