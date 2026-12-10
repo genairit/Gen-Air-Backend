@@ -1,13 +1,23 @@
+import {
+  Get,
+  Body,
+  Param,
+  Patch,
+  HttpCode,
+  Controller,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+
 import type {
   IFinanceMonth,
   IProjectFinanceRow,
 } from './interfaces/project-finance.interface';
 
-import { Get, Controller } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProjectFinanceService } from './project-finance.service';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { UpdateProjectCollectionDto } from './dto/update-project-collection.dto';
 
 @ApiTags('finance')
 @ApiBearerAuth()
@@ -25,5 +35,15 @@ export class ProjectFinanceController {
   @RequirePermissions(PERMISSIONS.PAYMENTS_RECORD, PERMISSIONS.PROJECTS_READ)
   monthly(): Promise<IFinanceMonth[]> {
     return this.service.monthly();
+  }
+
+  @Patch(':projectId/collection')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.PAYMENTS_RECORD, PERMISSIONS.PROJECTS_READ)
+  updateCollection(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: UpdateProjectCollectionDto,
+  ): Promise<void> {
+    return this.service.updateCollection(projectId, dto);
   }
 }

@@ -19,6 +19,7 @@ import {
 } from './dto/boq-estimate.dto';
 
 import type {
+  IBoqQuestion,
   IBoqEstimate,
   IBoqEstimateResult,
   IBoqEstimateListItem,
@@ -33,6 +34,11 @@ import {
   type IBoqQuotationResult,
   BoqEstimateQuotationService,
 } from './boq-estimate-quotation.service';
+
+import {
+  type IArchitectFiles,
+  BoqEstimateArchitectService,
+} from './boq-estimate-architect.service';
 
 import { BOQ_XLSX_MIME } from './boq-estimate.constant';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -54,6 +60,7 @@ export class BoqEstimateController {
     private readonly quotationProducer: BoqEstimateQuotationService,
     private readonly driveSaver: BoqEstimateDriveService,
     private readonly taskOpener: BoqEstimateTaskService,
+    private readonly architect: BoqEstimateArchitectService,
   ) {}
 
   @Get('boq-estimate/settings')
@@ -87,6 +94,13 @@ export class BoqEstimateController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IBoqSettings> {
     return this.service.saveParams(input, user);
+  }
+
+  /** Standing rules: answered questions marked permanent in any estimate. */
+  @Get('boq-estimate/rules')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_READ)
+  rules(): Promise<IBoqQuestion[]> {
+    return this.service.rules();
   }
 
   @Post('boq-estimate/preview')
@@ -145,6 +159,14 @@ export class BoqEstimateController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IBoqEstimate> {
     return this.service.update(id, input, user);
+  }
+
+  @Get('boq-estimates/:id/architect-files')
+  @RequirePermissions(PERMISSIONS.PROJECT_BOQ_READ, PERMISSIONS.DRIVE_READ)
+  architectFiles(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<IArchitectFiles> {
+    return this.architect.files(id);
   }
 
   @Delete('boq-estimates/:id')

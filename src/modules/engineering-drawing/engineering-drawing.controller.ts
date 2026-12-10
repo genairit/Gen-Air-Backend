@@ -1,8 +1,10 @@
 import {
   Get,
+  Put,
   Body,
   Post,
   Param,
+  Delete,
   Header,
   Controller,
   ParseUUIDPipe,
@@ -10,6 +12,7 @@ import {
 } from '@nestjs/common';
 
 import {
+  PlanChecksDto,
   SubmitDrawingDto,
   DrawingDecisionDto,
 } from './engineering-drawing.dto';
@@ -81,5 +84,47 @@ export class EngineeringDrawingController {
     @AuthenticatedUser() actor: IAuthorizedUser,
   ) {
     return this.drawings.decide(projectId, id, input, actor);
+  }
+
+  /** Pulls the newest plan files from the project's Drive folders into the plan (or reports drift). */
+  @Post(':id/sync')
+  @RequirePermissions(...READ)
+  sync(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.syncFiles(projectId, id, actor);
+  }
+
+  @Put(':id/checks')
+  @RequirePermissions(...READ, P.EXECUTION_PLANS_SUBMIT)
+  saveChecks(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: PlanChecksDto,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.saveChecks(projectId, id, input.checks, actor);
+  }
+
+  @Post(':id/drift-ack')
+  @RequirePermissions(...READ, P.EXECUTION_PLANS_APPROVE)
+  acknowledgeDrift(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    return this.drawings.acknowledgeDrift(projectId, id, actor);
+  }
+
+  @Delete(':id')
+  @RequirePermissions(...READ, P.EXECUTION_PLANS_SUBMIT)
+  async cancel(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() actor: IAuthorizedUser,
+  ) {
+    await this.drawings.cancel(projectId, id, actor);
   }
 }

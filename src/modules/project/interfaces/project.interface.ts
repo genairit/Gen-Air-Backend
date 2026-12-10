@@ -94,11 +94,14 @@ export interface IProject
   billingHandlerId: string | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
+  collectionStage?: string | null;
   customerBuilding: string | null;
+  collectionHandler?: string | null;
   developerProfitPct: string | null;
   linkedCustomerName?: string | null;
   developerAgreedPrice: string | null;
   sharedDocumentFileId: string | null;
+  collectionFollowUpOn?: string | null;
   developerPaymentTerms: string | null;
   developerRetentionTerms: string | null;
   developerInsuranceTerms: string | null;
@@ -125,9 +128,9 @@ export interface IProjectFilter {
   search: string | null;
   stageId: string | null;
   projectIds: string[] | null;
-  phase?: ProjectPhaseType | null;
   projectTypeId: string | null;
   parentProjectId: string | null;
+  phase?: ProjectPhaseType | null;
 }
 
 export type TProjectCreationAttributes = IProjectCustomerDetails &

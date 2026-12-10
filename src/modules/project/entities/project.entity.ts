@@ -232,6 +232,15 @@ export class Project
   @Column(DataType.STRING(2000))
   declare tamaNotes: string | null;
 
+  @Column(DataType.STRING(20))
+  declare collectionStage: string | null;
+
+  @Column(DataType.STRING(100))
+  declare collectionHandler: string | null;
+
+  @Column({ type: DataType.DATEONLY, allowNull: true })
+  declare collectionFollowUpOn: string | null;
+
   @CreatedAt
   declare createdAt: Date;
 

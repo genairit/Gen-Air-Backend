@@ -64,7 +64,7 @@ export class BoqEstimateQuotationService {
     }
     const customerId = project.customerId;
 
-    return this.sequelize.transaction(async (transaction) => {
+    const produced = await this.sequelize.transaction(async (transaction) => {
       const [linked] = await this.sequelize.query<{
         quotationId: string | null;
       }>(
@@ -99,5 +99,8 @@ export class BoqEstimateQuotationService {
 
       return { quotationId, created: true };
     });
+    await this.estimates.freezePrices(id);
+
+    return produced;
   }
 }
