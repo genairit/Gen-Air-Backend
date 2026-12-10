@@ -60,6 +60,7 @@ import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import { decodeUploadedFileName } from '@Utilities/upload.utility';
 import { buildDriveFileUrl } from '@Utilities/google-drive.utility';
 import { ISharedDocument } from './interfaces/shared-document.interface';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { ApartmentFolderRepairDto } from './dto/apartment-folder-repair.dto';
 import { toPurchasingFolders } from './utilities/purchasing-folders.utility';
 import { SHARED_DOCUMENT_STATUS } from './constants/shared-document.constant';
@@ -69,6 +70,7 @@ import type { IProjectCreatedEvent } from '@Interfaces/domain-event.interface';
 import { validateDriveUploads } from '@Utilities/validate-drive-upload.utility';
 import { groupApartmentDocuments } from './utilities/apartment-documents.utility';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
+import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
 import { IApartmentFolderRepair } from './interfaces/apartment-folder-repair.interface';
 import { PUBLICATION_ROLE } from '@Modules/quotation-publication/constants/publication.constant';
 import { PreviewDriveFolderDto } from '@Modules/project-drive-link/dto/preview-drive-folder.dto';
@@ -108,6 +110,7 @@ export class ProjectDriveService {
     private readonly googleDriveService: GoogleDriveService,
     private readonly driveTemplateFolderService: DriveTemplateFolderService,
     private readonly publicationDestinations: PublicationDestinationService,
+    private readonly appSettings: AppSettingService,
   ) {}
 
   checkConnection(): Promise<IDriveConnectionResult> {
@@ -247,6 +250,15 @@ export class ProjectDriveService {
     }
 
     try {
+      if (!(await this.autoProvisionEnabled())) {
+        this.logger.warn({
+          projectId: event.projectId,
+          message:
+            'Automatic Drive folders are switched off in settings; skipping project folders',
+        });
+
+        return;
+      }
       await this.provision(event.projectId);
     } catch (error) {
       this.logger.error({
@@ -255,6 +267,15 @@ export class ProjectDriveService {
         message: 'Failed to create the project Drive folders',
       });
     }
+  }
+
+  /** Settings switch (prototype Drive tab): off keeps project creation from making folders; they can still be made by hand. */
+  private async autoProvisionEnabled(): Promise<boolean> {
+    const setting = await this.appSettings.getByKey(
+      APP_SETTING_KEYS.DRIVE_AUTO_PROVISION,
+    );
+
+    return setting?.value !== false;
   }
 
   private async quotationRoleScope(

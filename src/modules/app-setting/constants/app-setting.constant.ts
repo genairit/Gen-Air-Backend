@@ -12,6 +12,7 @@ export const APP_SETTING_KEYS = {
   MANAGERS: 'managers',
   WIZARD_MEMORY: 'wizardMemory',
   MAIL_ENABLED: 'mailEnabled',
+  DRIVE_AUTO_PROVISION: 'driveAutoProvision',
 } as const;
 
 export type TAppSettingKey =

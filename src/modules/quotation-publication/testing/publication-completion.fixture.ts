@@ -18,6 +18,7 @@ import { rootWriter } from './publication-root-writer.fixture';
 import { GOOGLE_DRIVE } from '@Constants/google-drive.constant';
 import { PUBLICATION_ROLE } from '../constants/publication.constant';
 import type { PublicationRoleType } from '../constants/publication.constant';
+import type { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { ProjectDriveService } from '@Modules/project-drive/project-drive.service';
 import { DriveTemplateFolderService } from '@Modules/drive-template-folder/drive-template-folder.service';
 import { DriveTemplateFolder } from '@Modules/drive-template-folder/entities/drive-template-folder.entity';
@@ -116,6 +117,7 @@ export const completionService = (): ProjectDriveService => {
     drive,
     new DriveTemplateFolderService(templateRepository),
     destinations,
+    { getByKey: () => Promise.resolve(null) } as unknown as AppSettingService,
   );
 };
 

@@ -25,6 +25,7 @@ import { mkdtemp, writeFile, access } from 'node:fs/promises';
 import { ProjectDriveService } from './project-drive.service';
 import { GOOGLE_DRIVE } from '@Constants/google-drive.constant';
 import { ProjectService } from '@Modules/project/project.service';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { DriveTemplateFolderService } from '@Modules/drive-template-folder/drive-template-folder.service';
 import { PublicationDestinationService } from '@Modules/quotation-publication/publication-destination.service';
@@ -105,6 +106,10 @@ const createService = async () => {
       .mockResolvedValue({ id: 'uploaded' }),
   };
 
+  const appSettingService = {
+    getByKey: jest.fn().mockResolvedValue(null),
+  };
+
   const driveTemplateFolderService = {
     getTree: jest.fn().mockResolvedValue(TEMPLATE_TREE),
   };
@@ -112,6 +117,7 @@ const createService = async () => {
   const moduleRef = await Test.createTestingModule({
     providers: [
       ProjectDriveService,
+      { provide: AppSettingService, useValue: appSettingService },
       {
         provide: PublicationDestinationService,
         useValue: {
@@ -137,6 +143,7 @@ const createService = async () => {
     projectService,
     googleDriveService,
     driveTemplateFolderService,
+    appSettingService,
     moduleRef,
   };
 };
@@ -875,6 +882,24 @@ describe('ProjectDriveService.handleProjectCreated', () => {
     await service.handleProjectCreated({ projectId: PROJECT.id });
 
     expect(googleDriveService.ensureFolder).not.toHaveBeenCalled();
+  });
+
+  it('makes no folders when the settings switch is off, and makes them when it is on or never set', async () => {
+    const { service, googleDriveService, appSettingService } =
+      await createService();
+    appSettingService.getByKey.mockResolvedValue({ value: false });
+
+    await service.handleProjectCreated({ projectId: PROJECT.id });
+
+    expect(appSettingService.getByKey).toHaveBeenCalledWith(
+      'driveAutoProvision',
+    );
+    expect(googleDriveService.ensureFolder).not.toHaveBeenCalled();
+
+    appSettingService.getByKey.mockResolvedValue({ value: true });
+    await service.handleProjectCreated({ projectId: PROJECT.id });
+
+    expect(googleDriveService.ensureFolder).toHaveBeenCalled();
   });
 
   it('does not fail project creation when Drive fails', async () => {
