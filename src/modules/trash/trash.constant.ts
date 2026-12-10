@@ -3,6 +3,8 @@ export const TRASH_KINDS = {
   PROJECT: 'project',
   QUOTATION: 'quotation',
   TASK: 'task',
+  CONTACT: 'contact',
+  BOQ: 'boq',
 } as const;
 
 export type TrashKindType = (typeof TRASH_KINDS)[keyof typeof TRASH_KINDS];
@@ -16,6 +18,8 @@ export const TRASH_SOURCES: Record<
   project: { table: 'projects', title: 'name' },
   quotation: { table: 'quotations', title: 'number' },
   task: { table: 'tasks', title: 'title' },
+  contact: { table: 'customer_contacts', title: 'name' },
+  boq: { table: 'project_boq_estimates', title: 'name' },
 };
 
 /** Parents that must be live before a row can be restored, otherwise it would come back orphaned and unusable. */
@@ -30,6 +34,8 @@ export const TRASH_PARENTS: Record<
     { column: 'customer_id', table: 'customers' },
     { column: 'project_id', table: 'projects' },
   ],
+  contact: [{ column: 'customer_id', table: 'customers' }],
+  boq: [{ column: 'project_id', table: 'projects' }],
 };
 
 export const TRASH_MAX_ROWS = 200;
