@@ -82,7 +82,11 @@ export class EngineeringFileController {
     @Param('taskId', ParseUUIDPipe) taskId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() body: ChecklistItemDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
   ) {
-    return this.files.putItem(projectId, taskId, itemId, body);
+    return this.files.putItem(projectId, taskId, itemId, body, {
+      id: user.id,
+      name: [user.firstName, user.lastName].join(' ').trim(),
+    });
   }
 }

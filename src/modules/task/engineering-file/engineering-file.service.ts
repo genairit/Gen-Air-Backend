@@ -77,7 +77,7 @@ export class EngineeringFileService {
           : null,
         waitingFor: task.waitingFor ?? null,
         followUpAt: task.followUpAt ?? null,
-        checklist: task.isCaseGeneral ? task.caseChecklist : [],
+        checklist: task.caseChecklist ?? [],
       })),
     };
   }
@@ -149,11 +149,11 @@ export class EngineeringFileService {
     taskId: string,
     itemId: string,
     input: ChecklistItemDto,
+    actor: { id: string; name: string } | null = null,
   ) {
     return this.transactions.run(async (transaction) => {
       const task = await this.tasks.findById(taskId, transaction);
-      if (!task || !task.isCaseGeneral || task.projectId !== projectId)
-        throw new NotFoundException();
+      if (!task || task.projectId !== projectId) throw new NotFoundException();
       const items = [...task.caseChecklist];
       const index = items.findIndex((item) => item.id === itemId);
       const previous = index < 0 ? null : items[index];
@@ -165,6 +165,7 @@ export class EngineeringFileService {
         stage:
           input.stage === undefined ? (previous?.stage ?? null) : input.stage,
         due: input.due === undefined ? (previous?.due ?? null) : input.due,
+        ...resolveItemDone(previous ?? null, input.done, actor),
       };
       if (index < 0) items.push(item);
       else items[index] = item;
@@ -176,8 +177,7 @@ export class EngineeringFileService {
   async deleteItem(projectId: string, taskId: string, itemId: string) {
     return this.transactions.run(async (transaction) => {
       const task = await this.tasks.findById(taskId, transaction);
-      if (!task || !task.isCaseGeneral || task.projectId !== projectId)
-        throw new NotFoundException();
+      if (!task || task.projectId !== projectId) throw new NotFoundException();
       await task.update(
         {
           caseChecklist: task.caseChecklist.filter(
@@ -190,3 +190,25 @@ export class EngineeringFileService {
     });
   }
 }
+
+/** Who ticked an item and when: kept while it stays done, set on the tick, dropped on un-tick. */
+const resolveItemDone = (
+  previous: ICaseChecklistItem | null,
+  done: boolean,
+  actor: { id: string; name: string } | null,
+): Partial<ICaseChecklistItem> => {
+  if (!done) {
+    return {};
+  }
+  if (previous?.done) {
+    return {
+      ...(previous.doneAt ? { doneAt: previous.doneAt } : {}),
+      ...(previous.doneBy ? { doneBy: previous.doneBy } : {}),
+    };
+  }
+
+  return {
+    doneAt: new Date().toISOString().slice(0, 10),
+    ...(actor ? { doneBy: actor.name } : {}),
+  };
+};
