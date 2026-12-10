@@ -91,6 +91,9 @@ export interface IBoqType {
   pipe?: string;
   /** Optional floor the type serves; quote lines read "קומה N · name · …". */
   floor?: string;
+  building?: string;
+  /** Apartment area in square metres, as read from the plan. */
+  area?: number;
   count?: number;
   equip?: string;
   bends?: number;

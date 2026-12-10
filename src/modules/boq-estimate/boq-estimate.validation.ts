@@ -13,6 +13,8 @@ const typeSchema = Joi.object({
   id: Joi.string().max(60).required(),
   name: Joi.string().allow('').max(BOQ_LIMITS.NAME_LENGTH).required(),
   floor: Joi.string().allow('').max(BOQ_LIMITS.FLOOR_LENGTH),
+  building: Joi.string().allow('').max(BOQ_LIMITS.FLOOR_LENGTH),
+  area: Joi.number().min(0).max(100000),
   count: Joi.number().integer().min(1).max(10_000),
   system: Joi.string().valid('mc', 'wa', 'vrf', 'prep').required(),
   equip: Joi.string().allow('').max(BOQ_LIMITS.CODE_LENGTH),
