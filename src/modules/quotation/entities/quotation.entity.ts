@@ -97,6 +97,8 @@ export class Quotation
   declare vatRate: string;
   @Column({ type: DataType.STRING(5000), allowNull: false })
   declare internalNotes: string;
+  @Column({ type: DataType.STRING(200), allowNull: false, defaultValue: '' })
+  declare title: string;
   @Column({ type: DataType.STRING(2000), allowNull: false, defaultValue: '' })
   declare customerNote: string;
   @Column({ type: DataType.INTEGER, allowNull: false })

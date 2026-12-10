@@ -80,6 +80,7 @@ export const quotationDocumentFixture = (
     vatRate: '18',
     internalNotes: '',
     customerNote: '',
+    title: '',
     version: 1,
     acknowledgedWarnings: [],
     ruleConfiguration: configuration.rules,

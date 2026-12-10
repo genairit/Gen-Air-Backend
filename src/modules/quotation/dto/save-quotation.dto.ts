@@ -152,6 +152,11 @@ export class SaveQuotationDto {
   @IsString()
   @MaxLength(5000)
   declare internalNotes: string;
+  /** Omitted by older editors: the stored title stays. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  declare title?: string;
   /** Omitted by older editors: the stored note stays. */
   @IsOptional()
   @IsString()

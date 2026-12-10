@@ -128,6 +128,7 @@ export class QuotationPdfSnapshotService {
         timeZone: 'Asia/Jerusalem',
       }).format(new Date()),
       issuerName: quotation.issuerName,
+      ...(quotation.title?.trim() && { subtitle: quotation.title.trim() }),
       company,
       recipient: {
         name: project?.customerName?.trim() || (customer?.name ?? ''),
