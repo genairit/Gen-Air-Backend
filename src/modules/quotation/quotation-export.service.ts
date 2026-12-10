@@ -10,7 +10,10 @@ import { Sequelize } from 'sequelize-typescript';
 import { Inject, Injectable } from '@nestjs/common';
 import { QuotationService } from './quotation.service';
 import { ProviderNames } from '@Providers/database/provider-names';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
+import { resolveQuotationCompany } from './utilities/quotation-company.utility';
+import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
 
 export type TQuotationExportFormat = 'xlsx' | 'tsv';
 
@@ -31,6 +34,7 @@ const SHEET_NAME = 'הצעת מחיר';
 export class QuotationExportService {
   constructor(
     private readonly quotations: QuotationService,
+    private readonly settings: AppSettingService,
     @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
   ) {}
 
@@ -41,7 +45,10 @@ export class QuotationExportService {
   ): Promise<IQuotationExport> {
     const quotation = await this.quotations.getForActor(id, actor);
     const customerName = await this.customerName(quotation.customerId);
-    const rows = quotationRows(quotation, customerName);
+    const company = resolveQuotationCompany(
+      (await this.settings.getByKey(APP_SETTING_KEYS.COMPANY))?.value,
+    );
+    const rows = quotationRows(quotation, customerName, company.name);
     const filename = quotationFileName(quotation, customerName, format);
     if (format === 'tsv') {
       return {

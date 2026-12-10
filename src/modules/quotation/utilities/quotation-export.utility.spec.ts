@@ -61,6 +61,17 @@ describe('quotation export', () => {
     expect(rows.some((row) => row[1] === 'הנחה' && row[5] === -100)).toBe(true);
   });
 
+  it('starts with the company name and labels the VAT with its rate', () => {
+    const rows = quotationRows(
+      { ...quotation, vatRate: '0.18' } as IQuotationDetailView,
+      'אלון',
+      'אוויר גיל בע"מ',
+    );
+    expect(rows[0]).toEqual(['אוויר גיל בע"מ']);
+    expect(rows[1]).toEqual(['הצעת מחיר 2612-000101']);
+    expect(rows.some((row) => row[1] === 'מע"מ 18%')).toBe(true);
+  });
+
   it('keeps tabs and line breaks out of the tab separated text', () => {
     const text = toTsv(quotationRows(quotation, 'אלון'));
     expect(text.split('\n')[7]).toBe('A1\tסלון – מאייד קסטה\t2\tיח\t500\t1000');
