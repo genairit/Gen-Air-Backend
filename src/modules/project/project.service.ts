@@ -78,6 +78,7 @@ import { assertPermissions } from '@Utilities/permission.utility';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
 import { PROJECT_PHASES } from './constants/project-phase.constant';
 import { CustomerService } from '@Modules/customer/customer.service';
+import { resolveTamaChanges } from './utilities/project-tama.utility';
 import { ProjectApartmentService } from './project-apartment.service';
 import { hasAddressChanges } from './utilities/project-intake.utility';
 import { generateProjectCode } from './utilities/project-code.utility';
@@ -299,6 +300,8 @@ export class ProjectService {
         stageId: initialStage.id,
         projectTypeId: project.projectTypeId,
         notes: project.notes ?? null,
+        isTama: project.isTama ?? false,
+        tamaNotes: project.isTama ? project.tamaNotes?.trim() || null : null,
         customerId: project.customerId,
       },
       { members: project.members, creator },
@@ -974,6 +977,7 @@ export class ProjectService {
       name: changes.name?.trim(),
       notes: changes.notes,
       phase: changes.phase,
+      ...resolveTamaChanges(changes, project),
       customerId: changes.customerId,
       projectTypeId: changes.projectTypeId,
       ...pickDeveloperOrderChanges(changes),

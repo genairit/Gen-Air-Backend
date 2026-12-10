@@ -113,6 +113,8 @@ export const makeCustomerProjectParent = (
   customerBuilding: null,
   unitStatus: null,
   tamaApartments: null,
+  isTama: false,
+  tamaNotes: null,
   developerProfitPct: null,
   developerAgreedPrice: null,
   deletedAt: null,

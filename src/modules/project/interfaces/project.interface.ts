@@ -88,6 +88,8 @@ export interface IProject
   prioritySyncedAt: Date | null;
   tenantSheetUrl: string | null;
   phase: ProjectPhaseType | null;
+  isTama: boolean;
+  tamaNotes: string | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
   customerBuilding: string | null;
@@ -154,6 +156,8 @@ export type TProjectCreationAttributes = IProjectCustomerDetails &
       | 'tamaApartments'
       | 'developerProfitPct'
       | 'developerAgreedPrice'
+      | 'isTama'
+      | 'tamaNotes'
     >
   >;
 
@@ -182,6 +186,8 @@ export type TProjectUpdateAttributes = Partial<IProjectLighting> &
         | 'developerAgreedPrice'
         | 'notes'
         | 'phase'
+        | 'isTama'
+        | 'tamaNotes'
       >
   >;
 
