@@ -92,6 +92,14 @@ describe('follow-up notices on PostgreSQL', () => {
     ).toBeNull();
   });
 
+  it('counts every draft of mine, however recent', async () => {
+    const { openDrafts } = await new FollowUpService(
+      postgres.database(),
+    ).forUser(me);
+
+    expect(openDrafts).toBe(3);
+  });
+
   it('waits for a draft left for later, and only for its owner', async () => {
     const service = new FollowUpService(postgres.database());
     const [row] = await postgres
