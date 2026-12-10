@@ -46,7 +46,9 @@ export class EngineeringFileService {
     if (!project) throw new NotFoundException('התיק לא נמצא');
     return {
       owner: project.owner,
+      billingHandler: project.billingHandlerName,
       actions: {
+        assignHandler: hasPermission(user, PERMISSIONS.TASKS_ASSIGN),
         start: hasPermission(user, PERMISSIONS.TASKS_CREATE),
         updateChecklist: hasPermission(user, PERMISSIONS.TASKS_UPDATE),
         submitDrawing:
@@ -108,7 +110,7 @@ export class EngineeringFileService {
       );
       if (existing) return { id: existing.id };
       if (
-        type !== TASK_TYPES.GENERAL &&
+        isProtectedType(type) &&
         (await this.tasks.findProtectedForProject(projectId, transaction)).some(
           (t) => t.taskType === type,
         )
@@ -125,7 +127,10 @@ export class EngineeringFileService {
           customerId: null,
           createdById: user.id,
           dueDate: null,
-          assigneeId: project.engineerId,
+          assigneeId:
+            type === TASK_TYPES.BILLING
+              ? project.billingHandlerId
+              : project.engineerId,
           status: TASK_STATUSES.IN_PROGRESS,
         },
         transaction,
@@ -141,6 +146,26 @@ export class EngineeringFileService {
         transaction,
       );
       return { id: task.id };
+    });
+  }
+
+  /** Sets the file's case handler (and moves its open tasks to them) or its billing person. */
+  async setHandler(
+    projectId: string,
+    kind: 'case' | 'billing',
+    userId: string | null,
+  ) {
+    return this.transactions.run(async (transaction) => {
+      if (!(await this.files.owner(projectId, transaction)))
+        throw new NotFoundException('התיק לא נמצא');
+      if (userId && !(await this.files.userExists(userId, transaction)))
+        throw new NotFoundException('העובד לא נמצא');
+      await this.files.setHandler(projectId, kind, userId, transaction);
+      const moved =
+        kind === 'case' && userId
+          ? await this.files.reassignOpenTasks(projectId, userId, transaction)
+          : 0;
+      return { moved };
     });
   }
 
@@ -190,6 +215,9 @@ export class EngineeringFileService {
     });
   }
 }
+
+const isProtectedType = (type: TaskType) =>
+  type === TASK_TYPES.QUOTATION || type === TASK_TYPES.PLANNING;
 
 /** Who ticked an item and when: kept while it stays done, set on the tick, dropped on un-tick. */
 const resolveItemDone = (

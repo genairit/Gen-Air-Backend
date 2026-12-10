@@ -11,6 +11,7 @@ import {
 
 import {
   StartSlotDto,
+  SetHandlerDto,
   ChecklistItemDto,
   ApartmentProgressDto,
 } from './engineering-file.dto';
@@ -55,6 +56,19 @@ export class EngineeringFileController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ) {
     return this.files.start(projectId, body.type, user);
+  }
+
+  @Put('handler')
+  @RequirePermissions(
+    PERMISSIONS.PROJECTS_READ,
+    PERMISSIONS.TASKS_READ,
+    PERMISSIONS.TASKS_ASSIGN,
+  )
+  setHandler(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() body: SetHandlerDto,
+  ) {
+    return this.files.setHandler(projectId, body.kind, body.userId ?? null);
   }
 
   @Delete('tasks/:taskId/checklist/:itemId')

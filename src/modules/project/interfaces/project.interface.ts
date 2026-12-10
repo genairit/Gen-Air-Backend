@@ -90,6 +90,8 @@ export interface IProject
   phase: ProjectPhaseType | null;
   isTama: boolean;
   tamaNotes: string | null;
+  caseHandlerId: string | null;
+  billingHandlerId: string | null;
   parentProjectId: string | null;
   apartmentCredit: string | null;
   customerBuilding: string | null;

@@ -18,6 +18,10 @@ import {
 export class StartSlotDto {
   @IsIn(SLOT_TASK_TYPES) declare type: TaskType;
 }
+export class SetHandlerDto {
+  @IsIn(['case', 'billing']) declare kind: 'case' | 'billing';
+  @IsOptional() @IsUUID() declare userId?: string | null;
+}
 export class ChecklistItemDto {
   @IsString() @Matches(/\S/) @MaxLength(200) declare text: string;
   @IsBoolean() declare done: boolean;

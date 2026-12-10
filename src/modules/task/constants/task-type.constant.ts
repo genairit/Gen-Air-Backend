@@ -21,6 +21,9 @@ export const SLOT_TASK_TYPES = [
   TASK_TYPES.QUOTATION,
   TASK_TYPES.PLANNING,
   TASK_TYPES.GENERAL,
+  TASK_TYPES.ORDER,
+  TASK_TYPES.BOQ,
+  TASK_TYPES.BILLING,
 ] as const;
 export type ProtectedTaskType = (typeof PROTECTED_TASK_TYPES)[number];
 
