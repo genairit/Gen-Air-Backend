@@ -27,6 +27,7 @@ import { hasPermission } from '@Utilities/permission.utility';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { CreateApartmentDto } from './dto/create-apartment.dto';
 import { ICursorPage } from '@Interfaces/cursor-page.interface';
+import { ApartmentSearchDto } from './dto/apartment-search.dto';
 import { GetProjectsByFilterDto } from './dto/get-by-filter.dto';
 import type { IUser } from '@Modules/user/interfaces/user.interface';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -35,6 +36,7 @@ import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { GetApartmentsByFilterDto } from './dto/get-apartments-by-filter.dto';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
 import { ProjectNameAvailabilityDto } from './dto/project-name-availability.dto';
+import type { IApartmentSearchHit } from './interfaces/apartment-search-hit.interface';
 
 @ApiTags('project')
 @ApiBearerAuth()
@@ -56,6 +58,14 @@ export class ProjectController {
     @Query() filter: GetProjectCountsByFilterDto,
   ): Promise<IProjectStageCounts> {
     return this.projectService.getStageCounts(filter);
+  }
+
+  @Get('apartment-search')
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ)
+  searchApartments(
+    @Query() query: ApartmentSearchDto,
+  ): Promise<IApartmentSearchHit[]> {
+    return this.projectService.searchApartments(query.search);
   }
 
   @Get('name-availability')
