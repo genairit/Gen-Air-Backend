@@ -43,6 +43,7 @@ import { salePaymentLines } from './utilities/quotation-sale-type.utility';
 import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { QUOTATION_FILENAME } from './constants/quotation-filename.constant';
 import { QUOTATION_DECIMAL as Decimal } from './constants/quotation.constant';
+import { UserProfileService } from '@Modules/user-profile/user-profile.service';
 import { resolveQuotationCompany } from './utilities/quotation-company.utility';
 import type { IQuotationDocument } from './interfaces/quotation-document.interface';
 import { APP_SETTING_KEYS } from '@Modules/app-setting/constants/app-setting.constant';
@@ -59,6 +60,7 @@ export class QuotationPdfSnapshotService {
     private readonly customers: CustomerService,
     private readonly projects: ProjectService,
     private readonly users: UserService,
+    private readonly profiles: UserProfileService,
     private readonly settings: AppSettingService,
   ) {}
   /** The sale type's own paragraph leads (prototype: it replaces the default first payment line), then custom terms. */
@@ -94,7 +96,7 @@ export class QuotationPdfSnapshotService {
       (await this.settings.getByKey(APP_SETTING_KEYS.QUOTE_TERMS))?.value,
       defaultTerms,
     );
-    const [customer, project, salesAgent] = await Promise.all([
+    const [customer, project, salesAgent, issuerSignature] = await Promise.all([
       includeCustomerDetails
         ? this.customers.getById(quotation.customerId, transaction)
         : Promise.resolve(null),
@@ -107,6 +109,7 @@ export class QuotationPdfSnapshotService {
             transaction,
           )
         : Promise.resolve(null),
+      this.profiles.signatureOf(quotation.createdById),
     ]);
     const paymentTerms = [
       ...(quotation.paymentTerms
@@ -129,6 +132,7 @@ export class QuotationPdfSnapshotService {
       }).format(new Date()),
       issuerName: quotation.issuerName,
       ...(quotation.title?.trim() && { subtitle: quotation.title.trim() }),
+      issuerSignature,
       company,
       recipient: {
         name: project?.customerName?.trim() || (customer?.name ?? ''),

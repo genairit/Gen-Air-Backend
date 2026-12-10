@@ -60,13 +60,20 @@ export class CatalogueItemController {
       hasPermission(user, PERMISSIONS.CATALOGUE_MANAGE),
     );
   }
+  @Get('change-log')
+  @RequirePermissions(PERMISSIONS.CATALOGUE_MANAGE)
+  changeLog(): ReturnType<CatalogueItemService['changeLog']> {
+    return this.service.changeLog();
+  }
   @Post()
   @RequirePermissions(PERMISSIONS.CATALOGUE_MANAGE)
   create(
     @Body()
     input: CatalogueCreateDto,
+    @AuthenticatedUser()
+    user: IUser,
   ): ReturnType<CatalogueItemService['create']> {
-    return this.service.create(input);
+    return this.service.create(input, user.id);
   }
   @Get(':id')
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
@@ -83,7 +90,9 @@ export class CatalogueItemController {
     id: string,
     @Body()
     changes: CatalogueUpdateDto,
+    @AuthenticatedUser()
+    user: IUser,
   ): ReturnType<CatalogueItemService['update']> {
-    return this.service.update(id, changes);
+    return this.service.update(id, changes, user.id);
   }
 }

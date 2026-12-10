@@ -20,6 +20,7 @@ import {
   CATALOGUE_PREFERENCE,
 } from '@Modules/quotation/constants/quotation.constant';
 
+import { QueryTypes } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { toContainsPattern } from '@Utilities/query.utility';
 import { CatalogueItem } from './entities/catalogue-item.entity';
@@ -27,6 +28,7 @@ import { fn, col, Op, where, literal, Transaction } from 'sequelize';
 import type { ICursorPage } from '@Interfaces/cursor-page.interface';
 import type { ICatalogueItem } from './interfaces/catalogue-item.interface';
 import type { GetCatalogueMaintenanceDto } from './dto/get-catalogue-maintenance.dto';
+import type { ICatalogueItemChange } from './interfaces/catalogue-item-change.interface';
 import type { ICatalogueRankedSearchRequest } from './interfaces/catalogue-ranked-search-request.interface';
 
 @Injectable()
@@ -217,6 +219,38 @@ export class CatalogueItemRepository {
     transaction: Transaction,
   ): Promise<void> {
     await CatalogueItem.update(changes, { where: { id }, transaction });
+  }
+  async addChange(
+    entry: {
+      itemId: string;
+      sku: string;
+      actorId: string | null;
+      action: 'create' | 'update';
+      changes: Record<string, unknown>;
+    },
+    transaction: Transaction,
+  ): Promise<void> {
+    await CatalogueItem.sequelize?.query(
+      `INSERT INTO catalogue_item_changes (catalogue_item_id, sku, actor_id, action, changes)
+       VALUES ($itemId, $sku, $actorId, $action, $changes::jsonb)`,
+      {
+        transaction,
+        type: QueryTypes.INSERT,
+        bind: { ...entry, changes: JSON.stringify(entry.changes) },
+      },
+    );
+  }
+  async listChanges(limit: number): Promise<ICatalogueItemChange[]> {
+    return (
+      (await CatalogueItem.sequelize?.query<ICatalogueItemChange>(
+        `SELECT change.id, change.sku, change.action, change.changes,
+                NULLIF(trim(concat(actor.first_name, ' ', actor.last_name)), '') AS "actorName",
+                change.created_at AS "createdAt"
+           FROM catalogue_item_changes change LEFT JOIN users actor ON actor.id = change.actor_id
+          ORDER BY change.created_at DESC LIMIT $limit`,
+        { type: QueryTypes.SELECT, bind: { limit } },
+      )) ?? []
+    );
   }
   async hasActiveSku(
     sku: string,

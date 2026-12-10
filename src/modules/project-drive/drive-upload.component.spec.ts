@@ -13,6 +13,7 @@ import { ProjectDriveController } from './project-drive.controller';
 import { DRIVE_UPLOAD_POLICY } from '@Constants/drive-upload.constant';
 import { ProjectDriveCheckService } from './project-drive-check.service';
 import { baselinePermissions } from '../../testing/authorization.fixture';
+import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { GoogleDriveService } from '@Providers/google-drive/google-drive.service';
 import { DriveTemplateFolderService } from '@Modules/drive-template-folder/drive-template-folder.service';
 import { PublicationDestinationService } from '@Modules/quotation-publication/publication-destination.service';
@@ -30,6 +31,10 @@ describe('Drive multipart upload enforcement', () => {
       providers: [
         { provide: EventEmitter2, useValue: { emitAsync } },
         ProjectDriveService,
+        {
+          provide: AppSettingService,
+          useValue: { getByKey: jest.fn().mockResolvedValue(null) },
+        },
         { provide: ProjectDriveCheckService, useValue: {} },
         { provide: PublicationDestinationService, useValue: {} },
         {

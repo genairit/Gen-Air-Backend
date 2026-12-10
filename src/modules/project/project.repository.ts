@@ -44,6 +44,7 @@ import { CUSTOMER_SEARCH_INCLUDE } from './constants/project-include.constant';
 import { toContainsPattern, whereWhenPresent } from '@Utilities/query.utility';
 import { ProjectType } from '@Modules/project-type/entities/project-type.entity';
 import { ProjectStage } from '@Modules/project-stage/entities/project-stage.entity';
+import type { IApartmentSearchHit } from './interfaces/apartment-search-hit.interface';
 import { ProjectMember } from '@Modules/project-member/entities/project-member.entity';
 import { rethrowProjectWriteConflict } from './utilities/project-write-conflict.utility';
 import { BUILDING_INHERITANCE_ATTRIBUTES } from './constants/project-inheritance.constant';
@@ -671,6 +672,39 @@ export class ProjectRepository {
         this.buildSearchWhere(search),
       ),
     ];
+  }
+
+  /** Apartments (child projects) whose name or tenant matches, with the building they belong to. */
+  async searchApartments(
+    search: string,
+    limit: number,
+  ): Promise<IApartmentSearchHit[]> {
+    const pattern = toContainsPattern(search);
+    const rows = await Project.findAll({
+      attributes: ['id', 'name', 'customerName', 'customerApartment'],
+      where: {
+        parentProjectId: { [Op.ne]: null },
+        archivedAt: null,
+        [Op.or]: [
+          { name: { [Op.iLike]: pattern } },
+          { customerName: { [Op.iLike]: pattern } },
+          { customerApartment: { [Op.iLike]: pattern } },
+        ],
+      },
+      include: [
+        { model: Project, as: 'parentProject', attributes: ['id', 'name'] },
+      ],
+      order: [['name', 'ASC']],
+      limit,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      tenantName: row.customerName,
+      buildingId: row.parentProject?.id ?? '',
+      buildingName: row.parentProject?.name ?? '',
+    }));
   }
 
   private buildSearchWhere(search: string): WhereOptions<Project> {

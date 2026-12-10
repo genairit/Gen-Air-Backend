@@ -19,6 +19,18 @@ export class UserProfileService {
     return this.userProfileRepository.findAll();
   }
 
+  /** The saved signature of one user, or null when none was entered. */
+  async signatureOf(
+    userId: string,
+  ): Promise<{ text: string | null; imageUrl: string | null } | null> {
+    const profile = await this.userProfileRepository.findByUserId(userId);
+    if (!profile?.signatureText && !profile?.signatureImageUrl) return null;
+    return {
+      text: profile.signatureText,
+      imageUrl: profile.signatureImageUrl,
+    };
+  }
+
   async getFlaggedPeople(): Promise<IFlaggedPerson[]> {
     const profiles = (await this.userProfileRepository.findAll()).filter(
       (profile) =>

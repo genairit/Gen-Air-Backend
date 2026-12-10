@@ -96,6 +96,7 @@ import { ProjectTypeService } from '@Modules/project-type/project-type.service';
 import { pickDeveloperOrderChanges } from './utilities/developer-order.utility';
 import { ProjectStageService } from '@Modules/project-stage/project-stage.service';
 import { ProjectMemberService } from '@Modules/project-member/project-member.service';
+import type { IApartmentSearchHit } from './interfaces/apartment-search-hit.interface';
 import { ProjectDetailFieldSetType } from '@Constants/project-detail-field-set.constant';
 import { ProjectTaskInitializationService } from './project-task-initialization.service';
 import { CustomerContact } from '@Modules/customer-contact/entities/customer-contact.entity';
@@ -110,6 +111,8 @@ import { IProjectMemberAssignment } from '@Modules/project-member/interfaces/pro
 import { IExistingDriveFolder } from '@Modules/project-drive-link/interfaces/drive-folder-link.interface';
 import { assertUniqueProjectContactRoles } from '@Modules/project-contact/utilities/project-contact-role.utility';
 import { ProjectStageTransitionService } from '@Modules/project-stage-transition/project-stage-transition.service';
+
+const APARTMENT_SEARCH_LIMIT = 6;
 
 @Injectable()
 export class ProjectService {
@@ -361,6 +364,13 @@ export class ProjectService {
     );
 
     return this.completeProjectCreation(apartmentId);
+  }
+
+  searchApartments(search: string): Promise<IApartmentSearchHit[]> {
+    return this.projectRepository.searchApartments(
+      search.trim(),
+      APARTMENT_SEARCH_LIMIT,
+    );
   }
 
   async getApartments(
