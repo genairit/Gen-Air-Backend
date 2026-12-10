@@ -1,13 +1,14 @@
+import {
+  executionDue,
+  type IApartmentPrice,
+} from './project-execution-due.utility';
+
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { Inject, Injectable } from '@nestjs/common';
 import { ProviderNames } from '@Providers/database/provider-names';
 import { ProjectExecutionService } from './project-execution.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
-import {
-  executionDue,
-  type IApartmentPrice,
-} from './project-execution-due.utility';
 
 export interface IExecutionDueStage {
   pct: number;

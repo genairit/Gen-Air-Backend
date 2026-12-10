@@ -219,6 +219,19 @@ export class Project
   @Column(DataType.STRING(20))
   declare phase: ProjectPhaseType | null;
 
+  @Default(false)
+  @Column({ allowNull: false, type: DataType.BOOLEAN })
+  declare isTama: boolean;
+
+  @Column(DataType.UUID)
+  declare caseHandlerId: string | null;
+
+  @Column(DataType.UUID)
+  declare billingHandlerId: string | null;
+
+  @Column(DataType.STRING(2000))
+  declare tamaNotes: string | null;
+
   @CreatedAt
   declare createdAt: Date;
 

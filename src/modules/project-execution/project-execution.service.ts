@@ -24,6 +24,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProviderNames } from '@Providers/database/provider-names';
 import type { SaveExecutionTeamDto } from './dto/save-execution-team.dto';
+import type { SaveExecutionNotesDto } from './dto/save-execution-notes.dto';
 import type { SaveExecutionTermsDto } from './dto/save-execution-terms.dto';
 import type { SaveExecutionMarksDto } from './dto/save-execution-marks.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
@@ -103,6 +104,57 @@ export class ProjectExecutionService {
         { type: QueryTypes.INSERT, bind: { ...bind, state } },
       );
     }
+
+    return this.get(projectId, user);
+  }
+
+  /** Execution note and pipe metres of one apartment (or of a building without apartments). */
+  async setNotes(
+    projectId: string,
+    input: SaveExecutionNotesDto,
+    user: IAuthorizedUser,
+  ): Promise<IProjectExecution> {
+    const project = await this.project(projectId);
+    const current = await this.get(projectId, user);
+    if (!current.canMark) {
+      throw new ForbiddenException(
+        'רק אנשי הביצוע של הפרויקט רושמים הערות ביצוע',
+      );
+    }
+    if (
+      project.isBuilding &&
+      current.rows.some((row) => row.projectId !== projectId)
+    ) {
+      throw new BadRequestException('יש לרשום הערת ביצוע בדירה עצמה');
+    }
+    const previous = current.rows.find((row) => row.projectId === projectId);
+    const note =
+      'note' in input ? input.note?.trim() || null : (previous?.note ?? null);
+    const pipeIn =
+      'pipeIn' in input
+        ? input.pipeIn?.trim() || null
+        : (previous?.pipeIn ?? null);
+    if (pipeIn !== null && !/^\d+(\.\d+)?$/.test(pipeIn)) {
+      throw new BadRequestException('מ״א צנרת פנים חייב להיות מספר');
+    }
+    await this.sequelize.query(
+      `INSERT INTO project_execution_notes (project_id, note, pipe_in, updated_by, updated_at)
+       VALUES ($id, $note, $pipeIn, $user, now())
+       ON CONFLICT (project_id) DO UPDATE
+         SET note = EXCLUDED.note, pipe_in = EXCLUDED.pipe_in,
+             updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      {
+        type: QueryTypes.INSERT,
+        bind: { id: projectId, note, pipeIn, user: user.id },
+      },
+    );
+    await this.activity.recordEvent(
+      ActivityEntityType.PROJECT,
+      projectId,
+      `ביצוע: ${note ? 'הערת ביצוע עודכנה' : 'הערת ביצוע נוקתה'}${pipeIn ? ` · מ״א צנרת פנים ${pipeIn}` : ''}`,
+      user.id,
+      project.buildingId,
+    );
 
     return this.get(projectId, user);
   }
@@ -244,8 +296,8 @@ export class ProjectExecutionService {
   private async rows(project: IProjectRow): Promise<IExecutionRow[]> {
     const projects = await this.sequelize.query<Omit<IExecutionRow, 'marks'>>(
       `SELECT p.id AS "projectId", p.name, p.customer_floor AS floor,
-              p.customer_apartment AS apartment
-         FROM projects p
+              p.customer_apartment AS apartment, n.note, n.pipe_in AS "pipeIn"
+         FROM projects p LEFT JOIN project_execution_notes n ON n.project_id = p.id
         WHERE p.deleted_at IS NULL AND (
           ($isBuilding AND (p.parent_project_id = $id
              OR (p.id = $id AND NOT EXISTS (

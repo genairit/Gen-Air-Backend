@@ -22,6 +22,8 @@ export interface ITaskFollowUpNotice {
 }
 
 export interface IFollowUps {
+  /** All my quotations still in draft (prototype tile "הצעות שמחכות לי"), however recent. */
+  openDrafts: number;
   tasks: ITaskFollowUpNotice[];
   quotations: IFollowUpNotice[];
 }

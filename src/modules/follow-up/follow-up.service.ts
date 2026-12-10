@@ -68,6 +68,13 @@ export class FollowUpService {
       { type: QueryTypes.SELECT, bind: { userId } },
     );
 
-    return { quotations, tasks };
+    const [{ count }] = await this.sequelize.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM quotations q
+        WHERE q.deleted_at IS NULL AND q.status = 'draft'
+          AND COALESCE(q.sales_agent_id, q.created_by_id) = $userId`,
+      { type: QueryTypes.SELECT, bind: { userId } },
+    );
+
+    return { quotations, tasks, openDrafts: count };
   }
 }

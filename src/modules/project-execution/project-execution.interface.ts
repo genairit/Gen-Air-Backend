@@ -14,7 +14,9 @@ export type TExecutionMarks = { [itemKey: string]: IExecutionMark };
 export interface IExecutionRow {
   name: string;
   projectId: string;
+  note: string | null;
   floor: number | null;
+  pipeIn: string | null;
   marks: TExecutionMarks;
   apartment: string | null;
 }

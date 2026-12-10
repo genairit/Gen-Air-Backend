@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Transaction } from 'sequelize';
+import { QueryTypes, type Transaction } from 'sequelize';
 import { Task } from '@Modules/task/entities/task.entity';
 import { TaskRepository } from '@Modules/task/task.repository';
 import type { SaleTypeType } from './constants/sale-type.constant';
@@ -33,6 +33,7 @@ export class QuotationOrderTaskService {
     transaction: Transaction,
   ): Promise<number> {
     const stages = orderPaymentStages(order.saleType, order.total);
+    const handlers = await this.resolveHandlers(order.projectId, transaction);
     const planningExists = order.projectId
       ? (await Task.count({
           where: {
@@ -70,7 +71,10 @@ export class QuotationOrderTaskService {
           taskType: typed ? spec.taskType : TASK_TYPES.GENERAL,
           createdById: actor.id,
           customerId: typed ? null : order.customerId,
-          assigneeId: null,
+          assigneeId:
+            spec.taskType === TASK_TYPES.BILLING
+              ? handlers.billing
+              : handlers.handler,
           projectId: order.projectId,
         },
         transaction,
@@ -88,5 +92,28 @@ export class QuotationOrderTaskService {
     }
 
     return stages.length;
+  }
+
+  /** Case handler (own, else the building's) and billing person (same) of the order's file. */
+  private async resolveHandlers(
+    projectId: string | null,
+    transaction: Transaction,
+  ): Promise<{ handler: string | null; billing: string | null }> {
+    const database = Task.sequelize;
+    if (!projectId || !database) {
+      return { handler: null, billing: null };
+    }
+    const [row] = await database.query<{
+      handler: string | null;
+      billing: string | null;
+    }>(
+      `SELECT COALESCE(p.case_handler_id, parent.case_handler_id) AS handler,
+              COALESCE(p.billing_handler_id, parent.billing_handler_id) AS billing
+         FROM projects p LEFT JOIN projects parent ON parent.id = p.parent_project_id
+        WHERE p.id = $projectId`,
+      { bind: { projectId }, transaction, type: QueryTypes.SELECT },
+    );
+
+    return { handler: row?.handler ?? null, billing: row?.billing ?? null };
   }
 }
