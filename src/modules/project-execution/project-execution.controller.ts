@@ -17,6 +17,7 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { SaveExecutionTeamDto } from './dto/save-execution-team.dto';
 import { ProjectExecutionService } from './project-execution.service';
+import { SaveExecutionNotesDto } from './dto/save-execution-notes.dto';
 import type { IProjectExecution } from './project-execution.interface';
 import { SaveExecutionTermsDto } from './dto/save-execution-terms.dto';
 import { SaveExecutionMarksDto } from './dto/save-execution-marks.dto';
@@ -75,6 +76,16 @@ export class ProjectExecutionController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IProjectExecution> {
     return this.service.setMarks(id, input, user);
+  }
+
+  @Put('notes')
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ)
+  setNotes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveExecutionNotesDto,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<IProjectExecution> {
+    return this.service.setNotes(id, input, user);
   }
 
   @Put('team')

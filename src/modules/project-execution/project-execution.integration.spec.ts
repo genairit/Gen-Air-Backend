@@ -37,6 +37,8 @@ describe('project execution on PostgreSQL', () => {
       marked_at timestamptz DEFAULT now(), PRIMARY KEY (project_id, item_key))`);
     await run(`CREATE TABLE project_execution_team (project_id uuid REFERENCES projects(id),
       user_id uuid REFERENCES users(id), PRIMARY KEY (project_id, user_id))`);
+    await run(`CREATE TABLE project_execution_notes (project_id uuid PRIMARY KEY REFERENCES projects(id),
+      note text, pipe_in text, updated_by uuid, updated_at timestamptz DEFAULT now())`);
     await run(`CREATE TABLE project_execution_terms (project_id uuid PRIMARY KEY REFERENCES projects(id),
       stages jsonb NOT NULL, updated_by uuid, updated_at timestamptz DEFAULT now())`);
     await run(
@@ -83,6 +85,39 @@ describe('project execution on PostgreSQL', () => {
         { itemKeys: ['el'], state: 'done' },
         asUser(worker),
       ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('keeps an execution note and pipe metres per apartment, for the team only', async () => {
+    const service = new ProjectExecutionService(
+      postgres.database(),
+      activity as unknown as ActivityLogService,
+    );
+    const worked = asUser(worker);
+
+    await service.setNotes(
+      apartments[1],
+      { note: ' לתאם מנוף ', pipeIn: '42.5' },
+      worked,
+    );
+    const row = (await service.get(building, worked)).rows.find(
+      (r) => r.projectId === apartments[1],
+    );
+    expect(row).toMatchObject({ note: 'לתאם מנוף', pipeIn: '42.5' });
+
+    await service.setNotes(apartments[1], { note: '' }, worked);
+    const cleared = (await service.get(building, worked)).rows.find(
+      (r) => r.projectId === apartments[1],
+    );
+    expect(cleared).toMatchObject({ note: null, pipeIn: '42.5' });
+    await expect(
+      service.setNotes(apartments[1], { pipeIn: 'הרבה' }, worked),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.setNotes(apartments[1], { note: 'x' }, asUser(outsider)),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      service.setNotes(building, { note: 'x' }, worked),
     ).rejects.toMatchObject({ status: 400 });
   });
 
