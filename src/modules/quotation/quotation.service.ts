@@ -249,6 +249,7 @@ export class QuotationService {
           projectId: null,
           mineUserId: query.mine ? actorId : null,
           archived: query.archived === 'true',
+          followUp: query.followUp === 'true',
         },
         cursor,
         transaction,

@@ -4,4 +4,5 @@ export interface IQuotationStatusCounts {
   review: number;
   approved: number;
   cancelled: number;
+  followUp: number;
 }
