@@ -522,6 +522,14 @@ Table catalogue_item_changes {
   Note: 'Per-item edit history of the catalogue price list, shown next to the bulk price changes in the catalogue change log.'
 }
 
+Table engineering_reference_sets {
+  key varchar(40) [pk, note: 'Dataset name: pipeLimits, connectionTables, tamaPriceList, drillingPrices, repairPrices or heatingTemplate']
+  data jsonb [not null, note: 'The dataset as the prototype keeps it (shape depends on the key; validated by the backend on save)']
+  updated_by_id uuid [ref: > users.id, note: 'Who last edited the dataset in settings; null for the seeded copy']
+  updated_at timestamptz [not null, default: `now()`]
+  Note: 'Engineering reference data copied from the engineering prototype and editable in settings: refrigerant pipe limits per condenser, multi / VRF BOX connection tables, TAMA, drilling and repair price lists and the underfloor-heating quote template.'
+}
+
 Table materials {
   id uuid [pk, default: `gen_random_uuid()`, note: 'Stable reusable procurement material identity']
   code varchar(100) [not null, unique, note: 'Internal material code; not a supplier SKU']
