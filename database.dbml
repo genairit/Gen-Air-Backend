@@ -958,6 +958,7 @@ Table engineering_drawings {
     (project_id, version) [unique]
     (project_id, drive_id, drive_version) [unique]
   }
+  remind_at timestamptz [note: 'Owner chose to continue later: the plan follow-up notice waits until this time']
 }
 
 Table quotation_customer_deliveries {

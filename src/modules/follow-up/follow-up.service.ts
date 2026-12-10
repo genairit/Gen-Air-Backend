@@ -1,6 +1,7 @@
 import type {
   IFollowUps,
   IFollowUpNotice,
+  IPlanFollowUpNotice,
   ITaskFollowUpNotice,
 } from './follow-up.interface';
 
@@ -11,6 +12,20 @@ import { ProviderNames } from '@Providers/database/provider-names';
 
 /** A quotation nobody touched for this long, or that waited this long for the customer, is surfaced to its owner. */
 export const FOLLOW_UP_DAYS = 3;
+
+/** Plans still with us: not at the client (review / sent) and not handed to execution (prototype PLAN_OPEN_ST). */
+export const OPEN_PLAN_STATUSES = [
+  'planning',
+  'ready',
+  'returned',
+  'accepted',
+  'complete',
+] as const;
+
+/** Constant statuses, safe to inline (array bind parameters are not supported by the query layer). */
+const OPEN_PLAN_SQL = OPEN_PLAN_STATUSES.map((status) => `'${status}'`).join(
+  ', ',
+);
 
 @Injectable()
 export class FollowUpService {
@@ -26,6 +41,24 @@ export class FollowUpService {
           AND COALESCE(sales_agent_id, created_by_id) = $userId
         RETURNING id`,
       { bind: { quotationId, userId, days: FOLLOW_UP_DAYS } },
+    );
+
+    return Array.isArray(rows) && rows.length > 0;
+  }
+
+  /** "Continue later": the plan's follow-up waits another few days (owner of the plan only). */
+  async remindPlanLater(planId: string, userId: string): Promise<boolean> {
+    const [rows] = await this.sequelize.query(
+      `UPDATE engineering_drawings SET remind_at = now() + make_interval(days => $days)
+        WHERE id = $planId AND submitter_id = $userId AND status IN (${OPEN_PLAN_SQL})
+        RETURNING id`,
+      {
+        bind: {
+          planId,
+          userId,
+          days: FOLLOW_UP_DAYS,
+        },
+      },
     );
 
     return Array.isArray(rows) && rows.length > 0;
@@ -75,6 +108,27 @@ export class FollowUpService {
       { type: QueryTypes.SELECT, bind: { userId } },
     );
 
-    return { quotations, tasks, openDrafts: count };
+    const plans = await this.sequelize.query<IPlanFollowUpNotice>(
+      `SELECT * FROM (
+         SELECT DISTINCT ON (d.project_id) d.id AS "planId", d.project_id AS "projectId",
+                p.name AS "projectName", d.status,
+                COALESCE(d.remind_at, (d.events -> -1 ->> 'at')::timestamptz) AS since,
+                COALESCE(d.remind_at, (d.events -> -1 ->> 'at')::timestamptz
+                         + make_interval(days => $days)) AS due,
+                d.submitter_id
+           FROM engineering_drawings d
+           JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL
+          ORDER BY d.project_id, d.version DESC
+       ) latest
+        WHERE latest.submitter_id = $userId AND latest.status IN (${OPEN_PLAN_SQL})
+          AND latest.due <= now()
+        ORDER BY latest.since ASC`,
+      {
+        type: QueryTypes.SELECT,
+        bind: { userId, days: FOLLOW_UP_DAYS },
+      },
+    );
+
+    return { quotations, tasks, plans, openDrafts: count };
   }
 }

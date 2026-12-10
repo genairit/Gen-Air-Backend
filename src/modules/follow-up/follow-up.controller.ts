@@ -31,6 +31,16 @@ export class FollowUpController {
     await this.service.remindLater(id, user.id);
   }
 
+  @Post('plans/:id/remind-later')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.EXECUTION_PLANS_READ)
+  async remindPlanLater(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<void> {
+    await this.service.remindPlanLater(id, user.id);
+  }
+
   @Get()
   @RequirePermissions(PERMISSIONS.QUOTATIONS_READ)
   mine(@AuthenticatedUser() user: IAuthorizedUser): Promise<IFollowUps> {

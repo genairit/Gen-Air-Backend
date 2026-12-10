@@ -21,9 +21,20 @@ export interface ITaskFollowUpNotice {
   projectName: string | null;
 }
 
+/** A plan of mine that is still with us (not sent to the client, not in execution) and waited long enough. */
+export interface IPlanFollowUpNotice {
+  /** Last plan event (or the reminder date once postponed). */
+  since: string;
+  status: string;
+  planId: string;
+  projectId: string;
+  projectName: string;
+}
+
 export interface IFollowUps {
   /** All my quotations still in draft (prototype tile "הצעות שמחכות לי"), however recent. */
   openDrafts: number;
+  plans: IPlanFollowUpNotice[];
   tasks: ITaskFollowUpNotice[];
   quotations: IFollowUpNotice[];
 }
