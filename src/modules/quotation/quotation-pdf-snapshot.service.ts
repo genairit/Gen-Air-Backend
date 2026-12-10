@@ -1,4 +1,10 @@
 import {
+  CREDIT_SKU,
+  QUOTATION_KIND,
+  QUOTATION_STATUS,
+} from './constants/quotation.constant';
+
+import {
   PAYMENT_TERM_LABELS,
   QUOTATION_PDF_SYSTEM_LABELS,
 } from './constants/quotation-pdf.constant';
@@ -18,10 +24,15 @@ import {
   quotationLineUnitPrice,
 } from './utilities/quotation-line-price.utility';
 
+import {
+  quotationUnitLine,
+  quotationCancelReason,
+  quotationContactLines,
+} from './utilities/quotation-document-party.utility';
+
 import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '@Modules/user/user.service';
-import { QUOTATION_KIND } from './constants/quotation.constant';
 import defaultTerms from './constants/quotation-pdf-terms.json';
 import { ProjectService } from '@Modules/project/project.service';
 import { CustomerService } from '@Modules/customer/customer.service';
@@ -127,11 +138,19 @@ export class QuotationPdfSnapshotService {
         phone:
           project?.customerPhone ?? customer?.primaryContact?.phone ?? null,
         customerNumber: customer?.priorityId ?? null,
+        ...quotationContactLines(
+          customer?.primaryContact,
+          project?.customerName?.trim() || customer?.name || '',
+        ),
       },
       project: {
         name: project?.name ?? null,
         address: project?.address ?? null,
+        unit: quotationUnitLine(project),
       },
+      ...(quotation.status === QUOTATION_STATUS.CANCELLED && {
+        cancelled: { reason: quotationCancelReason(quotation) },
+      }),
       metadata: {
         validUntil: this.validUntil(quotation.date),
         customerTaxId: customer?.taxId ?? null,
@@ -237,6 +256,9 @@ export class QuotationPdfSnapshotService {
               capacityBtu: item.capacityBtu,
               ...(isOptionLine(item.quantity, unitPrice) && {
                 isOption: true,
+              }),
+              ...((item.sku === CREDIT_SKU || isStandardCredit(item)) && {
+                isCredit: true,
               }),
             };
           }),
