@@ -122,6 +122,7 @@ describe('Task HTTP permission boundaries', () => {
   const events = { emitAsync: jest.fn(() => Promise.resolve([])) };
   const projectService = {
     getById: jest.fn(() => Promise.resolve({ id: PROJECT_ID })),
+    assertEditable: jest.fn(() => Promise.resolve()),
   };
   const customerService = {
     getById: jest.fn(() => Promise.resolve({ id: CUSTOMER_ID })),

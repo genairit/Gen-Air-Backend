@@ -30,6 +30,11 @@ import {
 } from '@Constants/project-status.constant';
 
 import {
+  PROJECT_PHASES,
+  PROJECT_DONE_LOCK_MESSAGE,
+} from './constants/project-phase.constant';
+
+import {
   resolveProjectLighting,
   resolveProjectLightingChanges,
 } from './utilities/project-lighting.utility';
@@ -76,7 +81,6 @@ import { GetProjectsByFilterDto } from './dto/get-by-filter.dto';
 import { PROJECT_CODE } from './constants/project-code.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { DOMAIN_EVENTS } from '@Constants/domain-events.constant';
-import { PROJECT_PHASES } from './constants/project-phase.constant';
 import { CustomerService } from '@Modules/customer/customer.service';
 import { resolveTamaChanges } from './utilities/project-tama.utility';
 import { ProjectApartmentService } from './project-apartment.service';
@@ -328,6 +332,7 @@ export class ProjectService {
       this.projectMemberService.validateAssignments(members),
       this.assertLinkableCustomer(apartment.customerId),
     ]);
+    await this.assertStoredEditable(building);
 
     const attributes = await this.projectApartmentService.resolveNewApartment({
       creator,
@@ -421,6 +426,43 @@ export class ProjectService {
     return this.update(id, input, actor);
   }
 
+  /** Prototype projDone: a file in phase "done", or inside a building in phase "done", is read-only (except its phase). */
+  async isLocked(id: string): Promise<boolean> {
+    const project = await this.projectRepository.findById(id);
+
+    return project ? this.isStoredLocked(project) : false;
+  }
+
+  private async isStoredLocked(
+    project: Pick<IProject, 'phase' | 'parentProjectId'>,
+  ): Promise<boolean> {
+    if (project.phase === PROJECT_PHASES.DONE) {
+      return true;
+    }
+    if (!project.parentProjectId) {
+      return false;
+    }
+    const parent = await this.projectRepository.findById(
+      project.parentProjectId,
+    );
+
+    return parent?.phase === PROJECT_PHASES.DONE;
+  }
+
+  private async assertStoredEditable(
+    project: Pick<IProject, 'phase' | 'parentProjectId'>,
+  ): Promise<void> {
+    if (await this.isStoredLocked(project)) {
+      throw new ConflictException(PROJECT_DONE_LOCK_MESSAGE);
+    }
+  }
+
+  async assertEditable(id: string): Promise<void> {
+    if (await this.isLocked(id)) {
+      throw new ConflictException(PROJECT_DONE_LOCK_MESSAGE);
+    }
+  }
+
   async update(
     id: string,
     changes: UpdateProjectDto,
@@ -430,6 +472,9 @@ export class ProjectService {
       this.getStoredById(id),
       this.validateChanges(changes),
     ]);
+    if (Object.keys(changes).some((key) => key !== 'phase')) {
+      await this.assertStoredEditable(project);
+    }
     const stageChange = this.resolveStageChange({
       project,
       changedBy: editor,
@@ -516,6 +561,7 @@ export class ProjectService {
       this.getStoredById(id),
       this.projectStageService.getById(move.stageId),
     ]);
+    await this.assertStoredEditable(project);
     const stageChange = this.resolveStageChange({
       project,
       changedBy,

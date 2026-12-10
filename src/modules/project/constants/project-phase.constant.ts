@@ -10,3 +10,6 @@ export type ProjectPhaseType =
 
 export const PROJECT_PHASE_VALUES: ProjectPhaseType[] =
   Object.values(PROJECT_PHASES);
+
+export const PROJECT_DONE_LOCK_MESSAGE =
+  'התיק בוצע ונעול – אי אפשר לשנות אותו. יש לשנות קודם את שלב הפרויקט';

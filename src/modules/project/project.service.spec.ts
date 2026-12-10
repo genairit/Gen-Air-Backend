@@ -510,6 +510,43 @@ describe('ProjectService.update', () => {
   });
 });
 
+describe('ProjectService done lock', () => {
+  const doneProject = { ...STORED_COMPANY_PROJECT, phase: 'done' };
+
+  it('refuses edits and moves of a done project but lets its phase change', async () => {
+    const { service, projectRepository } = await createService();
+    projectRepository.findById.mockResolvedValue(doneProject as never);
+
+    await expect(
+      service.update(PROJECT_ID, { name: 'חדש' }, CREATOR),
+    ).rejects.toThrow('נעול');
+    await expect(
+      service.move(PROJECT_ID, { stageId: ORDER_STAGE_ID }, CREATOR),
+    ).rejects.toThrow('נעול');
+    await expect(
+      service.update(PROJECT_ID, { phase: 'execution' }, CREATOR),
+    ).resolves.toBeDefined();
+  });
+
+  it('locks an apartment whose building is done', async () => {
+    const { service, projectRepository } = await createService();
+    projectRepository.findById.mockImplementation((id: string) =>
+      Promise.resolve(
+        (id === 'building-1'
+          ? { ...STORED_COMPANY_PROJECT, id, phase: 'done' }
+          : {
+              ...STORED_COMPANY_PROJECT,
+              id,
+              parentProjectId: 'building-1',
+            }) as never,
+      ),
+    );
+
+    await expect(service.isLocked('apartment-1')).resolves.toBe(true);
+    await expect(service.isLocked('building-1')).resolves.toBe(true);
+  });
+});
+
 describe('ProjectService.update site details', () => {
   const SITE_DETAILS = { customerFloor: 7, customerApartment: '24' };
 

@@ -200,6 +200,7 @@ export class TaskService {
     }
 
     const link = this.requireTaskLink(input);
+    await this.projectService.assertEditable(link.projectId ?? '');
     const taskType = input.taskType ?? TASK_TYPES.GENERAL;
 
     await Promise.all([
@@ -295,6 +296,7 @@ export class TaskService {
 
     return this.transactions.run(async (transaction) => {
       const task = await this.requireTask(id, transaction);
+      await this.assertTaskProjectEditable(task);
       this.assertTaskTypeUnchanged(task, input);
       this.assertProtectedLinkUnchanged(task, link);
       await Promise.all([
@@ -325,6 +327,7 @@ export class TaskService {
 
     return this.transactions.run(async (transaction) => {
       const task = await this.requireTask(id, transaction);
+      await this.assertTaskProjectEditable(task);
 
       if (task.status === status) {
         return this.requireDetailedTask(id, transaction);
@@ -396,6 +399,7 @@ export class TaskService {
     assertPermissions(user, PERMISSIONS.TASKS_URGENCY_CHANGE);
     const result = await this.transactions.run(async (transaction) => {
       const previous = await this.requireTask(id, transaction);
+      await this.assertTaskProjectEditable(previous);
       const becameUrgent = !previous.isUrgent && isUrgent;
       const audit = becameUrgent
         ? { urgencyMarkedById: user.id, urgencyMarkedAt: new Date() }
@@ -436,6 +440,13 @@ export class TaskService {
       }
       await this.taskRepository.softDelete(id, transaction);
     });
+  }
+
+  /** A task of a finished (done) project is locked, like the rest of the file. */
+  private async assertTaskProjectEditable(task: ITask): Promise<void> {
+    if (task.projectId) {
+      await this.projectService.assertEditable(task.projectId);
+    }
   }
 
   private async requireTask(
