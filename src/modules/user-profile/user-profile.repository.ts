@@ -9,6 +9,10 @@ export class UserProfileRepository {
     return UserProfile.findAll();
   }
 
+  findByUserId(userId: string): Promise<UserProfile | null> {
+    return UserProfile.findByPk(userId);
+  }
+
   async upsert(
     values: TUserProfileWrite,
     transaction?: Transaction,
