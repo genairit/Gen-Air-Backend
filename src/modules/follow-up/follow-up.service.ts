@@ -1,8 +1,13 @@
+import type {
+  IFollowUps,
+  IFollowUpNotice,
+  ITaskFollowUpNotice,
+} from './follow-up.interface';
+
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { Inject, Injectable } from '@nestjs/common';
 import { ProviderNames } from '@Providers/database/provider-names';
-import type { IFollowUpNotice, IFollowUps } from './follow-up.interface';
 
 /** A quotation nobody touched for this long, or that waited this long for the customer, is surfaced to its owner. */
 export const FOLLOW_UP_DAYS = 3;
@@ -53,6 +58,16 @@ export class FollowUpService {
       },
     );
 
-    return { quotations };
+    const tasks = await this.sequelize.query<ITaskFollowUpNotice>(
+      `SELECT t.id AS "taskId", t.title, t.waiting_for AS "waitingFor",
+              t.follow_up_at AS since, p.name AS "projectName"
+         FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+        WHERE t.deleted_at IS NULL AND t.assignee_id = $userId
+          AND t.status = 'waiting_for_response' AND t.follow_up_at <= now()
+        ORDER BY t.follow_up_at ASC`,
+      { type: QueryTypes.SELECT, bind: { userId } },
+    );
+
+    return { quotations, tasks };
   }
 }

@@ -11,6 +11,17 @@ export interface IFollowUpNotice {
   sourceVersion: number | null;
 }
 
+/** A task of mine that waits for somebody's answer and whose follow-up date has come. */
+export interface ITaskFollowUpNotice {
+  title: string;
+  /** Last day it was due for a nudge. */
+  since: string;
+  taskId: string;
+  waitingFor: string | null;
+  projectName: string | null;
+}
+
 export interface IFollowUps {
+  tasks: ITaskFollowUpNotice[];
   quotations: IFollowUpNotice[];
 }

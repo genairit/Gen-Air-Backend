@@ -34,6 +34,26 @@ describe('follow-up notices on PostgreSQL', () => {
       sales_agent_id uuid, created_by_id uuid, status text, updated_at timestamptz, deleted_at timestamptz, remind_at timestamptz)`);
     await run(`CREATE TABLE quotation_customer_deliveries (quotation_id uuid, source_version int,
       sent_at timestamptz, follow_up_at timestamptz, accepted_at timestamptz)`);
+    await run(`CREATE TABLE projects (id uuid PRIMARY KEY, name text)`);
+    await run(`CREATE TABLE tasks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text, status text,
+      assignee_id uuid, project_id uuid, waiting_for text, follow_up_at timestamptz, deleted_at timestamptz)`);
+    const project = randomUUID();
+    await run(`INSERT INTO projects VALUES ($p, 'מגדל')`, { p: project });
+    const task = (
+      title: string,
+      status: string,
+      assignee: string,
+      days: number,
+    ) =>
+      run(
+        `INSERT INTO tasks (title, status, assignee_id, project_id, waiting_for, follow_up_at)
+         VALUES ($t, $s, $a, $p, 'האדריכל', now() + make_interval(days => ${days}))`,
+        { t: title, s: status, a: assignee, p: project },
+      );
+    await task('T-DUE', 'waiting_for_response', me, -1);
+    await task('T-LATER', 'waiting_for_response', me, 2);
+    await task('T-DONE', 'completed', me, -1);
+    await task('T-OTHER', 'waiting_for_response', other, -1);
     await run(`INSERT INTO customers VALUES ($c, 'אלון')`, { c: customer });
     await quote('D-OLD', 'draft', me, 5);
     await quote('D-NEW', 'draft', me, 1);
@@ -88,5 +108,17 @@ describe('follow-up notices on PostgreSQL', () => {
     );
     expect(numbers).not.toContain('D-OLD');
     expect(numbers).toContain('D-CREATOR');
+  });
+
+  it('lists my tasks that wait for an answer and are past their follow-up date', async () => {
+    const { tasks } = await new FollowUpService(postgres.database()).forUser(
+      me,
+    );
+
+    expect(tasks.map((task) => task.title)).toEqual(['T-DUE']);
+    expect(tasks[0]).toMatchObject({
+      waitingFor: 'האדריכל',
+      projectName: 'מגדל',
+    });
   });
 });
