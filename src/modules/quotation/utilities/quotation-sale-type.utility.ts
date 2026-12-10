@@ -3,9 +3,22 @@ import {
   SALE_CANCEL_CLAUSE,
 } from '../constants/sale-type-payment.constant';
 
+import { PAYMENT_TERMS } from '@Constants/payment-terms.constant';
 import { SALE_TYPES, type SaleTypeType } from '../constants/sale-type.constant';
 
 const CONTRACTOR_KIND = 'contractor';
+
+/**
+ * The sale type the customer's old payment terms stand for, so customers that were never quoted with a sale type
+ * still start from the matching one (full payment up front → private, 30-60-10 / net 60 → contractor, 10-60-30
+ * installments → large, twelve prepaid checks → institution). "other" has no sale type.
+ */
+export const SALE_TYPE_BY_PAYMENT_TERMS: Record<string, SaleTypeType> = {
+  [PAYMENT_TERMS.PREPAID]: SALE_TYPES.PRIVATE,
+  [PAYMENT_TERMS.MILESTONES_NET_60]: SALE_TYPES.CONTRACTOR,
+  [PAYMENT_TERMS.INSTALLMENTS_10_60_30]: SALE_TYPES.LARGE,
+  [PAYMENT_TERMS.TWELVE_PREPAID_CHECKS]: SALE_TYPES.INSTITUTION,
+};
 
 /**
  * Sale type a new quote starts with (prototype `clientSale` / create defaults): what the customer was last
@@ -14,6 +27,7 @@ const CONTRACTOR_KIND = 'contractor';
 export const defaultSaleType = (context: {
   lastSaleType: string | null;
   customerSaleType?: string | null;
+  customerPaymentTerms?: string | null;
   clientKind: string | null;
   isBuildingProject: boolean;
 }): SaleTypeType => {
@@ -22,6 +36,10 @@ export const defaultSaleType = (context: {
   );
   if (known) {
     return known;
+  }
+  const mapped = SALE_TYPE_BY_PAYMENT_TERMS[context.customerPaymentTerms ?? ''];
+  if (mapped) {
+    return mapped;
   }
   if (context.clientKind === CONTRACTOR_KIND) {
     return SALE_TYPES.CONTRACTOR;

@@ -525,6 +525,7 @@ export class QuotationService {
         paymentTermsNote: '',
         saleType: defaultSaleType({
           ...defaults,
+          customerPaymentTerms: customer.paymentTerms,
           clientKind: customer.clientKind,
         }),
         developerPercent: defaults?.developerPercent ?? '0',
