@@ -6,12 +6,20 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
+import {
+  syncPlanFiles,
+  scanPlanFiles,
+  snapshotPlanFiles,
+  missingForExecution,
+} from './plan-files.utility';
+
 import type {
   SubmitDrawingDto,
   DrawingDecisionDto,
 } from './engineering-drawing.dto';
 
 import {
+  blankPlanData,
   DRAWING_CHECKLIST,
   type DrawingEvent,
   type DrawingStatus,
@@ -28,6 +36,7 @@ import { PlanTaskSyncService } from './plan-task-sync.service';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { assertPermissions } from '@Utilities/permission.utility';
 import { Project } from '@Modules/project/entities/project.entity';
+import type { DrawingPatch } from './engineering-drawing.repository';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AppSettingService } from '@Modules/app-setting/app-setting.service';
 import { ActivityLogService } from '@Modules/activity-log/activity-log.service';
@@ -136,6 +145,19 @@ export class EngineeringDrawingService {
     };
   }
 
+  private review(
+    actor: IAuthorizedUser,
+    note: string | undefined,
+    items: string[],
+  ) {
+    return {
+      at: new Date().toISOString(),
+      by: [actor.firstName, actor.lastName].filter(Boolean).join(' '),
+      note: note?.trim() ?? '',
+      items,
+    };
+  }
+
   /** Opens a plan in the `planning` state, before any file exists. */
   async start(projectId: string, actor: IAuthorizedUser) {
     await this.requireProject(projectId);
@@ -158,6 +180,7 @@ export class EngineeringDrawingService {
         status: 'planning',
         quotationId: null,
         quotationVersion: null,
+        ...blankPlanData(),
         checklist: await this.currentChecklist(),
         events: [this.event(actor, 'planning')],
       };
@@ -221,6 +244,7 @@ export class EngineeringDrawingService {
         )
           throw new ConflictException('יש לבחור קובץ מתוקן או גרסה חדשה');
         const event = this.event(actor, 'review');
+        const review = this.review(actor, input.note, latest.checklist);
         await this.drawings.attachFile(
           latest.id,
           {
@@ -228,6 +252,7 @@ export class EngineeringDrawingService {
             driveVersion: file.version,
             fileName: file.name,
             submitterId: actor.id,
+            review,
           },
           content,
           event,
@@ -235,6 +260,7 @@ export class EngineeringDrawingService {
         );
         return {
           ...latest,
+          review,
           status: event.status,
           driveId: file.id,
           driveVersion: file.version,
@@ -277,8 +303,10 @@ export class EngineeringDrawingService {
         status: 'review',
         quotationId: null,
         quotationVersion: null,
+        ...blankPlanData(),
         checklist: await this.currentChecklist(),
         events: [this.event(actor, 'review')],
+        review: this.review(actor, input.note, await this.currentChecklist()),
       };
       await this.drawings.insert(projectId, drawing, content, transaction);
       await this.logPlanEvent(
@@ -322,7 +350,9 @@ export class EngineeringDrawingService {
       const recipient = input.recipient?.trim() ?? '';
       if (['return', 'correct'].includes(input.action) && !note)
         throw new BadRequestException('נדרש פירוט לתיקון');
-      if (input.action === 'send' && !recipient)
+      if (['reject'].includes(input.action) && !note)
+        throw new BadRequestException('נדרש פירוט לתיקון');
+      if (['send', 'resend'].includes(input.action) && !recipient)
         throw new BadRequestException('נדרש שם הנמען');
       if (
         input.action === 'complete' &&
@@ -345,9 +375,50 @@ export class EngineeringDrawingService {
         last.recipient === recipient
       )
         return current;
-      if (current.status !== transition.from)
+      if (!(transition.from as readonly string[]).includes(current.status))
         throw new ConflictException('הסטטוס השתנה. יש לרענן את התוכנית');
-      await this.drawings.advance(id, event, transaction);
+      if (input.action === 'fixed') {
+        const before = current.events.at(-2)?.status;
+        if (before !== 'accepted' && before !== 'complete')
+          throw new ConflictException(
+            'התוכנית הוחזרה לפני אישור הלקוח. יש להגיש גרסה מתוקנת',
+          );
+      }
+      const patch: DrawingPatch = {};
+      let files = current.files;
+      if (['send', 'resend', 'skip_client', 'execute'].includes(input.action))
+        files = await this.freshFiles(projectId, current, actor, transaction);
+      if (input.action === 'execute') {
+        const missing = missingForExecution(files);
+        if (missing.length > 0)
+          throw new BadRequestException(`חסר: ${missing.join(', ')}`);
+        patch.execSnapshot = snapshotPlanFiles(files);
+        patch.driveDrift = null;
+        patch.sends = [
+          ...current.sends,
+          {
+            at: event.at,
+            by: event.actorName,
+            to: recipient,
+            note,
+            files: (['dwg', 'pdf', 'zip'] as const).flatMap((slot) =>
+              files[slot]
+                ? [{ title: files[slot].title, url: files[slot].url }]
+                : [],
+            ),
+          },
+        ];
+      }
+      if (['send', 'resend', 'skip_client'].includes(input.action))
+        patch.clientSnapshot = snapshotPlanFiles(files);
+      if (input.action === 'complete') patch.checks = current.checklist;
+      if (
+        Object.keys(patch).length > 0 &&
+        patch.files === undefined &&
+        files !== current.files
+      )
+        patch.files = files;
+      await this.drawings.advance(id, event, transaction, patch);
       await this.logPlanEvent(
         projectId,
         current,
@@ -358,9 +429,232 @@ export class EngineeringDrawingService {
       );
       return {
         ...current,
+        ...patch,
         status: event.status,
         events: [...current.events, event],
       };
+    });
+  }
+
+  private async scan(projectId: string) {
+    return scanPlanFiles(await this.drive.listProjectFiles(projectId));
+  }
+
+  /** The plan's files after a fresh Drive read; the stored ones when Drive cannot be read. */
+  private async freshFiles(
+    projectId: string,
+    plan: EngineeringDrawing,
+    actor: IAuthorizedUser,
+    transaction?: Transaction,
+  ) {
+    try {
+      const result = syncPlanFiles(
+        plan,
+        await this.scan(projectId),
+        this.actorName(actor),
+      );
+      if (result.changed.length > 0 && plan.status !== 'executing') {
+        await this.drawings.patch(
+          plan.id,
+          { files: result.files, fileHistory: result.fileHistory },
+          this.event(
+            actor,
+            plan.status,
+            'סונכרן מהדרייב · ' + result.changed.join(' · '),
+          ),
+          transaction,
+        );
+        return result.files;
+      }
+    } catch {
+      /* Drive is unreachable: the stored files decide */
+    }
+    return plan.files;
+  }
+
+  private actorName(actor: IAuthorizedUser) {
+    return [actor.firstName, actor.lastName].filter(Boolean).join(' ');
+  }
+
+  private async latestOrThrow(
+    projectId: string,
+    id: string,
+    transaction?: Transaction,
+  ) {
+    const [current] = await this.drawings.list(projectId, true, transaction);
+    if (!current || current.id !== id)
+      throw new ConflictException('קיימת גרסת תוכנית עדכנית יותר');
+    return current;
+  }
+
+  /**
+   * Reads the newest files from the project's Drive plan folders into the latest plan. A plan that
+   * went to execution is frozen: changes in Drive are flagged as drift and logged instead.
+   */
+  async syncFiles(projectId: string, id: string, actor: IAuthorizedUser) {
+    await this.requireProject(projectId);
+    const [latest] = await this.drawings.list(projectId, true);
+    const plan = (await this.drawings.list(projectId)).find((x) => x.id === id);
+    if (!plan) throw new NotFoundException('התוכנית אינה זמינה');
+    if (!latest || latest.id !== id) return plan;
+    const result = syncPlanFiles(
+      plan,
+      await this.scan(projectId),
+      this.actorName(actor),
+    );
+    const driftChanged =
+      plan.status === 'executing' && result.changed.length > 0;
+    if (result.changed.length === 0) return plan;
+    const text =
+      plan.status === 'executing'
+        ? '⚠ שינוי בדרייב אחרי שליחה לביצוע: ' + result.changed.join(', ')
+        : 'סונכרן מהדרייב · ' + result.changed.join(' · ');
+    const event = this.event(actor, plan.status, text);
+    await this.transactions.run(async (transaction) => {
+      await this.drawings.patch(
+        plan.id,
+        {
+          files: result.files,
+          fileHistory: result.fileHistory,
+          driveDrift: result.driveDrift,
+        },
+        event,
+        transaction,
+      );
+      if (driftChanged)
+        await this.activity.record(
+          {
+            entityType: ActivityEntityType.PLAN,
+            entityId: plan.id,
+            projectId,
+            actorId: actor.id,
+            text: `תוכנית גרסה ${plan.version}: ${text}`,
+          },
+          transaction,
+        );
+    });
+    return {
+      ...plan,
+      files: result.files,
+      fileHistory: result.fileHistory,
+      driveDrift: result.driveDrift,
+      events: [...plan.events, event],
+    };
+  }
+
+  /** Saves the checklist items ticked so far (only while the checklist stage is open). */
+  async saveChecks(
+    projectId: string,
+    id: string,
+    checks: string[],
+    actor: IAuthorizedUser,
+  ) {
+    await this.requireProject(projectId);
+    return this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        'engineering-drawing:' + projectId,
+        transaction,
+      );
+      const current = await this.latestOrThrow(projectId, id, transaction);
+      if (current.status !== 'accepted')
+        throw new ConflictException('הצ׳קליסט נעול בסטטוס הנוכחי');
+      if (!checks.every((item) => current.checklist.includes(item)))
+        throw new BadRequestException('סעיף אינו ברשימת הבדיקה');
+      const event =
+        checks.length === current.checklist.length &&
+        current.checks.length < current.checklist.length
+          ? this.event(actor, current.status, 'הצ׳קליסט סומן במלואו')
+          : null;
+      await this.drawings.patch(current.id, { checks }, event, transaction);
+      return {
+        ...current,
+        checks,
+        events: event ? [...current.events, event] : current.events,
+      };
+    });
+  }
+
+  /** "Checked, no new version needed": the Drive files that changed after sending become the plan's files. */
+  async acknowledgeDrift(
+    projectId: string,
+    id: string,
+    actor: IAuthorizedUser,
+  ) {
+    assertPermissions(actor, PERMISSIONS.EXECUTION_PLANS_APPROVE);
+    await this.requireProject(projectId);
+    return this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        'engineering-drawing:' + projectId,
+        transaction,
+      );
+      const current = await this.latestOrThrow(projectId, id, transaction);
+      if (!current.driveDrift || current.driveDrift.length === 0)
+        throw new ConflictException('אין שינוי בדרייב לאישור');
+      const files = { ...current.files };
+      for (const drift of current.driveDrift)
+        files[drift.slot] = {
+          ...(files[drift.slot] ?? {
+            at: new Date().toISOString(),
+            by: this.actorName(actor),
+            ver: current.version,
+          }),
+          id: drift.id,
+          title: drift.title,
+          url: drift.url,
+          folder: drift.folder,
+          modified: drift.modified,
+        };
+      const event = this.event(
+        actor,
+        current.status,
+        'השינוי בדרייב נבדק – לא נדרש עדכון גרסה',
+      );
+      const driftAcks = [
+        ...current.driftAcks,
+        {
+          at: event.at,
+          by: event.actorName,
+          items: current.driveDrift,
+        },
+      ];
+      await this.drawings.patch(
+        current.id,
+        { files, driveDrift: null, driftAcks },
+        event,
+        transaction,
+      );
+      return {
+        ...current,
+        files,
+        driftAcks,
+        driveDrift: null,
+        events: [...current.events, event],
+      };
+    });
+  }
+
+  /** Cancels a plan that was never sent to execution. */
+  async cancel(projectId: string, id: string, actor: IAuthorizedUser) {
+    await this.requireProject(projectId);
+    await this.transactions.run(async (transaction) => {
+      await this.transactions.lockKey(
+        'engineering-drawing:' + projectId,
+        transaction,
+      );
+      const current = await this.latestOrThrow(projectId, id, transaction);
+      if (current.status === 'executing' || current.sends.length > 0)
+        throw new ConflictException('תוכנית שנשלחה לביצוע אי אפשר לבטל');
+      await this.drawings.remove(current.id, transaction);
+      await this.activity.record(
+        {
+          entityType: ActivityEntityType.PLAN,
+          entityId: current.id,
+          projectId,
+          actorId: actor.id,
+          text: `תוכנית גרסה ${current.version} בוטלה`,
+        },
+        transaction,
+      );
     });
   }
 
