@@ -18,6 +18,8 @@ const KEYS: (keyof IProjectQuestionnaire)[] = [
   'payHow',
   'sprinklers',
   'special',
+  'coordinatorName',
+  'coordinatorPhone',
 ];
 
 /** The fixed building questions: stored per building, shown on every apartment of it. */

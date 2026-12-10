@@ -50,6 +50,19 @@ describe('project questionnaire on PostgreSQL', () => {
     expect((await service.get(building)).answers).toEqual({ sprinklers: 'כן' });
   });
 
+  it('keeps the coordinator contact with the answers', async () => {
+    const service = new ProjectQuestionnaireService(postgres.database());
+    await service.save(
+      building,
+      { coordinatorName: 'דנה', coordinatorPhone: '050-1234567' },
+      user,
+    );
+    expect((await service.get(building)).answers).toEqual({
+      coordinatorName: 'דנה',
+      coordinatorPhone: '050-1234567',
+    });
+  });
+
   it('only buildings have a questionnaire', async () => {
     const service = new ProjectQuestionnaireService(postgres.database());
     await expect(service.get(apartment)).rejects.toThrow('לא נמצא');

@@ -36,4 +36,12 @@ export class SaveProjectQuestionnaireDto {
   @IsString()
   @MaxLength(1000)
   declare special?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  declare coordinatorName?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  declare coordinatorPhone?: string;
 }
