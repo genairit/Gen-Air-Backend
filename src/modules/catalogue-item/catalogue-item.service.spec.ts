@@ -15,7 +15,9 @@ const build = () => {
     findById: jest.fn().mockResolvedValue(item),
     findForUpdate: jest.fn().mockResolvedValue(item),
     update: jest.fn().mockResolvedValue(undefined),
-    addChange: jest.fn().mockResolvedValue(undefined),
+    addChange: jest
+      .fn<Promise<void>, [{ changes: object }]>()
+      .mockResolvedValue(),
     hasActiveSku: jest.fn().mockResolvedValue(false),
     listChanges: jest.fn().mockResolvedValue([]),
     create: jest.fn(),
@@ -43,7 +45,7 @@ describe('catalogue item change log', () => {
       ACTOR_ID,
     );
     expect(repository.addChange).toHaveBeenCalledTimes(1);
-    expect(repository.addChange.mock.calls[0][0]).toMatchObject({
+    expect(repository.addChange.mock.calls[0]?.[0]).toMatchObject({
       itemId: ITEM_ID,
       sku: 'LG-1',
       actorId: ACTOR_ID,
@@ -54,7 +56,7 @@ describe('catalogue item change log', () => {
       },
     });
     expect(
-      Object.keys(repository.addChange.mock.calls[0][0].changes),
+      Object.keys(repository.addChange.mock.calls[0]?.[0].changes),
     ).not.toContain('description');
   });
 
