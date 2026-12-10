@@ -8,6 +8,11 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 
+import {
+  type IExecutionDueRead,
+  ProjectExecutionDueService,
+} from './project-execution-due.service';
+
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PERMISSIONS } from '@Constants/authorization.constant';
 import { SaveExecutionTeamDto } from './dto/save-execution-team.dto';
@@ -27,6 +32,7 @@ export class ProjectExecutionController {
   constructor(
     private readonly service: ProjectExecutionService,
     private readonly exporter: ProjectExecutionExportService,
+    private readonly dueService: ProjectExecutionDueService,
   ) {}
 
   @Get()
@@ -36,6 +42,15 @@ export class ProjectExecutionController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IProjectExecution> {
     return this.service.get(id, user);
+  }
+
+  @Get('due')
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ)
+  due(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<IExecutionDueRead> {
+    return this.dueService.get(id, user);
   }
 
   @Get('export')

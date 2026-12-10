@@ -1,13 +1,10 @@
 import { Workbook } from 'exceljs';
-import { QueryTypes } from 'sequelize';
-import { Sequelize } from 'sequelize-typescript';
-import { Inject, Injectable } from '@nestjs/common';
-import { ProviderNames } from '@Providers/database/provider-names';
+import { Injectable } from '@nestjs/common';
+import { executionDue } from './project-execution-due.utility';
 import { ProjectExecutionService } from './project-execution.service';
 import type { IProjectExecution } from './project-execution.interface';
+import { ProjectExecutionDueService } from './project-execution-due.service';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
-
-const round = (value: number): number => Math.round(value * 100) / 100;
 
 const STATE_LABELS: Record<string, string> = {
   done: '✔',
@@ -19,7 +16,7 @@ const STATE_LABELS: Record<string, string> = {
 export class ProjectExecutionExportService {
   constructor(
     private readonly execution: ProjectExecutionService,
-    @Inject(ProviderNames.SEQUELIZE) private readonly sequelize: Sequelize,
+    private readonly due: ProjectExecutionDueService,
   ) {}
 
   async export(
@@ -28,36 +25,12 @@ export class ProjectExecutionExportService {
   ): Promise<{ buffer: Buffer; filename: string }> {
     const data = await this.execution.get(projectId, user);
 
-    const prices = await this.prices(data.rows.map((row) => row.projectId));
+    const prices = await this.due.prices(data.rows.map((row) => row.projectId));
 
     return {
       buffer: await this.toWorkbook(data, prices),
       filename: 'ביצוע.xlsx',
     };
-  }
-
-  /** Agreed developer price per apartment (before VAT) and the tenant's name. */
-  private async prices(
-    ids: string[],
-  ): Promise<Record<string, { price: number; customer: string }>> {
-    if (ids.length === 0) return {};
-    const rows = await this.sequelize.query<{
-      id: string;
-      price: string | null;
-      customer: string | null;
-    }>(
-      `SELECT p.id, p.developer_agreed_price AS price, c.name AS customer
-         FROM projects p LEFT JOIN customers c ON c.id = p.customer_id
-        WHERE p.id = ANY($ids::uuid[])`,
-      { type: QueryTypes.SELECT, bind: { ids } },
-    );
-
-    return Object.fromEntries(
-      rows.map((row) => [
-        row.id,
-        { price: Number(row.price ?? 0), customer: row.customer ?? '' },
-      ]),
-    );
   }
 
   async toWorkbook(
@@ -100,32 +73,24 @@ export class ProjectExecutionExportService {
       'מגיע',
       'נשאר',
     ]).font = { bold: true };
-    let totalDue = 0;
-    data.rows.forEach((row) => {
-      const { price = 0, customer = '' } = prices[row.projectId] ?? {};
-      const dues = data.stages.map((stage) =>
-        stage.items.every((item) => row.marks[item.key] !== undefined)
-          ? round((price * stage.pct) / 100)
-          : 0,
-      );
-      const due = round(dues.reduce((sum, value) => sum + value, 0));
-      totalDue += due;
+    const summary = executionDue(data, prices);
+    summary.rows.forEach(({ row, customer, price, dues, due, balance }) =>
       bill.addRow([
         row.apartment ?? row.name,
         customer,
         price,
         ...dues,
         due,
-        round(price - due),
-      ]);
-    });
+        balance,
+      ]),
+    );
     bill.addRow([]);
     bill.addRow([
       'סה"כ מגיע',
       '',
       '',
       ...data.stages.map(() => ''),
-      round(totalDue),
+      summary.due,
     ]).font = {
       bold: true,
     };
