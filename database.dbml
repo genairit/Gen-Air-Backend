@@ -496,6 +496,7 @@ Table catalogue_items {
   preference varchar(20) [not null, note: 'Selling hint: used ranks the item up in search, less marks it as less useful and raises a required warning, empty is neutral']
   includes_remote boolean [not null, note: 'The unit price already includes a remote control, so adding a separate remote accessory is rejected as double billing']
   includes_thermostat boolean [not null, note: 'The unit price already includes a thermostat, so adding a separate thermostat accessory is rejected as double billing']
+  not_for_sale boolean [not null, default: false, note: 'Kept in the catalogue but never offered in the quote picker (prototype nosale)']
   created_at timestamptz [note: 'When the catalogue item was created']
   updated_at timestamptz [note: 'When the catalogue item last changed']
   deleted_at timestamptz [note: 'Set when the item is removed from the catalogue; null while it exists']

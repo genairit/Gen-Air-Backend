@@ -107,6 +107,7 @@ export class CatalogueItemService {
           equipmentTypes: input.equipmentTypes ?? [],
           includesRemote: input.includesRemote ?? false,
           includesThermostat: input.includesThermostat ?? false,
+          notForSale: input.notForSale ?? false,
           preference: input.preference ?? CATALOGUE_PREFERENCE.NEUTRAL,
         },
         transaction,

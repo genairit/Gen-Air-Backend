@@ -9,6 +9,7 @@ export interface ICatalogueItem {
   updatedAt: Date;
   preference: string;
   description: string;
+  notForSale: boolean;
   equipmentRole: string;
   deletedAt: Date | null;
   includesRemote: boolean;
