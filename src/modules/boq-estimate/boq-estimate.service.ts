@@ -1,3 +1,10 @@
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
+
 import type {
   SaveBoqParamsDto,
   SaveBoqPricesDto,
@@ -9,6 +16,7 @@ import type {
   TBoqScope,
   IBoqParams,
   IBoqEstimate,
+  IBoqQuestion,
   IBoqPriceItem,
   IBoqSmokeItem,
   IBoqEstimateData,
@@ -27,8 +35,9 @@ import {
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { computeEstimate } from './boq-estimate.engine';
+import { hasPermission } from '@Utilities/permission.utility';
+import { PERMISSIONS } from '@Constants/authorization.constant';
 import { ProviderNames } from '@Providers/database/provider-names';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 
 interface IEstimateRow {
@@ -230,7 +239,7 @@ export class BoqEstimateService {
     input: SaveBoqEstimateDto,
     user: IAuthorizedUser,
   ): Promise<IBoqEstimate> {
-    const data = validateEstimateData(input.data);
+    const data = await this.guardNew(validateEstimateData(input.data), user);
     await this.assertProject(projectId);
     const [row] = await this.sequelize.query<IEstimateRow>(
       `INSERT INTO project_boq_estimates (project_id, name, scope, data, created_by_id, updated_by_id)
@@ -255,7 +264,12 @@ export class BoqEstimateService {
     input: SaveBoqEstimateDto,
     user: IAuthorizedUser,
   ): Promise<IBoqEstimate> {
-    const data = validateEstimateData(input.data);
+    const before = await this.row(id);
+    const data = this.guardChanges(
+      before.data,
+      validateEstimateData(input.data),
+      user,
+    );
     const [row] = await this.sequelize.query<IEstimateRow>(
       `UPDATE project_boq_estimates SET name = $name, scope = $scope, data = $data::jsonb,
          updated_by_id = $user, updated_at = now()
@@ -287,6 +301,112 @@ export class BoqEstimateService {
     if (!deleted) {
       throw new NotFoundException('כתב הכמויות לא נמצא');
     }
+  }
+
+  private actorName(user: IAuthorizedUser): string {
+    return [user.firstName, user.lastName].filter(Boolean).join(' ');
+  }
+
+  /**
+   * Rules of a saved estimate: who answered a question and when is stamped here, a permanent rule and a
+   * sketch approval need an administrator, and the frozen price list is never taken from the client.
+   */
+  private guardChanges(
+    before: IBoqEstimateData,
+    after: IBoqEstimateData,
+    user: IAuthorizedUser,
+  ): IBoqEstimateData {
+    const admin = hasPermission(user, PERMISSIONS.SETTINGS_MANAGE);
+    const now = new Date().toISOString();
+    const earlier = new Map((before.questions ?? []).map((q) => [q.id, q]));
+    const questions = after.questions?.map((question): IBoqQuestion => {
+      const old = earlier.get(question.id);
+      if (Boolean(question.permanent) !== Boolean(old?.permanent) && !admin) {
+        throw new ForbiddenException('כלל קבוע – מנהלים בלבד');
+      }
+      const answered = (question.answer ?? '').trim() !== '';
+      if (!answered) {
+        return { ...question, by: undefined, at: undefined };
+      }
+      if (question.answer !== old?.answer) {
+        return { ...question, by: this.actorName(user), at: now };
+      }
+
+      return {
+        ...question,
+        by: old?.by ?? question.by,
+        at: old?.at ?? question.at,
+      };
+    });
+    let sketch = after.sketch;
+    if (sketch && sketch.approved && !before.sketch?.approved) {
+      if (!admin) {
+        throw new ForbiddenException('אישור סקיצה – מנהלים בלבד');
+      }
+      sketch = { ...sketch, by: this.actorName(user), approvedAt: now };
+    }
+
+    return {
+      ...after,
+      ...(questions ? { questions } : {}),
+      ...(sketch ? { sketch } : {}),
+      frozenPrices: before.frozenPrices,
+    };
+  }
+
+  /** A new estimate starts with the standing rules; anything else marked permanent by a non-administrator is dropped. */
+  private async guardNew(
+    data: IBoqEstimateData,
+    user: IAuthorizedUser,
+  ): Promise<IBoqEstimateData> {
+    const admin = hasPermission(user, PERMISSIONS.SETTINGS_MANAGE);
+    const known = admin
+      ? null
+      : new Set((await this.rules()).map((rule) => rule.title));
+    const questions = data.questions?.map((question) => ({
+      ...question,
+      permanent:
+        admin || known?.has(question.title) ? question.permanent : false,
+    }));
+
+    return {
+      ...data,
+      ...(questions ? { questions } : {}),
+      frozenPrices: undefined,
+      sketch: data.sketch?.approved ? { approved: false } : data.sketch,
+    };
+  }
+
+  /** The standing rules: answered questions marked permanent in any estimate, one per title (the newest answer wins). */
+  async rules(): Promise<IBoqQuestion[]> {
+    const rows = await this.sequelize.query<{ question: IBoqQuestion }>(
+      `SELECT q AS question
+         FROM project_boq_estimates e
+         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(e.data -> 'questions', '[]'::jsonb)) q
+        WHERE e.deleted_at IS NULL AND (q ->> 'permanent') = 'true' AND COALESCE(q ->> 'answer', '') <> ''
+        ORDER BY e.updated_at DESC`,
+      { type: QueryTypes.SELECT },
+    );
+
+    return this.unique(
+      rows.map((row) => row.question),
+      'title',
+    );
+  }
+
+  /** Locks the price list into the estimate (once), so later list changes do not move a quote that went out. */
+  async freezePrices(id: string): Promise<void> {
+    const row = await this.row(id);
+    if (row.data.frozenPrices) {
+      return;
+    }
+    const frozenPrices = await this.prices();
+    await this.sequelize.query(
+      `UPDATE project_boq_estimates
+          SET data = jsonb_set(data, '{frozenPrices}', $prices::jsonb), updated_at = now()
+        WHERE id = $id`,
+      { bind: { id, prices: JSON.stringify(frozenPrices) } },
+    );
   }
 
   private async present(row: IEstimateRow): Promise<IBoqEstimate> {
@@ -328,7 +448,7 @@ export class BoqEstimateService {
 
   private async context(data: IBoqEstimateData): Promise<IBoqPricingContext> {
     const [prices, smokeItems, settings] = await Promise.all([
-      this.prices(),
+      data.frozenPrices ? Promise.resolve(data.frozenPrices) : this.prices(),
       this.smokeItems(),
       this.engineSettings(),
     ]);

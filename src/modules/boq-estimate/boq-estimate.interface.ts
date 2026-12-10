@@ -119,9 +119,25 @@ export type TBoqProjectPrices = Record<string, number | string>;
 /** An open question to the architect / client; a permanent one becomes a standing rule for later BOQs. */
 export interface IBoqQuestion {
   id: string;
+  /** Who answered and when; stamped by the server. */
+  by?: string;
+  at?: string;
   title: string;
+  /** What the reader saw in the plan, and what was assumed until it is answered. */
+  seen?: string;
   answer?: string;
+  assumed?: string;
+  /** Up to three answer buttons. */
+  options?: string[];
   permanent?: boolean;
+}
+
+export interface IBoqSketch {
+  by?: string;
+  /** The two apartments (types) chosen for the sketch. */
+  ids?: string[];
+  approved: boolean;
+  approvedAt?: string;
 }
 
 export interface IBoqEstimateData {
@@ -130,12 +146,14 @@ export interface IBoqEstimateData {
   notes?: string;
   scale?: string;
   types: IBoqType[];
+  sketch?: IBoqSketch;
   openPrice?: string[];
   questions?: IBoqQuestion[];
   params?: Partial<IBoqParams>;
   projPrices?: TBoqProjectPrices;
+  /** The price list as it was when the quote was produced; set by the server and then used for pricing. */
+  frozenPrices?: IBoqPriceItem[];
   smoke?: { margin?: number; rows?: ISmokeRow[] };
-  sketch?: { approved: boolean; approvedAt?: string };
 }
 
 export interface IBoqLine {

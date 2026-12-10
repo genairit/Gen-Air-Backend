@@ -47,6 +47,27 @@ const questionSchema = Joi.object({
   title: Joi.string().max(BOQ_LIMITS.TEXT_LENGTH).required(),
   answer: text,
   permanent: Joi.boolean(),
+  seen: text,
+  assumed: text,
+  options: Joi.array().max(3).items(Joi.string().max(120)),
+  by: text,
+  at: text,
+});
+
+const sketchSchema = Joi.object({
+  approved: Joi.boolean().required(),
+  approvedAt: Joi.string().max(40),
+  by: text,
+  ids: Joi.array().max(20).items(Joi.string().max(60)),
+});
+
+const frozenPriceSchema = Joi.object({
+  code,
+  description: Joi.string().allow('').max(BOQ_LIMITS.TEXT_LENGTH),
+  unit: Joi.string().allow('').max(40),
+  price: Joi.number().min(0),
+  category: Joi.string().allow('').max(120),
+  sortOrder: Joi.number(),
 });
 
 const dataSchema = Joi.object({
@@ -54,6 +75,8 @@ const dataSchema = Joi.object({
   notes: Joi.string().allow('').max(2000),
   scale: Joi.string().valid('1:50', '1:100'),
   questions: Joi.array().max(100).items(questionSchema),
+  sketch: sketchSchema,
+  frozenPrices: Joi.array().max(2000).items(frozenPriceSchema),
   types: Joi.array().items(typeSchema).max(BOQ_LIMITS.TYPES).required(),
   params: Joi.object().pattern(Joi.string(), Joi.number()),
   projPrices: Joi.object()
