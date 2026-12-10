@@ -5,6 +5,7 @@ import {
   Param,
   Controller,
   ParseUUIDPipe,
+  StreamableFile,
 } from '@nestjs/common';
 
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -17,12 +18,16 @@ import { SaveExecutionMarksDto } from './dto/save-execution-marks.dto';
 import type { IAuthorizedUser } from '@Interfaces/authorized-user.interface';
 import { AuthenticatedUser } from '@Decorators/authenticated-user.decorator';
 import { RequirePermissions } from '@Decorators/require-permissions.decorator';
+import { ProjectExecutionExportService } from './project-execution-export.service';
 
 @ApiTags('project-execution')
 @ApiBearerAuth()
 @Controller('project/:id/execution')
 export class ProjectExecutionController {
-  constructor(private readonly service: ProjectExecutionService) {}
+  constructor(
+    private readonly service: ProjectExecutionService,
+    private readonly exporter: ProjectExecutionExportService,
+  ) {}
 
   @Get()
   @RequirePermissions(PERMISSIONS.PROJECTS_READ)
@@ -31,6 +36,20 @@ export class ProjectExecutionController {
     @AuthenticatedUser() user: IAuthorizedUser,
   ): Promise<IProjectExecution> {
     return this.service.get(id, user);
+  }
+
+  @Get('export')
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ)
+  async export(
+    @Param('id', ParseUUIDPipe) id: string,
+    @AuthenticatedUser() user: IAuthorizedUser,
+  ): Promise<StreamableFile> {
+    const { buffer, filename } = await this.exporter.export(id, user);
+
+    return new StreamableFile(buffer, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    });
   }
 
   @Put('marks')
