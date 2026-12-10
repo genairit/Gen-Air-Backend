@@ -37,9 +37,13 @@ describe('ProjectExecutionExportService', () => {
   } as unknown as IProjectExecution;
 
   it('writes a row per apartment with a column per work item', async () => {
-    const service = new ProjectExecutionExportService({} as never);
+    const service = new ProjectExecutionExportService({} as never, {} as never);
     const book = new Workbook();
-    await book.xlsx.load((await service.toWorkbook(data)) as never);
+    await book.xlsx.load(
+      (await service.toWorkbook(data, {
+        p1: { price: 1000, customer: 'דנה' },
+      })) as never,
+    );
     const sheet = book.getWorksheet('ביצוע');
     const rows = sheet?.getSheetValues().slice(1) as unknown[][];
 
@@ -51,5 +55,20 @@ describe('ProjectExecutionExportService', () => {
     ]);
     expect(rows[1].slice(1)).toEqual(['1', 2, '✔', 'לא רלוונטי']);
     expect(rows[2].slice(1)).toEqual(['דירה 2', '', '', '']);
+
+    const bill = book
+      .getWorksheet('חשבון')
+      ?.getSheetValues()
+      .slice(1) as unknown[][];
+    expect(bill[0].slice(1)).toEqual([
+      'דירה',
+      'לקוח',
+      'סכום',
+      'צנרות 10%',
+      'מגיע',
+      'נשאר',
+    ]);
+    expect(bill[1].slice(1)).toEqual(['1', 'דנה', 1000, 100, 100, 900]);
+    expect(bill[2].slice(1)).toEqual(['דירה 2', '', 0, 0, 0, 0]);
   });
 });
