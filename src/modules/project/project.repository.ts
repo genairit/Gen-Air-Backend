@@ -470,6 +470,8 @@ export class ProjectRepository {
         include: [
           this.buildApartmentCountAttribute(),
           this.buildCollectedPercentAttribute(),
+          this.buildOrderTotalAttribute(),
+          this.buildPaidTotalAttribute(),
           [Sequelize.col('customer.name'), 'linkedCustomerName'],
         ],
       },
@@ -615,6 +617,26 @@ export class ProjectRepository {
         '(SELECT COUNT(*)::int FROM projects AS apartments WHERE apartments.parent_project_id = "Project"."id" AND apartments.deleted_at IS NULL)',
       ),
       'apartmentCount',
+    ];
+  }
+
+  /** Sum of the building's developer orders (NULL when it has none). */
+  private buildOrderTotalAttribute(): [Literal, string] {
+    return [
+      Sequelize.literal(
+        '(SELECT SUM(o.amount)::float FROM project_developer_orders AS o WHERE o.project_id = "Project"."id" AND o.deleted_at IS NULL)',
+      ),
+      'orderTotal',
+    ];
+  }
+
+  /** Sum of the amounts paid on the building's bills (NULL when it has no bill). */
+  private buildPaidTotalAttribute(): [Literal, string] {
+    return [
+      Sequelize.literal(
+        '(SELECT SUM(COALESCE(b.paid_amount, 0))::float FROM project_bills AS b WHERE b.project_id = "Project"."id" AND b.deleted_at IS NULL)',
+      ),
+      'paidTotal',
     ];
   }
 
